@@ -1,0 +1,117 @@
+export const PaymentMethod = {
+  CARD: 'CARD',
+  UPI: 'UPI',
+  CASH: 'CASH',
+} as const;
+
+export const CardType = {
+  VISA: 'VISA',
+  MASTERCARD: 'MASTERCARD',
+  AMEX: 'AMEX',
+  RUPAY: 'RUPAY',
+  OTHER: 'OTHER',
+} as const;
+
+export const InventoryType = {
+  NEW_PHONE: 'NEW_PHONE',
+  OLD_PHONE: 'OLD_PHONE',
+  // AIRBUDS: 'AIRBUDS',
+  // CHARGER: 'CHARGER',
+  // CASE: 'CASE',
+  // SCREEN_PROTECTOR: 'SCREEN_PROTECTOR',
+  // HEADPHONES: 'HEADPHONES',
+  // SPEAKER: 'SPEAKER',
+  // POWER_BANK: 'POWER_BANK',
+  // CABLE: 'CABLE',
+  OTHER_INVENTORY: 'OTHER_INVENTORY',
+} as const;
+
+export const DiscountStatus = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  MODIFIED: 'MODIFIED',
+} as const;
+
+export const SaleStatus = {
+  COMPLETED: 'COMPLETED',
+  PENDING: 'PENDING',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export const PurchaseStatus = {
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  PENDING: 'PENDING',
+} as const;
+
+export const UserRole = {
+  ADMIN: 'ADMIN',
+  EMPLOYEE: 'EMPLOYEE',
+  STORE_MANAGER: 'STORE_MANAGER',
+} as const;
+
+export const CustomerRole = {
+  CUSTOMER: 'CUSTOMER',
+  DEALER: 'DEALER',
+} as const;
+
+export const DiscountType = {
+  FLAT: 'FLAT',
+  PERCENTAGE: 'PERCENTAGE',
+  FIXED: 'FIXED',
+  OTHER: 'OTHER',
+} as const;
+
+export const CardDiscountType = {
+  VISA: 'VISA',
+  MASTERCARD: 'MASTERCARD',
+  AMEX: 'AMEX',
+  RUPAY: 'RUPAY',
+  OTHER: 'OTHER',
+} as const;
+
+export const OsType = {
+  ANDROID: 'ANDROID',
+  IOS: 'IOS',
+} as const;
+
+export const TaskPriority = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+
+export const TaskStatus = {
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  RESOLVED: 'RESOLVED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export const NotificationType = {
+  DISCOUNT_REQUEST: 'DISCOUNT_REQUEST',
+  DISCOUNT_APPROVED: 'DISCOUNT_APPROVED',
+  DISCOUNT_REJECTED: 'DISCOUNT_REJECTED',
+  DISCOUNT_MODIFIED: 'DISCOUNT_MODIFIED',
+  OLD_PHONE_PRICE_REQUEST: 'OLD_PHONE_PRICE_REQUEST',
+  OLD_PHONE_SALE_REQUEST: 'OLD_PHONE_SALE_REQUEST',
+  OLD_PHONE_ADDED: 'OLD_PHONE_ADDED',
+  OLD_PHONE_PRICE_ASSIGNED: 'OLD_PHONE_PRICE_ASSIGNED',
+  OLD_PHONE_PURCHASE_APPROVED: 'OLD_PHONE_PURCHASE_APPROVED',
+  OLD_PHONE_PURCHASE_REJECTED: 'OLD_PHONE_PURCHASE_REJECTED',
+  SALE_COMPLETED: 'SALE_COMPLETED',
+  NEW_INVENTORY_ADDED: 'NEW_INVENTORY_ADDED',
+  LEAD_CREATED: 'LEAD_CREATED',
+  FOLLOW_UP_DUE: 'FOLLOW_UP_DUE',
+  FOLLOW_UP_ASSIGNED: 'FOLLOW_UP_ASSIGNED',
+  FOLLOW_UP_REMINDER: 'FOLLOW_UP_REMINDER',
+  FOLLOW_UP_OVERDUE: 'FOLLOW_UP_OVERDUE',
+  FOLLOW_UP_MISSED: 'FOLLOW_UP_MISSED',
+  TASK_ASSIGNED: 'TASK_ASSIGNED',
+  TASK_UPDATED: 'TASK_UPDATED',
+  USER_REACTIVATED: 'USER_REACTIVATED',
+} as const;
+
+export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

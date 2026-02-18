@@ -1,0 +1,37 @@
+import { Stack } from 'expo-router';
+import { useColorScheme } from 'nativewind';
+
+export const unstable_settings = {
+  headerShown: false,
+  initialRouteName: 'index',
+};
+
+export default function HomeLayout() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
+  return (
+    <Stack
+      screenOptions={{
+        headerTitleAlign: 'left',
+        headerShown: true,
+        headerStyle: {
+          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
+        },
+        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
+        headerTitleStyle: {
+          fontWeight: '600',
+        },
+        contentStyle: {
+          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+        },
+      }}
+    >
+      <Stack.Screen name="index" options={{ title: 'Manager Home' }} />
+      <Stack.Screen name="Dashboard" options={{ title: 'Dashboard' }} />
+      <Stack.Screen name="Analytics" options={{ title: 'Analytics' }} />
+      <Stack.Screen name="NewPhoneInventory" options={{ title: 'New Phone Inventory' }} />
+      <Stack.Screen name="OldPhoneInventory" options={{ title: 'Old Phone Inventory' }} />
+    </Stack>
+  );
+}

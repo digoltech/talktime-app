@@ -1,0 +1,957 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Task {
+  id            Int          @id @default(autoincrement())
+  title         String
+  description   String?
+  priority      TaskPriority @default(MEDIUM)
+  status        TaskStatus   @default(PENDING)
+  createdById   Int
+  assignedToId  Int?
+  storeId       Int?
+  relatedEntity String?
+  relatedId     Int?
+  dueDate       DateTime?
+  resolvedAt    DateTime?
+  adminComment  String?
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  assignedTo    User?        @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  createdBy     User         @relation("CreatedTasks", fields: [createdById], references: [id])
+  store         Store?       @relation(fields: [storeId], references: [id])
+
+  @@index([priority])
+  @@index([status])
+  @@index([storeId])
+  @@index([createdById])
+  @@index([assignedToId])
+  @@index([relatedEntity, relatedId])
+}
+
+model Store {
+  id                    Int                  @id @default(autoincrement())
+  name                  String
+  address               String?
+  city                  String?
+  pinCode               String?
+  state                 String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  isActive              Boolean              @default(true)
+  googleMapsLink        String?
+  whatsappLink          String?
+  phoneNumber           String?
+  whatsappAccessToken   String?
+  whatsappBusinessAccId String?
+  whatsappPhoneNumberId String?
+  auditLogs             AuditLog[]
+  campaigns             Campaign[]
+  campaignRecipients    CampaignRecipient[]
+  discountRequests      DiscountRequest[]
+  followUps             FollowUp[]
+  newPhones             NewPhone[]
+  oldPhones             OldPhone[]
+  otherInventories      OtherInventory[]
+  sales                 Sale[]
+  Task                  Task[]
+  users                 User[]
+  whatsappLogs          WhatsAppMessageLog[]
+
+  @@index([name, city])
+  @@index([name, isActive])
+}
+
+model User {
+  id                     Int                     @id @default(autoincrement())
+  name                   String
+  email                  String                  @unique
+  phoneNumber            String                  @unique
+  role                   Role                    @default(EMPLOYEE)
+  storeId                Int?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  adminId                Int?
+  address                String?
+  city                   String?
+  isActive               Boolean                 @default(true)
+  lastLogin              DateTime?
+  otp                    String?
+  otpExpiresAt           DateTime?
+  otpVerified            Boolean                 @default(false)
+  password               String
+  pinCode                String?
+  profilePicture         String?
+  refreshToken           String?
+  refreshTokenExpiresAt  DateTime?
+  state                  String?
+  dateOfBirth            DateTime?
+  aadharImage            String[]
+  aadharNumber           String?                 @unique
+  panCardImage           String?
+  panCardNumber          String?                 @unique
+  auditLogs              AuditLog[]
+  campaigns              Campaign[]
+  DiscountRequest        DiscountRequest[]       @relation("DiscountDecidedBy")
+  discountRequests       DiscountRequest[]
+  followUpsAssigned      FollowUp[]              @relation("FollowUpsAssignedTo")
+  followUpsCreated       FollowUp[]              @relation("FollowUpsCreatedBy")
+  newPhonesAdded         NewPhone[]              @relation("NewPhoneAddedBy")
+  notifications          Notification[]
+  notificationDeliveries NotificationDelivery[]
+  oldPhonesAdded         OldPhone[]              @relation("OldPhoneAddedBy")
+  oldPhonesBought        OldPhone[]              @relation("OldPhoneBoughtBy")
+  otherInventoriesAdded  OtherInventory[]        @relation("OtherInventoryAddedBy")
+  sales                  Sale[]
+  scheduledNotifications ScheduledNotification[]
+  assignedTasks          Task[]                  @relation("AssignedTasks")
+  createdTasks           Task[]                  @relation("CreatedTasks")
+  admin                  User?                   @relation("AdminEmployees", fields: [adminId], references: [id])
+  employees              User[]                  @relation("AdminEmployees")
+  store                  Store?                  @relation(fields: [storeId], references: [id])
+  userDevices            UserDevice[]            @relation("UserDevices")
+
+  @@index([email])
+  @@index([phoneNumber])
+  @@index([role])
+  @@index([storeId])
+  @@index([name])
+  @@index([isActive])
+  @@index([storeId, role, isActive])
+}
+
+model NewPhone {
+  id            Int            @id @default(autoincrement())
+  brand         String
+  model         String
+  availability  Boolean        @default(true)
+  storeId       Int
+  addedById     Int
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  baseColor     String
+  basePrice     Float
+  baseRam       String
+  baseStorage   String
+  phoneLink     String?
+  basePhoto     String?
+  discountId    Int?
+  isActive      Boolean        @default(true)
+  baseVariantId Int?           @unique
+  totalStock    Int            @default(0)
+  leads         Lead[]
+  addedBy       User           @relation("NewPhoneAddedBy", fields: [addedById], references: [id])
+  baseVariant   PhoneVariant?  @relation("NewPhoneBaseVariant", fields: [baseVariantId], references: [id])
+  discount      Discount?      @relation("NewPhoneDiscount", fields: [discountId], references: [id])
+  store         Store          @relation(fields: [storeId], references: [id])
+  spec          PhoneSpec?
+  variants      PhoneVariant[] @relation("PhoneVariantPhone")
+
+  @@index([brand, model])
+  @@index([storeId])
+  @@index([discountId])
+  @@index([isActive])
+  @@index([storeId, isActive, availability])
+}
+
+model PhoneVariant {
+  id               Int               @id @default(autoincrement())
+  newPhoneId       Int
+  ram              String
+  storage          String
+  color            String
+  price            Float
+  stock            Int               @default(0)
+  stockThreshold   Int?              @default(2)
+  isBase           Boolean           @default(false)
+  isActive         Boolean           @default(true)
+  discountId       Int?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  discountRequests DiscountRequest[]
+  leads            Lead[]
+  baseNewPhone     NewPhone?         @relation("NewPhoneBaseVariant")
+  discount         Discount?         @relation(fields: [discountId], references: [id])
+  newPhone         NewPhone          @relation("PhoneVariantPhone", fields: [newPhoneId], references: [id])
+  sales            Sale[]
+
+  @@unique([newPhoneId, ram, storage, color])
+  @@index([ram])
+  @@index([storage])
+  @@index([color])
+  @@index([price])
+  @@index([stock])
+  @@index([stockThreshold])
+  @@index([discountId])
+  @@index([isActive])
+}
+
+model PhoneSpec {
+  id                    Int      @id @default(autoincrement())
+  newPhoneId            Int      @unique
+  ram                   String[]
+  storage               String[]
+  photos                String[]
+  colors                String[]
+  resolution            String?
+  screenType            String?
+  screenSize            String?
+  os                    OsType?
+  osVersion             String?
+  battery               String?
+  processor             String?
+  frontCamera           String?
+  rearCamera            String?
+  extraDetails          Json?
+  gamingPhone           Boolean? @default(false)
+  companyWarrantyPeriod Int?
+  shopWarrantyPeriod    Int?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  refreshRate           Int?
+  newPhone              NewPhone @relation(fields: [newPhoneId], references: [id])
+
+  @@index([os])
+  @@index([ram, storage])
+  @@index([frontCamera, rearCamera])
+}
+
+model Sale {
+  id             Int           @id @default(autoincrement())
+  customerId     Int
+  employeeId     Int?
+  paymentMethod  PaymentMethod
+  cardDetails    Json?
+  upiId          String?
+  totalPrice     Float
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  discountId     Int?
+  inventoryId    Int
+  inventoryType  InventoryType
+  isActive       Boolean       @default(true)
+  quantity       Int           @default(1)
+  status         String        @default("COMPLETED")
+  storeId        Int
+  phoneVariantId Int?
+  customer       Customer      @relation(fields: [customerId], references: [id])
+  discount       Discount?     @relation("SaleDiscount", fields: [discountId], references: [id])
+  employee       User?         @relation(fields: [employeeId], references: [id])
+  phoneVariant   PhoneVariant? @relation(fields: [phoneVariantId], references: [id])
+  store          Store         @relation(fields: [storeId], references: [id])
+
+  @@index([storeId, createdAt])
+  @@index([inventoryType, inventoryId])
+  @@index([phoneVariantId])
+  @@index([discountId])
+  @@index([paymentMethod])
+  @@index([status])
+  @@index([isActive])
+}
+
+model OtherInventorySpec {
+  id               Int            @id @default(autoincrement())
+  otherInventoryId Int            @unique
+  attributes       Json
+  photos           String[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  otherInventory   OtherInventory @relation(fields: [otherInventoryId], references: [id])
+}
+
+model Discount {
+  id               Int               @id @default(autoincrement())
+  discountType     DiscountType?
+  discountCardType CardType?
+  discountDuration Int?
+  companyDiscount  Float?
+  shopDiscount     Float?
+  applicableTo     InventoryType[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  discountRequests DiscountRequest[] @relation("DiscountRequestDiscount")
+  newPhones        NewPhone[]        @relation("NewPhoneDiscount")
+  otherInventories OtherInventory[]  @relation("OtherInventoryDiscount")
+  phoneVariants    PhoneVariant[]
+  sales            Sale[]            @relation("SaleDiscount")
+
+  @@index([discountType])
+  @@index([discountCardType])
+}
+
+model OldPhone {
+  id                 Int            @id @default(autoincrement())
+  imei               String?        @unique
+  brand              String
+  model              String
+  color              String
+  condition          String?
+  photos             String[]
+  cashifyForm1       Json?
+  cashifyForm2       Json?
+  customerId         Int?
+  boughtById         Int?
+  accessories        Json?
+  purchaseReceipt    String?
+  paymentProof       String?
+  storeId            Int
+  addedById          Int
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  isActive           Boolean        @default(true)
+  basePrice          Float?
+  finalPurchasePrice Decimal?       @default(0) @db.Decimal(10, 2)
+  isPurchased        Boolean        @default(false)
+  pricingMax         Decimal?       @db.Decimal(10, 2)
+  pricingMin         Decimal?       @db.Decimal(10, 2)
+  purchaseStatus     PurchaseStatus @default(PENDING)
+  purchasedAt        DateTime?
+  cashifyForm3       Json?
+  cashifyForm4       Json?
+  cashifyPrice       Float?
+  ram                String
+  storage            String
+  comment            String?
+  addedBy            User           @relation("OldPhoneAddedBy", fields: [addedById], references: [id])
+  boughtBy           User?          @relation("OldPhoneBoughtBy", fields: [boughtById], references: [id])
+  customer           Customer?      @relation("OldPhoneSoldBy", fields: [customerId], references: [id])
+  store              Store          @relation(fields: [storeId], references: [id])
+
+  @@index([brand, model, color])
+  @@index([storeId])
+  @@index([isActive])
+  @@index([storeId, isActive])
+  @@index([purchaseStatus])
+  @@index([isPurchased])
+}
+
+model Customer {
+  id                     Int                     @id @default(autoincrement())
+  name                   String
+  phoneNumber            String                  @unique
+  email                  String?
+  address                String?
+  pinCode                String?
+  city                   String?
+  district               String?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  country                String?
+  state                  String?
+  role                   CustomerRole            @default(CUSTOMER)
+  lastInteraction        DateTime?
+  tags                   String[]                @default([])
+  isActive               Boolean                 @default(true)
+  campaignRecipients     CampaignRecipient[]
+  activities             CustomerActivity[]
+  identity               CustomerIdentity?
+  DiscountRequest        DiscountRequest[]
+  followUps              FollowUp[]
+  leads                  Lead[]
+  oldPhonesSold          OldPhone[]              @relation("OldPhoneSoldBy")
+  sales                  Sale[]
+  scheduledNotifications ScheduledNotification[]
+  whatsAppMessageLogs    WhatsAppMessageLog[]
+
+  @@index([name])
+  @@index([role])
+  @@index([city])
+  @@index([tags])
+  @@index([isActive])
+  @@index([phoneNumber, isActive])
+}
+
+model CustomerIdentity {
+  id            Int      @id @default(autoincrement())
+  customerId    Int      @unique
+  aadharNumber  String?
+  panCardNumber String?
+  panCardImage  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  aadharImage   String[]
+  isActive      Boolean  @default(true)
+  customer      Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+  @@index([isActive])
+}
+
+model OtherInventory {
+  id             Int                 @id @default(autoincrement())
+  type           InventoryType
+  brand          String
+  model          String
+  description    String?
+  basePrice      Float
+  discountId     Int?
+  stock          Int                 @default(1)
+  sold           Int                 @default(0)
+  availability   Boolean             @default(true)
+  isActive       Boolean             @default(true)
+  stockThreshold Int?                @default(3)
+  photos         String[]
+  storeId        Int
+  addedById      Int
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  leads          Lead[]
+  addedBy        User                @relation("OtherInventoryAddedBy", fields: [addedById], references: [id])
+  discount       Discount?           @relation("OtherInventoryDiscount", fields: [discountId], references: [id])
+  store          Store               @relation(fields: [storeId], references: [id])
+  spec           OtherInventorySpec?
+
+  @@index([type, brand, model])
+  @@index([storeId])
+  @@index([discountId])
+  @@index([isActive])
+  @@index([storeId, type, isActive])
+}
+
+model DiscountRequest {
+  id             Int            @id @default(autoincrement())
+  employeeId     Int
+  customerName   String?
+  originalPrice  Decimal        @db.Decimal(10, 2)
+  requestedPrice Decimal        @db.Decimal(10, 2)
+  status         DiscountStatus @default(PENDING)
+  adminComment   String?
+  modifiedPrice  Decimal?       @db.Decimal(10, 2)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  storeId        Int
+  discountId     Int?
+  inventoryId    Int
+  inventoryType  InventoryType
+  isActive       Boolean        @default(true)
+  phoneVariantId Int?
+  currency       String         @default("INR")
+  customerId     Int?
+  decidedAt      DateTime?
+  decidedById    Int?
+  expiresAt      DateTime?
+  reason         String?
+  customer       Customer?      @relation(fields: [customerId], references: [id])
+  decidedBy      User?          @relation("DiscountDecidedBy", fields: [decidedById], references: [id])
+  discount       Discount?      @relation("DiscountRequestDiscount", fields: [discountId], references: [id])
+  employee       User           @relation(fields: [employeeId], references: [id])
+  phoneVariant   PhoneVariant?  @relation(fields: [phoneVariantId], references: [id])
+  store          Store          @relation(fields: [storeId], references: [id])
+
+  @@index([storeId, status, createdAt])
+  @@index([employeeId, status, createdAt])
+  @@index([inventoryType, inventoryId, phoneVariantId, status])
+  @@index([discountId])
+  @@index([storeId])
+  @@index([isActive])
+}
+
+model Lead {
+  id               Int             @id @default(autoincrement())
+  customerId       Int
+  brand            String?
+  model            String?
+  color            String?
+  status           String          @default("PENDING")
+  reminderType     String?
+  lastReminder     DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  inventoryId      Int?
+  inventoryType    InventoryType?
+  newPhoneId       Int?
+  otherInventoryId Int?
+  phoneVariantId   Int?
+  leadScore        Int?            @default(0)
+  nextFollowUp     DateTime?
+  isActive         Boolean         @default(true)
+  followUps        FollowUp[]
+  customer         Customer        @relation(fields: [customerId], references: [id])
+  NewPhone         NewPhone?       @relation(fields: [newPhoneId], references: [id])
+  OtherInventory   OtherInventory? @relation(fields: [otherInventoryId], references: [id])
+  phoneVariant     PhoneVariant?   @relation(fields: [phoneVariantId], references: [id])
+
+  @@index([customerId])
+  @@index([status])
+  @@index([brand])
+  @@index([model])
+  @@index([inventoryId])
+  @@index([inventoryType])
+  @@index([phoneVariantId])
+  @@index([isActive])
+}
+
+model FollowUp {
+  id                     Int                     @id @default(autoincrement())
+  customerId             Int
+  leadId                 Int?
+  createdById            Int
+  assignedToId           Int?
+  note                   String?
+  followUpDate           DateTime
+  status                 String                  @default("PENDING")
+  type                   String?
+  storeId                Int
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  isActive               Boolean                 @default(true)
+  assignedTo             User?                   @relation("FollowUpsAssignedTo", fields: [assignedToId], references: [id])
+  createdBy              User                    @relation("FollowUpsCreatedBy", fields: [createdById], references: [id])
+  customer               Customer                @relation(fields: [customerId], references: [id])
+  lead                   Lead?                   @relation(fields: [leadId], references: [id])
+  store                  Store                   @relation(fields: [storeId], references: [id])
+  scheduledNotifications ScheduledNotification[]
+
+  @@index([customerId])
+  @@index([leadId])
+  @@index([followUpDate])
+  @@index([status])
+  @@index([isActive])
+  @@index([storeId, isActive])
+}
+
+model Campaign {
+  id                   Int                  @id @default(autoincrement())
+  title                String
+  message              String
+  offerLink            String?
+  createdById          Int
+  storeId              Int?
+  sentToCount          Int                  @default(0)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  mediaType            String?
+  mediaUrl             String?
+  isActive             Boolean              @default(true)
+  channel              CampaignChannel      @default(WHATSAPP)
+  deliveredCount       Int                  @default(0)
+  failedCount          Int                  @default(0)
+  filterCriteria       Json?
+  messageTemplateId    Int?
+  readCount            Int                  @default(0)
+  scheduledAt          DateTime?
+  sentAt               DateTime?
+  status               CampaignStatus       @default(DRAFT)
+  whatsappTemplateName String?
+  createdBy            User                 @relation(fields: [createdById], references: [id])
+  messageTemplate      MessageTemplate?     @relation("CampaignTemplate", fields: [messageTemplateId], references: [id])
+  store                Store?               @relation(fields: [storeId], references: [id])
+  recipients           CampaignRecipient[]
+  whatsappLogs         WhatsAppMessageLog[]
+
+  @@index([storeId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([isActive])
+}
+
+model CampaignRecipient {
+  id                Int                    @id @default(autoincrement())
+  campaignId        Int
+  customerId        Int
+  status            String                 @default("PENDING")
+  sentAt            DateTime?
+  isActive          Boolean                @default(true)
+  createdAt         DateTime               @default(now())
+  deliveredAt       DateTime?
+  deliveryStatus    WhatsAppDeliveryStatus @default(PENDING)
+  failureReason     String?
+  readAt            DateTime?
+  storeId           Int?
+  whatsappMessageId String?
+  campaign          Campaign               @relation(fields: [campaignId], references: [id])
+  customer          Customer               @relation(fields: [customerId], references: [id])
+  store             Store?                 @relation(fields: [storeId], references: [id])
+
+  @@unique([campaignId, customerId])
+  @@index([campaignId])
+  @@index([customerId])
+  @@index([storeId])
+  @@index([deliveryStatus])
+  @@index([isActive])
+}
+
+model CustomerActivity {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  activityType String
+  entity       String?
+  entityId     Int?
+  description  String?
+  createdAt    DateTime @default(now())
+  isActive     Boolean  @default(true)
+  customer     Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+  @@index([activityType])
+  @@index([isActive])
+}
+
+model WhatsAppMessageLog {
+  id             Int                    @id @default(autoincrement())
+  campaignId     Int?
+  customerId     Int
+  storeId        Int?
+  phoneNumber    String
+  templateName   String?
+  messageId      String?                @unique
+  messageContent String?
+  mediaUrl       String?
+  status         WhatsAppDeliveryStatus @default(PENDING)
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  failedAt       DateTime?
+  failureReason  String?
+  retryCount     Int                    @default(0)
+  lastRetryAt    DateTime?
+  isActive       Boolean                @default(true)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  campaign       Campaign?              @relation(fields: [campaignId], references: [id])
+  customer       Customer               @relation(fields: [customerId], references: [id])
+  store          Store?                 @relation(fields: [storeId], references: [id])
+
+  @@index([campaignId])
+  @@index([customerId])
+  @@index([storeId])
+  @@index([messageId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model MessageTemplate {
+  id                     Int                     @id @default(autoincrement())
+  name                   String                  @unique
+  type                   String
+  variables              String[]
+  isActive               Boolean                 @default(true)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  mediaType              String?
+  mediaUrl               String?
+  bodyContent            String
+  buttons                Json?
+  category               TemplateCategory        @default(MARKETING)
+  createdById            Int?
+  displayName            String
+  footerContent          String?
+  headerContent          String?
+  headerType             String?
+  language               String                  @default("en")
+  rejectionReason        String?
+  sampleValues           Json?
+  storeId                Int?
+  whatsappStatus         TemplateStatus          @default(DRAFT)
+  whatsappTemplateId     String?
+  whatsappTemplateName   String?                 @unique
+  campaigns              Campaign[]              @relation("CampaignTemplate")
+  scheduledNotifications ScheduledNotification[]
+
+  @@index([type])
+  @@index([category])
+  @@index([whatsappStatus])
+  @@index([storeId])
+  @@index([isActive])
+}
+
+model ScheduledNotification {
+  id         Int                 @id @default(autoincrement())
+  customerId Int?
+  userId     Int?
+  templateId Int?
+  sendAt     DateTime
+  status     String              @default("PENDING")
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  channel    NotificationChannel
+  followUpId Int?
+  isActive   Boolean             @default(true)
+  customer   Customer?           @relation(fields: [customerId], references: [id])
+  followUp   FollowUp?           @relation(fields: [followUpId], references: [id])
+  template   MessageTemplate?    @relation(fields: [templateId], references: [id])
+  user       User?               @relation(fields: [userId], references: [id])
+
+  @@index([sendAt])
+  @@index([status])
+  @@index([followUpId])
+  @@index([isActive])
+}
+
+model Notification {
+  id                     Int                    @id @default(autoincrement())
+  userId                 Int
+  title                  String
+  message                String
+  type                   String
+  entity                 String?
+  entityId               Int?
+  read                   Boolean                @default(false)
+  readAt                 DateTime?
+  createdAt              DateTime               @default(now())
+  priority               NotificationPriority   @default(NORMAL)
+  isActive               Boolean                @default(true)
+  user                   User                   @relation(fields: [userId], references: [id])
+  notificationDeliveries NotificationDelivery[] @relation("NotificationDeliveryRelation")
+
+  @@index([userId])
+  @@index([type])
+  @@index([entity, entityId])
+  @@index([isActive])
+}
+
+model NotificationEvent {
+  id          Int       @id @default(autoincrement())
+  eventType   String
+  entity      String?
+  entityId    Int?
+  payload     Json?
+  processed   Boolean   @default(false)
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  lastError   String?
+  retryCount  Int       @default(0)
+
+  @@index([eventType])
+  @@index([entity, entityId])
+  @@index([processed])
+}
+
+model NotificationDelivery {
+  id             Int          @id @default(autoincrement())
+  notificationId Int
+  deviceToken    String
+  channel        String
+  status         String
+  error          String?
+  createdAt      DateTime     @default(now())
+  userId         Int?
+  notification   Notification @relation("NotificationDeliveryRelation", fields: [notificationId], references: [id])
+  user           User?        @relation(fields: [userId], references: [id])
+
+  @@index([notificationId])
+}
+
+model UserDevice {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  token     String   @unique
+  platform  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation("UserDevices", fields: [userId], references: [id])
+
+  @@index([userId, isActive])
+}
+
+model AuditLog {
+  id        Int          @id @default(autoincrement())
+  action    String
+  entity    String
+  entityId  Int?
+  userId    Int?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime     @default(now())
+  priority  TaskPriority @default(MEDIUM)
+  storeId   Int?
+  store     Store?       @relation(fields: [storeId], references: [id])
+  user      User?        @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([storeId])
+  @@index([priority])
+}
+
+model RawInventory {
+  id           Int       @id @default(autoincrement())
+  branchMRPID  Int?
+  itemID       Int?
+  itemCode     String?
+  itemName     String?
+  mrpRef       Int?
+  branchRef    Int?
+  branchName   String?
+  gstRate      Float?
+  brand        String?
+  category     String?
+  features     String?
+  currentStock Int?
+  storeId      Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime?
+
+  @@unique([itemID, branchRef])
+  @@index([branchRef, itemCode])
+}
+
+model RawSales {
+  id                Int       @id @default(autoincrement())
+  tranType          String?
+  entryTime         DateTime?
+  branchMRPID       Int?
+  itemID            Int?
+  itemCode          String?
+  mrpRef            Int?
+  branchRef         Int?
+  customerName      String?
+  customerAddress   String?
+  city              String?
+  gstin             String?
+  amount            Float?
+  gstAmount         Float?
+  discountAmount    Float?
+  billNetAmount     Float?
+  quantity          Int?
+  inventoryItemCode String?
+  storeId           Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([entryTime, branchRef])
+  @@index([itemCode, branchRef])
+}
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+  STORE_MANAGER
+}
+
+enum CustomerRole {
+  CUSTOMER
+  DEALER
+}
+
+enum DiscountType {
+  FLAT
+  PERCENTAGE
+  FIXED
+  OTHER
+}
+
+enum PaymentMethod {
+  CARD
+  UPI
+  CASH
+}
+
+enum PurchaseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DiscountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  MODIFIED
+}
+
+enum InventoryType {
+  NEW_PHONE
+  OLD_PHONE
+  AIRBUDS
+  CHARGER
+  CASE
+  SCREEN_PROTECTOR
+  HEADPHONES
+  SPEAKER
+  POWER_BANK
+  CABLE
+  OTHER_INVENTORY
+}
+
+enum OsType {
+  ANDROID
+  IOS
+}
+
+enum CardType {
+  VISA
+  MASTERCARD
+  AMEX
+  RUPAY
+  OTHER
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+enum CampaignChannel {
+  WHATSAPP
+  PUSH
+  EMAIL
+}
+
+enum WhatsAppDeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}

@@ -1,0 +1,183 @@
+import { useRouter } from 'expo-router';
+import { useState, useEffect } from 'react';
+import { useColorScheme } from 'nativewind';
+import Toast from 'react-native-toast-message';
+import { Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import api from '@/api/api';
+import { useAuth } from '@/context/AuthContext';
+import { Button } from '@/components/ui/Button';
+import { ItemList } from '@/components/common/ItemList';
+import { SearchBar } from '@/components/common/SearchBar';
+import { FilterModal } from '@/components/common/FilterModal';
+import { CustomerItem } from '@/components/sale/CustomerItem';
+import { Customer, CustomerRole } from '@/types/customer.types';
+import { CommonHeader } from '@/components/common/CommonHeader';
+import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { PaginationControls } from '@/components/common/PaginationControls';
+
+interface FilterState {
+  city: string;
+  state: string;
+  search: string;
+  role: CustomerRole | '';
+  [key: string]: string | null;
+}
+
+const filterConfig = [
+  {
+    key: 'role',
+    label: 'Role',
+    options: [
+      { label: 'Customer', value: CustomerRole.CUSTOMER },
+      { label: 'Dealer', value: CustomerRole.DEALER },
+    ],
+    type: 'role' as const,
+  },
+  { key: 'city', label: 'City', type: 'text' as const },
+  { key: 'state', label: 'State', type: 'text' as const },
+];
+
+export default function CustomerIndex() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [filters, setFilters] = useState<FilterState>({
+    city: '',
+    role: '',
+    search: '',
+    state: '',
+  });
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const router = useRouter();
+  const { accessToken } = useAuth();
+
+  const fetchCustomers = async () => {
+    setLoading(true);
+    try {
+      const response = await api.get('/customers', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        params: {
+          city: filters.city || null,
+          limit: 15,
+          page,
+          role: filters.role || null,
+          search: filters.search || null,
+          state: filters.state || null,
+        },
+      });
+      setCustomers(response.data.customers);
+      setTotalPages(response.data.totalPages);
+    } catch (error: any) {
+      if (error.response?.status === 404) {
+        Alert.alert('Error', 'Customers not available with the given filters', [{ text: 'OK' }]);
+      }
+      Toast.show({
+        text1: 'Error',
+        text2: error.response?.data?.message || 'Failed to load customers',
+        type: 'error',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (accessToken) {
+      fetchCustomers();
+    }
+  }, [accessToken, page, filters]);
+
+  const handleFilterChange = (key: keyof FilterState, value: string) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setFilters({
+      city: '',
+      role: '',
+      search: '',
+      state: '',
+    });
+    setPage(1);
+    setFilterModalVisible(false);
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ItemList
+        data={customers}
+        renderItemContent={(item: Customer) => <CustomerItem item={item} isDark={isDark} />}
+        keyExtractor={item => item.id.toString()}
+        emptyMessage={
+          filters.search || filters.role || filters.city || filters.state
+            ? 'No customers found matching your criteria'
+            : 'No customers found'
+        }
+        header={
+          <>
+            <CommonHeader title="Customers" description="Manage your customers" />
+            <Button
+              title="Add Customer"
+              icon="user-plus"
+              onPress={() => router.push('/(tabs)/sales/customers/AddCustomer')}
+              variant="primary"
+              size="small"
+              style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
+            />
+            <SearchBar
+              search={filters.search}
+              onSearchChange={text => handleFilterChange('search', text)}
+              placeholder="Search by name, email, or phone..."
+              isDark={isDark}
+            />
+            <Button
+              title="Filters"
+              icon="filter"
+              variant="secondary"
+              size="small"
+              onPress={() => setFilterModalVisible(true)}
+              style={{ marginBottom: 24, marginHorizontal: 24 }}
+            />
+            <ActiveFilters
+              filters={filters}
+              clearFilters={clearFilters}
+              isDark={isDark}
+              filterDisplay={{
+                city: value => value || 'All Cities',
+                role: value => value || 'All Roles',
+                state: value => value || 'All States',
+              }}
+              onFilterRemove={key => handleFilterChange(key, '')}
+            />
+          </>
+        }
+        footer={<PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />}
+        refreshing={loading}
+        onRefresh={fetchCustomers}
+        isDark={isDark}
+        onItemPress={item => router.push(`/(tabs)/sales/customers/CustomerProfile?id=${item.id}`)}
+      />
+      <Toast />
+      <FilterModal
+        visible={filterModalVisible}
+        filters={{
+          city: filters.city || '',
+          state: filters.state || '',
+          search: filters.search || '',
+          role: filters.role || '',
+        }}
+        filterConfig={filterConfig}
+        handleFilterChange={handleFilterChange}
+        setFilterModalVisible={setFilterModalVisible}
+        clearFilters={clearFilters}
+        isDark={isDark}
+      />
+    </SafeAreaView>
+  );
+}

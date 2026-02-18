@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+import { CustomerRole } from '../utils/constants';
+
+export const createCustomerBodySchema = z.object({
+  name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
+  phoneNumber: z.string().regex(/^\d{10}$/, 'Phone number must be a 10-digit number'),
+  email: z.preprocess(
+    (val) => (val === '' ? undefined : val),
+    z.string().email('Invalid email').optional()
+  ),
+  address: z.string().max(200, 'Address is too long').optional(),
+  pinCode: z
+    .string()
+    .regex(/^\d{6}$/, 'Pin code must be a 6-digit number')
+    .optional(),
+  district: z.string().max(50, 'District is too long').optional(),
+  city: z.string().max(50, 'City is too long').optional(),
+  state: z.string().max(50, 'State is too long').optional(),
+  country: z.string().max(50, 'Country is too long').optional(),
+  role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).default(CustomerRole.CUSTOMER),
+});
+
+export const updateCustomerBodySchema = z.object({
+  name: z.string().min(1, 'Name is required').max(100, 'Name is too long').optional(),
+  phoneNumber: z
+    .string()
+    .regex(/^\d{10}$/, 'Phone number must be a 10-digit number')
+    .optional(),
+  email: z.preprocess(
+    (val) => (val === '' ? undefined : val),
+    z.string().email('Invalid email').optional()
+  ),
+  address: z.string().max(200, 'Address is too long').nullable().optional(),
+  pinCode: z
+    .string()
+    .regex(/^\d{6}$/, 'Pin code must be a 6-digit number')
+    .nullable()
+    .optional(),
+  district: z.string().max(50, 'District is too long').nullable().optional(),
+  city: z.string().max(50, 'City is too long').nullable().optional(),
+  state: z.string().max(50, 'State is too long').nullable().optional(),
+  country: z.string().max(50, 'Country is too long').nullable().optional(),
+  role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).optional(),
+});
+
+export const customerParamsSchema = z.object({
+  id: z.string().regex(/^\d+$/, 'ID must be a valid integer'),
+});
+
+export const getCustomersQuerySchema = z.object({
+  page: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 1))
+    .refine((val) => val >= 1, { message: 'Page must be at least 1' }),
+  limit: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 15))
+    .refine((val) => val >= 1 && val <= 100, { message: 'Limit must be between 1 and 100' }),
+  search: z.string().max(100, 'Search term is too long').optional(),
+  role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).optional(),
+  city: z.string().max(50, 'City is too long').optional(),
+  state: z.string().max(50, 'State is too long').optional(),
+  country: z.string().max(50, 'Country is too long').optional(),
+});

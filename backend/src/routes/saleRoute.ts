@@ -1,0 +1,106 @@
+import express from 'express';
+
+import { permanentDeleteSale } from '../controllers/permanentDeleteController';
+import {
+  createOldPhoneSale,
+  bulkAddOldPhoneSales,
+  updateSale,
+  deleteSale,
+  getSaleById,
+  getSales,
+  createNewPhoneSale,
+  bulkAddNewPhoneSales,
+  getNewPhoneSales,
+  createOtherInventorySale,
+  bulkAddOtherInventorySales,
+  getOtherInventorySales,
+} from '../controllers/saleController';
+import { authenticate, authorize } from '../middlewares/auth';
+import { validateRequest } from '../middlewares/validateRequest';
+import { updateSaleBodySchema, saleParamsSchema, getSalesQuerySchema } from '../schemas/saleSchema';
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// ==================== OLD PHONE SALES ====================
+router.post('/old-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createOldPhoneSale);
+
+router.post(
+  '/old-phone/bulk',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  bulkAddOldPhoneSales
+);
+
+router.get(
+  '/old-phone',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ query: getSalesQuerySchema }),
+  getSales
+);
+
+// ==================== NEW PHONE SALES ====================
+router.post('/new-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createNewPhoneSale);
+
+router.post(
+  '/new-phone/bulk',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  bulkAddNewPhoneSales
+);
+
+router.get('/new-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getNewPhoneSales);
+
+// ==================== OTHER INVENTORY SALES ====================
+router.post(
+  '/other-inventory',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  createOtherInventorySale
+);
+
+router.post(
+  '/other-inventory/bulk',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  bulkAddOtherInventorySales
+);
+
+router.get(
+  '/other-inventory',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  getOtherInventorySales
+);
+
+// ==================== GENERAL SALE OPERATIONS ====================
+router.patch(
+  '/:id',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ params: saleParamsSchema, body: updateSaleBodySchema }),
+  updateSale
+);
+
+router.delete(
+  '/:id',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ params: saleParamsSchema }),
+  deleteSale
+);
+
+// Permanent delete - ADMIN only
+router.delete(
+  '/:id/permanent',
+  authorize(['ADMIN']),
+  validateRequest({ params: saleParamsSchema }),
+  permanentDeleteSale
+);
+
+router.get(
+  '/:id',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ params: saleParamsSchema }),
+  getSaleById
+);
+
+// Legacy routes (kept for backward compatibility)
+router.post('/add', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createOldPhoneSale);
+router.post('/bulk-add', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), bulkAddOldPhoneSales);
+
+export default router;

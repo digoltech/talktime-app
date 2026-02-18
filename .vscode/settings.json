@@ -1,0 +1,33 @@
+{
+  "cSpell.words": [
+    "Aadhar",
+    "AIRBUDS",
+    "Alcatel",
+    "AMOLED",
+    "autoincrement",
+    "cashify",
+    "frameguard",
+    "imei",
+    "Infinix",
+    "LTPO",
+    "mmkv",
+    "MRPID",
+    "nativewind",
+    "OLED",
+    "Pressable",
+    "RUPAY",
+    "swipeable",
+    "Talktime",
+    "talktimeapp",
+    "Tecno",
+    "VADODARA"
+  ],
+  "eslint.alwaysShowStatus": true,
+  "eslint.enable": true,
+  "eslint.run": "onSave", // or "onType" for live linting
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit" // Automatically fix ESLint issues on save
+  },
+  "RadonIDE.panelLocation": "tab",
+  "prisma.pinToPrisma6": true
+}

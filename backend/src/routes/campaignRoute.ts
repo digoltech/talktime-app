@@ -1,0 +1,90 @@
+import { Router } from 'express';
+
+import {
+  createCampaign,
+  getCampaigns,
+  getCampaignById,
+  updateCampaign,
+  addRecipientsToCampaign,
+  sendCampaign,
+  deleteCampaign,
+  addFilteredRecipients,
+  previewFilter,
+  getFilterOptions,
+  sendCampaignViaWhatsApp,
+} from '../controllers/campaignController';
+import { permanentDeleteCampaign } from '../controllers/permanentDeleteController';
+import { authenticate, authorize } from '../middlewares/auth';
+import { validateRequest } from '../middlewares/validateRequest';
+import {
+  createCampaignSchema,
+  campaignParamsSchema,
+  getCampaignsQuerySchema,
+  addRecipientsSchema,
+  updateCampaignSchema,
+} from '../schemas/campaignSchema';
+import {
+  customerFilterSchema,
+  addFilterToCampaignSchema,
+} from '../schemas/customerFilterSchema';
+
+const router = Router();
+
+// All routes require authentication
+router.use(authenticate, authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']));
+
+// Campaign CRUD
+router.post('/', validateRequest({ body: createCampaignSchema }), createCampaign);
+router.get('/', validateRequest({ query: getCampaignsQuerySchema }), getCampaigns);
+router.get('/:id', validateRequest({ params: campaignParamsSchema }), getCampaignById);
+router.patch(
+  '/:id',
+  validateRequest({ params: campaignParamsSchema, body: updateCampaignSchema }),
+  updateCampaign
+);
+router.delete('/:id', validateRequest({ params: campaignParamsSchema }), deleteCampaign);
+
+// Permanent delete - ADMIN only
+router.delete(
+  '/:id/permanent',
+  authorize(['ADMIN']),
+  validateRequest({ params: campaignParamsSchema }),
+  permanentDeleteCampaign
+);
+
+// Campaign recipient management
+router.post(
+  '/:id/recipients',
+  validateRequest({ params: campaignParamsSchema, body: addRecipientsSchema }),
+  addRecipientsToCampaign
+);
+
+// Filter-based recipient targeting
+router.post(
+  '/:id/filter-recipients',
+  validateRequest({ params: campaignParamsSchema, body: addFilterToCampaignSchema }),
+  addFilteredRecipients
+);
+
+// Preview filter results
+router.post(
+  '/preview-filter',
+  validateRequest({ body: customerFilterSchema }),
+  previewFilter
+);
+
+// Get filter options (cities, states, tags, etc.)
+router.get('/filter-options', getFilterOptions);
+
+// Campaign send actions
+router.post('/:id/send', validateRequest({ params: campaignParamsSchema }), sendCampaign);
+
+// Send via WhatsApp worker queue
+router.post(
+  '/:id/send-whatsapp',
+  validateRequest({ params: campaignParamsSchema }),
+  sendCampaignViaWhatsApp
+);
+
+export default router;
+

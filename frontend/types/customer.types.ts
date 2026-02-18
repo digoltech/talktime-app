@@ -1,0 +1,71 @@
+export enum CustomerRole {
+  CUSTOMER = 'CUSTOMER',
+  DEALER = 'DEALER',
+}
+
+export interface Customer {
+  id: number;
+  name: string;
+  city: string;
+  email: string;
+  state: string;
+  address: string;
+  pinCode: string;
+  country: string;
+  district: string;
+  createdAt: string;
+  updatedAt: string;
+  role: CustomerRole;
+  phoneNumber: string;
+  aadharCardNumber: string | null;
+  panCardNumber: string | null;
+  aadharCardImageUrl: string[] | null;
+  panCardImageUrl: string[] | null;
+}
+
+export interface CustomerDetails extends Customer {
+  identity: {
+    aadharNumber: string;
+    panCardNumber: string;
+    createdAt: string;
+  } | null;
+  leads: {
+    id: number;
+    inventoryType: string;
+    inventoryId: number;
+    brand: string;
+    model: string;
+    status: string;
+    createdAt: string;
+  }[];
+  sales: {
+    id: number;
+    totalPrice: number;
+    paymentMethod: string;
+    quantity: number;
+    inventoryType: string;
+    inventoryId: number;
+    createdAt: string;
+  }[];
+}
+
+/** Extended to include identity text + local image URIs (for upload) */
+export interface CustomerFormData {
+  name: string;
+  city: string;
+  email: string;
+  state: string;
+  address: string;
+  pinCode: string;
+  country: string;
+  district: string;
+  role: CustomerRole;
+  phoneNumber: string;
+
+  // NEW
+  aadharCardNumber?: string;
+  panCardNumber?: string;
+  /** Local device URIs before upload */
+  aadharCardImageUris: string[];
+  panCardImageUris: string[];
+}

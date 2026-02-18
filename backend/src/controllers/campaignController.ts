@@ -1,0 +1,376 @@
+import type { Request, Response } from 'express';
+
+import { prisma } from '../configs/database';
+import {
+  createCampaignService,
+  listCampaignsService,
+  getCampaignByIdService,
+  updateCampaignService,
+  addRecipientsService,
+  sendCampaignService,
+  deleteCampaignService,
+} from '../services/crm/campaignService';
+import {
+  filterCustomers,
+  previewFilterCount,
+  getFilterOptions as getFilterOptionsService,
+  addFilteredCustomersToCampaign,
+  type CustomerFilter,
+} from '../services/crm/customerFilterService';
+import {
+  successResponse,
+  createdResponse,
+  notFoundResponse,
+  errorResponse,
+  badRequestResponse,
+  unauthorizedResponse,
+  paginatedResponse,
+} from '../utils/apiResponse';
+import { queueCampaignMessages } from '../workers/gupshup/gupshupDispatcher';
+
+export const createCampaign = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const storeId = req.user?.storeId;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'User not authenticated');
+      return;
+    }
+
+    const { title, message, offerLink, mediaUrl, mediaType } = req.body;
+
+    const campaign = await createCampaignService({
+      title,
+      message,
+      offerLink,
+      mediaUrl,
+      mediaType,
+      createdById: userId,
+      storeId: storeId ?? undefined,
+    });
+
+    createdResponse(res, campaign, 'Campaign created successfully');
+  } catch(error){
+    errorResponse(res, 'Failed to create campaign', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const getCampaigns = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const storeId = req.user?.storeId;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 15);
+
+    const result = await listCampaignsService({
+      page,
+      limit,
+      storeId: storeId ?? undefined,
+    });
+
+    successResponse(res, result, 'Campaigns retrieved successfully');
+  } catch(error){
+    errorResponse(res, 'Failed to fetch campaigns', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const getCampaignById = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+
+    const campaign = await getCampaignByIdService(id);
+
+    if (!campaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    // Calculate stats
+    const sentCount = campaign.recipients.filter((r) => r.status === 'SENT').length;
+    const pendingCount = campaign.recipients.filter((r) => r.status === 'PENDING').length;
+
+    successResponse(
+      res,
+      {
+        campaign,
+        stats: {
+          totalRecipients: campaign.recipients.length,
+          sentCount,
+          pendingCount,
+        },
+      },
+      'Campaign retrieved successfully'
+    );
+  } catch(error){
+    errorResponse(res, 'Failed to fetch campaign', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const updateCampaign = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    const { title, message, offerLink, mediaUrl, mediaType } = req.body;
+
+    // Check if campaign exists
+    const existingCampaign = await prisma.campaign.findUnique({
+      where: { id },
+    });
+
+    if (!existingCampaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    const campaign = await updateCampaignService(id, {
+      title,
+      message,
+      offerLink,
+      mediaUrl,
+      mediaType,
+    });
+
+    successResponse(res, campaign, 'Campaign updated successfully');
+  } catch(error){
+    errorResponse(res, 'Failed to update campaign', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const addRecipientsToCampaign = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const campaignId = Number(req.params.id);
+    const { customerIds } = req.body;
+
+    if (!Array.isArray(customerIds) || customerIds.length === 0) {
+      badRequestResponse(res, 'customerIds must be a non-empty array');
+      return;
+    }
+
+    // Verify campaign exists
+    const campaign = await prisma.campaign.findUnique({
+      where: { id: campaignId },
+    });
+
+    if (!campaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    const result = await addRecipientsService(campaignId, customerIds);
+
+    successResponse(res, { added: result.added }, `${result.added} recipients added to campaign`);
+  } catch(error){
+    errorResponse(res, 'Failed to add recipients', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const sendCampaign = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const campaignId = Number(req.params.id);
+
+    if (!userId) {
+      unauthorizedResponse(res, 'User not authenticated');
+      return;
+    }
+
+    const result = await sendCampaignService(campaignId, userId);
+
+    successResponse(res, { sentCount: result.sentCount }, `Campaign sent to ${result.sentCount} recipients`);
+  } catch (error) {
+    if ((error as Error).message === 'Campaign not found') {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+    errorResponse(res, 'Failed to send campaign', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+export const deleteCampaign = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+
+    const campaign = await prisma.campaign.findUnique({
+      where: { id },
+    });
+
+    if (!campaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    await deleteCampaignService(id);
+
+    successResponse(res, { id }, 'Campaign deleted successfully');
+  } catch(error){
+    errorResponse(res, 'Failed to delete campaign', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
+/**
+ * Add recipients to campaign using filter criteria
+ */
+export const addFilteredRecipients = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const campaignId = Number(req.params.id);
+    const { filter, storeId } = req.body as { filter: CustomerFilter; storeId?: number };
+
+    // Verify campaign exists
+    const campaign = await prisma.campaign.findUnique({
+      where: { id: campaignId },
+    });
+
+    if (!campaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    if (campaign.status !== 'DRAFT') {
+      badRequestResponse(res, 'Can only add recipients to campaigns in DRAFT status');
+      return;
+    }
+
+    const result = await addFilteredCustomersToCampaign(
+      campaignId,
+      filter,
+      storeId ?? campaign.storeId ?? undefined
+    );
+
+    successResponse(
+      res,
+      {
+        added: result.added,
+        skipped: result.skipped,
+        campaignId,
+      },
+      `${result.added} recipients added to campaign (${result.skipped} already existed)`
+    );
+  } catch (error) {
+    errorResponse(res, 'Failed to add filtered recipients', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+/**
+ * Preview filter results before adding to campaign
+ */
+export const previewFilter = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const filter = req.body as CustomerFilter;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 20);
+
+    // Get count
+    const countResult = await previewFilterCount(filter);
+
+    // Get sample customers
+    const sampleResult = await filterCustomers({
+      ...filter,
+      limit,
+      offset: (page - 1) * limit,
+    });
+
+    paginatedResponse(
+      res,
+      sampleResult.customers,
+      {
+        page,
+        limit,
+        total: countResult.count,
+        totalPages: Math.ceil(countResult.count / limit),
+      },
+      `Found ${countResult.count} customers matching filter`
+    );
+  } catch (error) {
+    errorResponse(res, 'Failed to preview filter', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+/**
+ * Get distinct filter options (cities, states, tags, etc.)
+ */
+export const getFilterOptions = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const options = await getFilterOptionsService();
+
+    successResponse(res, options, 'Filter options retrieved');
+  } catch (error) {
+    errorResponse(res, 'Failed to get filter options', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+/**
+ * Send campaign via WhatsApp worker queue
+ * This queues messages for async processing
+ */
+export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const storeId = req.user?.storeId;
+    const campaignId = Number(req.params.id);
+
+    if (!userId) {
+      unauthorizedResponse(res, 'User not authenticated');
+      return;
+    }
+
+    // Get campaign with template
+    const campaign = await prisma.campaign.findUnique({
+      where: { id: campaignId },
+      include: {
+        messageTemplate: true,
+        _count: {
+          select: { recipients: true },
+        },
+      },
+    });
+
+    if (!campaign) {
+      notFoundResponse(res, 'Campaign not found');
+      return;
+    }
+
+    if (campaign.status !== 'DRAFT' && campaign.status !== 'SCHEDULED') {
+      badRequestResponse(res, `Campaign is already ${campaign.status}`);
+      return;
+    }
+
+    if (campaign._count.recipients === 0) {
+      badRequestResponse(res, 'Campaign has no recipients. Add recipients first.');
+      return;
+    }
+
+    // Get template name
+    const templateName = campaign.messageTemplate?.whatsappTemplateName || campaign.whatsappTemplateName;
+
+    if (!templateName) {
+      badRequestResponse(res, 'Campaign has no WhatsApp template. Assign a template first.');
+      return;
+    }
+
+    // Queue messages for async processing
+    const effectiveStoreId = campaign.storeId ?? storeId;
+    if (!effectiveStoreId) {
+      badRequestResponse(res, 'Store ID is required for WhatsApp campaigns');
+      return;
+    }
+
+    const queuedCount = await queueCampaignMessages(
+      campaignId,
+      templateName,
+      {}, // Template params would come from campaign/template config
+      effectiveStoreId
+    );
+
+    successResponse(
+      res,
+      {
+        campaignId,
+        queuedCount,
+        status: 'SENDING',
+        message: 'Campaign messages queued for WhatsApp delivery',
+      },
+      `${queuedCount} messages queued for WhatsApp delivery`
+    );
+  } catch (error) {
+    errorResponse(res, 'Failed to send campaign via WhatsApp', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};

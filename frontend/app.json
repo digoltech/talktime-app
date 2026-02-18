@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Talktime App",
+    "slug": "talktime-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/light-logo.png",
+    "scheme": "talktime",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/logo.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#6B46C1"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.talktime.app",
+      "buildNumber": "1.0.0",
+      "infoPlist": {
+        "NSCameraUsageDescription": "This app requires access to your camera for video calls.",
+        "NSLocationWhenInUseUsageDescription": "This app requires access to your location for location-based features.",
+        "NSPhotoLibraryUsageDescription": "This app requires access to your photo library for sharing images.",
+        "NSPhotoLibraryAddUsageDescription": "This app requires permission to save photos to your photo library."
+      },
+      "associatedDomains": []
+    },
+    "android": {
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "softwareKeyboardLayoutMode": "pan",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "RECORD_AUDIO"
+      ],
+      "blockedPermissions": [],
+      "package": "com.talktime.app",
+      "versionCode": 1
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/logo.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-web-browser",
+      "expo-secure-store",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Talktime to access your photos",
+          "savePhotosPermission": "Allow Talktime to save photos",
+          "isAccessMediaLocationEnabled": true
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "tsconfigPaths": true
+    },
+    "extra": {
+      "apiUrl": "https://talktime-app-backend.onrender.com/api/v1/",
+      "router": {},
+      "eas": {
+        "projectId": "3526b3e8-a70f-4348-b4e0-7d4ed6ab3c29"
+      }
+    }
+  }
+}

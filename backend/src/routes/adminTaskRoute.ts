@@ -1,0 +1,14 @@
+import { Router } from 'express';
+
+import { getMyStoreTasks, updateTask } from '../controllers/adminTaskController';
+import { authenticate, authorize } from '../middlewares/auth';
+
+const router = Router();
+
+// All routes require auth and Admin/Manager role
+router.use(authenticate, authorize(['ADMIN', 'STORE_MANAGER']));
+
+router.get('/', getMyStoreTasks);
+router.patch('/:id', updateTask);
+
+export default router;
