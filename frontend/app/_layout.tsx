@@ -12,6 +12,7 @@ import { get } from '@/lib/storage';
 import SplashScreenComponent from '@/screens/SplashScreen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import PermissionScreenComponent from '@/screens/PermissionScreen';
+import OnboardingScreenComponent from '@/screens/OnboardingScreen';
 
 import '../global.css';
 
@@ -92,42 +93,61 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const { colorScheme } = useColorScheme();
   const { isAuthenticated, loading: authLoading } = useAuth();
   const router = useRouter();
+  const [gateChecked, setGateChecked] = useState(false);
+  const [showOnboardingScreen, setShowOnboardingScreen] = useState(false);
   const [showPermissionScreen, setShowPermissionScreen] = useState(false);
 
-  useEffect(() => {
-    const checkPermissionsAndNavigate = async () => {
-      const granted = await get('permissions_granted');
+  const navigateAfterChecks = useCallback(async () => {
+    if (!isAuthenticated) {
+      router.replace('/auth/login');
+      return;
+    }
 
-      if (granted !== 'true') {
-        setShowPermissionScreen(true);
+    const role = await get('role');
+
+    if (role === 'ADMIN') {
+      router.replace('/(tabs)/admin-home');
+    } else if (role === 'EMPLOYEE') {
+      router.replace('/(tabs)/employee-home');
+    } else if (role === 'STORE_MANAGER') {
+      router.replace('/(tabs)/manager-home');
+    } else {
+      router.replace('/auth/login');
+    }
+  }, [isAuthenticated, router]);
+
+  useEffect(() => {
+    const checkAppEntryAndNavigate = async () => {
+      setGateChecked(false);
+      const onboardingCompleted = await get('onboarding_completed');
+
+      if (onboardingCompleted !== 'true') {
+        setShowOnboardingScreen(true);
+        setShowPermissionScreen(false);
+        setGateChecked(true);
         return;
       }
 
-      if (!authLoading && !isAuthenticated) {
-        router.replace('/auth/login');
+      const granted = await get('permissions_granted');
+
+      if (granted !== 'true') {
+        setShowOnboardingScreen(false);
+        setShowPermissionScreen(true);
+        setGateChecked(true);
+        return;
       }
 
-      // --- UPDATED NAVIGATION LOGIC ---
-      if (isAuthenticated) {
-        const role = await get('role');
+      setShowOnboardingScreen(false);
+      setShowPermissionScreen(false);
 
-        // Point to specific files inside the single (tabs) folder
-        if (role === 'ADMIN') {
-          router.replace('/(tabs)/admin-home');
-        } else if (role === 'EMPLOYEE') {
-          router.replace('/(tabs)/employee-home');
-        } else if (role === 'STORE_MANAGER') {
-          router.replace('/(tabs)/manager-home');
-        } else {
-          router.replace('/auth/login');
-        }
-      }
+      await navigateAfterChecks();
+      setGateChecked(true);
     };
 
     if (fontsLoaded && !authLoading) {
-      checkPermissionsAndNavigate();
+      checkAppEntryAndNavigate();
     }
-  }, [fontsLoaded, authLoading, isAuthenticated]);
+  }, [fontsLoaded, authLoading, navigateAfterChecks]);
 
   const onLayoutRootView = useCallback(async () => {
     if (!authLoading && fontsLoaded) {
@@ -135,10 +155,27 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
     }
   }, [authLoading, fontsLoaded]);
 
-  if (authLoading || !fontsLoaded) return <SplashScreenComponent />;
+  if (authLoading || !fontsLoaded || !gateChecked) return <SplashScreenComponent />;
+
+  if (showOnboardingScreen)
+    return (
+      <OnboardingScreenComponent
+        onCompleted={() => {
+          setShowOnboardingScreen(false);
+          setShowPermissionScreen(true);
+        }}
+      />
+    );
 
   if (showPermissionScreen)
-    return <PermissionScreenComponent onPermissionsGranted={() => setShowPermissionScreen(false)} />;
+    return (
+      <PermissionScreenComponent
+        onPermissionsGranted={async () => {
+          setShowPermissionScreen(false);
+          await navigateAfterChecks();
+        }}
+      />
+    );
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

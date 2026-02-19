@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import * as Location from 'expo-location';
+import { useColorScheme } from 'nativewind';
 import * as MediaLibrary from 'expo-media-library';
 import { useCameraPermissions } from 'expo-camera';
-import { View, Text, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, TouchableOpacity, Alert, ActivityIndicator, ScrollView } from 'react-native';
 
 import { set, remove } from '@/lib/storage';
 
@@ -12,7 +15,9 @@ interface PermissionScreenProps {
 
 export default function PermissionScreenComponent({ onPermissionsGranted }: PermissionScreenProps) {
   const [checking, setChecking] = useState(false);
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [, requestCameraPermission] = useCameraPermissions();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
   const requestAllPermissions = async () => {
     setChecking(true);
@@ -20,7 +25,7 @@ export default function PermissionScreenComponent({ onPermissionsGranted }: Perm
     try {
       const camResult = await requestCameraPermission();
       const locResult = await Location.requestForegroundPermissionsAsync();
-      const mediaResult = await MediaLibrary.getPermissionsAsync(true);
+      const mediaResult = await MediaLibrary.requestPermissionsAsync(true);
       const allGranted =
         camResult.status === 'granted' && locResult.status === 'granted' && mediaResult.status === 'granted';
 
@@ -48,51 +53,74 @@ export default function PermissionScreenComponent({ onPermissionsGranted }: Perm
 
   if (checking) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-primary px-6">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-base">Requesting permissions...</Text>
-      </View>
+      <LinearGradient colors={isDark ? ['#12002B', '#2D0A4F'] : ['#FAF7FF', '#F2E8FF']} style={{ flex: 1 }}>
+        <SafeAreaView className="flex-1 items-center justify-center px-6">
+          <View className="bg-white/90 dark:bg-white/10 px-6 py-5 rounded-2xl items-center w-full max-w-sm">
+            <ActivityIndicator size="large" color={isDark ? '#D7C0FF' : '#6D00D9'} />
+            <Text className="text-gray-700 dark:text-gray-200 mt-4 text-base font-medium">
+              Requesting permissions...
+            </Text>
+          </View>
+        </SafeAreaView>
+      </LinearGradient>
     );
   }
 
   return (
-    <View className="flex-1 justify-center bg-white dark:bg-primary px-6">
-      <View className="items-center mb-10">
-        <Text className="text-4xl font-bold text-center text-gray-900 dark:text-white">Welcome to Talktime</Text>
-        <Text className="text-center text-gray-600 dark:text-gray-300 mt-4 leading-6 text-base">
-          To provide you the best experience, we need your permission for the following:
-        </Text>
-      </View>
+    <LinearGradient colors={isDark ? ['#12002B', '#2D0A4F'] : ['#FAF7FF', '#F2E8FF']} style={{ flex: 1 }}>
+      <SafeAreaView className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 20 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View className="bg-white/90 dark:bg-white/10 rounded-3xl p-6 border border-white/40 dark:border-white/15">
+            <View className="items-center mb-6">
+              <View className="h-16 w-16 items-center justify-center rounded-2xl bg-violet-100 dark:bg-violet-800/50 mb-4">
+                <Text className="text-3xl">🔒</Text>
+              </View>
+              <Text className="text-3xl font-bold text-center text-gray-900 dark:text-white">Permission Setup</Text>
+              <Text className="text-center text-gray-600 dark:text-gray-200 mt-3 leading-6 text-base">
+                Allow required access so Talktime can capture media, attach location, and save files reliably.
+              </Text>
+            </View>
 
-      <View className="bg-gray-100 dark:bg-gray-800 p-5 rounded-lg mb-10 space-y-3">
-        <Text className="text-gray-800 dark:text-white text-base">📷 Camera – Take photos and videos</Text>
-        <Text className="text-gray-800 dark:text-white text-base">📍 Location – Tag your content</Text>
-        <Text className="text-gray-800 dark:text-white text-base">🗂️ Storage – Save your media</Text>
-      </View>
+            <View className="bg-violet-50 dark:bg-violet-900/30 p-4 rounded-2xl mb-6 space-y-3">
+              <Text className="text-gray-800 dark:text-gray-100 text-base">
+                📷 Camera: Capture product photos and videos
+              </Text>
+              <Text className="text-gray-800 dark:text-gray-100 text-base">
+                📍 Location: Add location tags when needed
+              </Text>
+              <Text className="text-gray-800 dark:text-gray-100 text-base">🗂️ Storage: Read and save media files</Text>
+            </View>
 
-      <TouchableOpacity
-        onPress={requestAllPermissions}
-        className="bg-blue-600 px-6 py-3 rounded-xl shadow-md active:opacity-80"
-      >
-        <Text className="text-white text-lg text-center font-semibold">Grant Permissions</Text>
-      </TouchableOpacity>
+            <TouchableOpacity
+              onPress={requestAllPermissions}
+              className="bg-violet-700 dark:bg-violet-500 px-6 py-4 rounded-2xl active:opacity-85"
+            >
+              <Text className="text-white text-lg text-center font-semibold">Continue and Grant Access</Text>
+            </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={() => {
-          Alert.alert('Permissions Denied', 'You can manually enable permissions in your device settings.', [
-            { text: 'OK' },
-          ]);
-        }}
-        className="mt-6"
-      >
-        <Text className="text-gray-500 dark:text-gray-300 text-sm text-center underline">
-          I’ll do it later from settings
-        </Text>
-      </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                Alert.alert('Permissions Denied', 'You can manually enable permissions in your device settings.', [
+                  { text: 'OK' },
+                ]);
+              }}
+              className="mt-5"
+            >
+              <Text className="text-gray-500 dark:text-gray-300 text-sm text-center underline">
+                I&apos;ll do it later from settings
+              </Text>
+            </TouchableOpacity>
 
-      <Text className="text-center text-xs text-gray-400 dark:text-gray-400 mt-8">
-        We respect your privacy. These permissions are only used to enhance your experience.
-      </Text>
-    </View>
+            <Text className="text-center text-xs text-gray-500 dark:text-gray-300 mt-6">
+              Your data stays private. These permissions are used only for core app features.
+            </Text>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
