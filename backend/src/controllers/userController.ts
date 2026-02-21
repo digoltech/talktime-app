@@ -325,6 +325,51 @@ export const getMyProfile = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+export const updateMyProfile = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      res.status(401).json({ message: 'Unauthorized' });
+      return;
+    }
+    const { name, address, city, state, pinCode, dateOfBirth, profilePicture } = req.body;
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: name || undefined,
+        address: address || undefined,
+        city: city || undefined,
+        state: state || undefined,
+        pinCode: pinCode || undefined,
+        dateOfBirth: dateOfBirth || undefined,
+        profilePicture: profilePicture !== undefined ? profilePicture : undefined,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        role: true,
+        storeId: true,
+        isActive: true,
+        createdAt: true,
+        profilePicture: true,
+        dateOfBirth: true,
+        address: true,
+        city: true,
+        state: true,
+        pinCode: true,
+        store: { select: { id: true, name: true } },
+      },
+    });
+
+    res.status(200).json({ user: updatedUser, message: 'Profile updated successfully' });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};
+
 export const getAllUsers = async (req: Request, res: Response): Promise<void> => {
   try {
     const {

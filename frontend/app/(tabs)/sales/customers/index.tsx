@@ -70,8 +70,8 @@ export default function CustomerIndex() {
           state: filters.state || null,
         },
       });
-      setCustomers(response.data.customers);
-      setTotalPages(response.data.totalPages);
+      setCustomers(response.data.data ?? []);
+      setTotalPages(response.data.pagination?.totalPages ?? 1);
     } catch (error: any) {
       if (error.response?.status === 404) {
         Alert.alert('Error', 'Customers not available with the given filters', [{ text: 'OK' }]);

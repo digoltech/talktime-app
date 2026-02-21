@@ -27,7 +27,7 @@ const Login = () => {
       setLoading(true);
       const response = await api.post('/auth/login', { identifier, password });
 
-      const { accessToken, refreshToken, user } = response.data;
+      const { accessToken, refreshToken, user } = response.data.data;
       const userId = String(user.id);
       const role = user.role;
       const storeId = user.storeId ? String(user.storeId) : '';

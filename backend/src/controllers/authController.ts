@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { logActivity } from '../services/auditService';
 import {
   sendRegistrationOtpEmail,
   sendRegistrationSuccessEmail,
@@ -190,7 +191,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       entityId: user.id,
       userId: user.id,
       storeId: user.storeId,
-      priority: TaskPriority.LOW,
+      priority: 'LOW',
       ipAddress: req.ip,
       details: { role: user.role }
     });
@@ -368,7 +369,8 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
         unauthorizedResponse(res, 'Invalid refresh token');
         return;
       }
-    } catch(error){
+    // eslint-disable-next-line no-unused-vars
+    } catch(error) {
       unauthorizedResponse(res, 'Invalid refresh token');
       return;
     }
@@ -405,7 +407,7 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
         entityId: user.id,
         userId: user.id,
         storeId: user.storeId,
-        priority: TaskPriority.LOW,
+        priority: 'LOW',
         ipAddress: req.ip
     });
 

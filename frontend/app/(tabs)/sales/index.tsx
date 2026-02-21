@@ -162,7 +162,7 @@ export default function SalesIndex() {
       }));
 
       setSales(list);
-      setTotalPages(response.data?.pagination?.totalPages || 1);
+      setTotalPages(response.data?.totalPages || 1);
 
       if (response.data?.stores) setStores(response.data.stores);
     } catch (error: any) {

@@ -96,15 +96,11 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const [gateChecked, setGateChecked] = useState(false);
   const [showOnboardingScreen, setShowOnboardingScreen] = useState(false);
   const [showPermissionScreen, setShowPermissionScreen] = useState(false);
+  // When true, fire imperative navigation to the role home after Stack mounts
+  const [shouldNavigateHome, setShouldNavigateHome] = useState(false);
 
-  const navigateAfterChecks = useCallback(async () => {
-    if (!isAuthenticated) {
-      router.replace('/auth/login');
-      return;
-    }
-
+  const navigateToRoleHome = useCallback(async () => {
     const role = await get('role');
-
     if (role === 'ADMIN') {
       router.replace('/(tabs)/admin-home');
     } else if (role === 'EMPLOYEE') {
@@ -114,10 +110,11 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
     } else {
       router.replace('/auth/login');
     }
-  }, [isAuthenticated, router]);
+  }, [router]);
 
+  // Gate check: runs once fonts + auth are ready
   useEffect(() => {
-    const checkAppEntryAndNavigate = async () => {
+    const checkAppEntry = async () => {
       setGateChecked(false);
       const onboardingCompleted = await get('onboarding_completed');
 
@@ -140,20 +137,34 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
       setShowOnboardingScreen(false);
       setShowPermissionScreen(false);
 
-      await navigateAfterChecks();
+      // For authenticated users we need to navigate away from the default login
+      // route. We set gateChecked first so the Stack mounts, then trigger nav.
+      if (isAuthenticated) {
+        setShouldNavigateHome(true);
+      }
       setGateChecked(true);
+      // Unauthenticated: Stack starts at auth/login via unstable_settings — no
+      // router.replace needed.
     };
 
     if (fontsLoaded && !authLoading) {
-      checkAppEntryAndNavigate();
+      checkAppEntry();
     }
-  }, [fontsLoaded, authLoading, navigateAfterChecks]);
+  }, [fontsLoaded, authLoading, isAuthenticated]);
 
-  const onLayoutRootView = useCallback(async () => {
-    if (!authLoading && fontsLoaded) {
-      await SplashScreen.hideAsync();
+  // After Stack mounts (gateChecked + shouldNavigateHome), do the role redirect
+  useEffect(() => {
+    if (gateChecked && shouldNavigateHome) {
+      setShouldNavigateHome(false);
+      navigateToRoleHome();
     }
-  }, [authLoading, fontsLoaded]);
+  }, [gateChecked, shouldNavigateHome, navigateToRoleHome]);
+
+  useEffect(() => {
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
 
   if (authLoading || !fontsLoaded || !gateChecked) return <SplashScreenComponent />;
 
@@ -172,14 +183,20 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
       <PermissionScreenComponent
         onPermissionsGranted={async () => {
           setShowPermissionScreen(false);
-          await navigateAfterChecks();
+          // permissions just granted — proceed to login (or home if already authed)
+          if (isAuthenticated) {
+            setGateChecked(true);
+            setShouldNavigateHome(true);
+          } else {
+            setGateChecked(true);
+          }
         }}
       />
     );
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
+      <View style={{ flex: 1 }}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 

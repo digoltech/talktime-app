@@ -16,6 +16,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [storeId, setStoreId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
+    const timeout = new Promise<T>((_, reject) => {
+      setTimeout(() => reject(new Error('Request timed out')), timeoutMs);
+    });
+
+    return Promise.race([promise, timeout]);
+  };
+
   const isTokenExpired = (token: string): boolean => {
     try {
       const decoded = jwtDecode<JwtPayload>(token);
@@ -31,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!refreshToken) throw new Error('No refresh token available');
 
-      const response = await api.post('/auth/refresh-token', { refreshToken });
+      const response = await withTimeout(api.post('/auth/refresh-token', { refreshToken }), 10000);
       const { accessToken: newAccessToken } = response.data;
 
       if (newAccessToken) {
@@ -52,13 +60,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const loadAuthData = async () => {
       try {
-        const [storedAccessToken, storedRefreshToken, storedUserId, storedRole, storedStoreId] = await Promise.all([
-          get('accessToken'),
-          get('refreshToken'),
-          get('userId'),
-          get('role'),
-          get('storeId'),
-        ]);
+        const [storedAccessToken, storedRefreshToken, storedUserId, storedRole, storedStoreId] =
+          await withTimeout(
+            Promise.all([get('accessToken'), get('refreshToken'), get('userId'), get('role'), get('storeId')]),
+            8000,
+          ).catch(() => [null, null, null, null, null]);
 
         if (!isMounted) return;
 

@@ -1,25 +1,10 @@
-import { useEffect } from 'react';
-import { useFonts } from 'expo-font';
 import { useColorScheme } from 'nativewind';
-import * as SplashScreen from 'expo-splash-screen';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View, Image, Text, StyleSheet, ActivityIndicator } from 'react-native';
 
 export default function SplashScreenComponent() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const [fontsLoaded] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  });
-
-  useEffect(() => {
-    SplashScreen.preventAutoHideAsync();
-
-    if (fontsLoaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded]);
-
   return (
     <LinearGradient
       colors={isDark ? ['#12002B', '#2D0A4F', '#4A1782'] : ['#F7F2FF', '#ECE2FF', '#DCC8FF']}

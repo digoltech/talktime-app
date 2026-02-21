@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { View, Text, Switch, ScrollView, AppState, Linking, Alert } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import Constants from 'expo-constants';
 
 export default function NotificationsScreen() {
   const [systemPermission, setSystemPermission] = useState(false);
@@ -11,6 +11,12 @@ export default function NotificationsScreen() {
 
   // Check real system permissions
   const checkPermissions = async () => {
+    if (Constants.appOwnership === 'expo') {
+      setSystemPermission(false);
+      return;
+    }
+
+    const Notifications = await import('expo-notifications');
     const { status } = await Notifications.getPermissionsAsync();
     setSystemPermission(status === 'granted');
   };

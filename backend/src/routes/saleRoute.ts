@@ -8,6 +8,7 @@ import {
   deleteSale,
   getSaleById,
   getSales,
+  getAllSales,
   createNewPhoneSale,
   bulkAddNewPhoneSales,
   getNewPhoneSales,
@@ -22,6 +23,14 @@ import { updateSaleBodySchema, saleParamsSchema, getSalesQuerySchema } from '../
 const router = express.Router();
 
 router.use(authenticate);
+
+// ==================== ALL SALES ====================
+router.get(
+  '/',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ query: getSalesQuerySchema }),
+  getAllSales
+);
 
 // ==================== OLD PHONE SALES ====================
 router.post('/old-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createOldPhoneSale);

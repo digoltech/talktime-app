@@ -267,11 +267,6 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       prisma.customer.count({ where }),
     ]);
 
-    if (total === 0) {
-      notFoundResponse(res, 'No customers found');
-      return;
-    }
-
     paginatedResponse(
       res,
       customers,

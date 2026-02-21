@@ -27,8 +27,7 @@ export default function StorageScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6">
-      <Text className="text-2xl font-bold mt-6 mb-4">Storage</Text>
-
+      <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-3 px-1 uppercase">Storage Usage</Text>
       {usage && (
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-5">
           <Text>Cache: {usage.cacheMB} MB</Text>

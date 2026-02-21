@@ -72,6 +72,21 @@ export const updateUserParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID must be a valid integer'),
 });
 
+// Self-update schema — employees can update their own profile
+export const updateMyProfileBodySchema = z.object({
+  name: z.string().min(1, 'Name is required').max(100, 'Name is too long').optional(),
+  address: z.string().max(255, 'Address is too long').optional(),
+  city: z.string().max(100, 'City is too long').optional(),
+  state: z.string().max(100, 'State is too long').optional(),
+  pinCode: z
+    .string()
+    .regex(/^\d{6}$/, 'Pin code must be 6 digits')
+    .optional(),
+  dateOfBirth: z.string().datetime({ message: 'Invalid date format' }).optional(),
+  // profilePicture may be a URL or a base64 data URI
+  profilePicture: z.string().optional(),
+});
+
 export const deleteUserParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID must be a valid integer'),
 });

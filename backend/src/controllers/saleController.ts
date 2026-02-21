@@ -1514,3 +1514,114 @@ export const getOtherInventorySales = async (req: Request, res: Response): Promi
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }
 };
+
+// ==================== ALL SALES (combined, today by default) ====================
+
+export const getAllSales = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      page = '1',
+      limit = '15',
+      paymentMethod,
+      status,
+      storeId,
+      inventoryType,
+      startDate,
+      endDate,
+      employeeId,
+      customerName,
+      phoneNumber,
+      search,
+    } = req.query;
+
+    const pageNumber = Math.max(parseInt(page as string, 10) || 1, 1);
+    const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
+    const skip = (pageNumber - 1) * limitNumber;
+
+    // Default date range: today (server local time)
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    const from = startDate ? new Date(`${startDate as string}T00:00:00.000`) : todayStart;
+    const to = endDate ? new Date(`${endDate as string}T23:59:59.999`) : todayEnd;
+
+    const where: Prisma.SaleWhereInput = {
+      isActive: true,
+      createdAt: { gte: from, lte: to },
+    };
+
+    if (inventoryType && Object.values(InventoryType).includes(inventoryType as any)) {
+      where.inventoryType = inventoryType as any;
+    }
+
+    if (paymentMethod && Object.values(PaymentMethod).includes(paymentMethod as any)) {
+      where.paymentMethod = paymentMethod as any;
+    }
+
+    if (status && Object.values(SaleStatus).includes(status as any)) {
+      where.status = status as any;
+    }
+
+    if (storeId) {
+      where.storeId = Number(storeId);
+    }
+
+    if (employeeId) {
+      where.employeeId = Number(employeeId);
+    }
+
+    // Customer filters — specific fields take priority over generic search
+    if (customerName || phoneNumber) {
+      where.customer = {
+        ...(customerName ? { name: { contains: customerName as string, mode: 'insensitive' } } : {}),
+        ...(phoneNumber ? { phoneNumber: { contains: phoneNumber as string, mode: 'insensitive' } } : {}),
+      };
+    } else if (search && typeof search === 'string') {
+      where.customer = {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { phoneNumber: { contains: search, mode: 'insensitive' } },
+        ],
+      };
+    }
+
+    const [sales, total] = await Promise.all([
+      prisma.sale.findMany({
+        where,
+        skip,
+        take: limitNumber,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          createdAt: true,
+          paymentMethod: true,
+          totalPrice: true,
+          quantity: true,
+          status: true,
+          inventoryType: true,
+          inventoryId: true,
+          phoneVariantId: true,
+          customer: { select: { id: true, name: true, phoneNumber: true } },
+          store: { select: { id: true, name: true } },
+          employee: { select: { id: true, name: true } },
+        },
+      }),
+      prisma.sale.count({ where }),
+    ]);
+
+    const totalPages = Math.ceil(total / limitNumber);
+
+    res.status(200).json({
+      message: 'Sales retrieved successfully',
+      sales,
+      total,
+      page: pageNumber,
+      limit: limitNumber,
+      totalPages,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};

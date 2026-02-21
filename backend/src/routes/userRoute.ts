@@ -6,6 +6,7 @@ import {
   deleteUser,
   permanentlyDeleteUser,
   getMyProfile,
+  updateMyProfile,
   getAllUsers,
   getUserById,
   getUserByStore,
@@ -19,6 +20,7 @@ import {
   addUserBodySchema,
   updateUserBodySchema,
   updateUserParamsSchema,
+  updateMyProfileBodySchema,
   deleteUserParamsSchema,
   getAllUsersQuerySchema,
   getUserByIdParamsSchema,
@@ -45,6 +47,13 @@ router.post(
 );
 
 router.get('/me', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getMyProfile);
+
+router.patch(
+  '/me',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: updateMyProfileBodySchema }),
+  updateMyProfile
+);
 
 router.put(
   '/reactivate/:id',

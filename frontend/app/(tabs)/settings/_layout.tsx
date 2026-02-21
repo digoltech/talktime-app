@@ -31,12 +31,15 @@ export default function SettingsLayout() {
           title: 'Settings',
         }}
       />
-      <Stack.Screen name="profile" options={{ title: 'Edit Profile' }} />
+      <Stack.Screen name="profile" options={{ title: 'My Profile' }} />
+      <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy & Security' }} />
       <Stack.Screen name="storage" options={{ title: 'Storage & Data' }} />
       <Stack.Screen name="help" options={{ title: 'Help Center' }} />
       <Stack.Screen name="about" options={{ title: 'About' }} />
+      <Stack.Screen name="privacy-policy" options={{ title: 'Privacy Policy' }} />
+      <Stack.Screen name="terms" options={{ title: 'Terms & Conditions' }} />
     </Stack>
   );
 }

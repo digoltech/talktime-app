@@ -172,6 +172,20 @@ const Settings = () => {
               onPress={() => router.push('/(tabs)/settings/help')}
             />
             <SettingsItem
+              icon="file-text-o"
+              title="Privacy Policy"
+              subtitle="How we collect and use your data"
+              iconColor="#0EA5E9"
+              onPress={() => router.push('/(tabs)/settings/privacy-policy')}
+            />
+            <SettingsItem
+              icon="gavel"
+              title="Terms & Conditions"
+              subtitle="Rules and guidelines for using TalkTime"
+              iconColor="#F97316"
+              onPress={() => router.push('/(tabs)/settings/terms')}
+            />
+            <SettingsItem
               icon="info-circle"
               title="About"
               subtitle="Version and app information"

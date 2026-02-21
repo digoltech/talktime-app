@@ -1,10 +1,8 @@
 import axios from 'axios';
-import Constants from 'expo-constants';
 
-const extra = Constants.expoConfig?.extra ?? Constants.manifest?.extra ?? {};
+import { env } from '../env';
 
-// const apiUrl = 'https://talktime-app-backend.onrender.com/api/v1/';or
-const apiUrl = 'https://6c53-2a09-bac5-3c90-7eb-00-ca-1a2.ngrok-free.app/api/v1/';
+const apiUrl = env.apiUrl;
 
 const api = axios.create({
   baseURL: apiUrl,
