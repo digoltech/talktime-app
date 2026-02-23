@@ -1,13 +1,14 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from 'react-native';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { StoreForm } from '@/types/store.types';
 
-import api from '@/api/api';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -51,7 +52,7 @@ const EditStoreProfile = () => {
           state: store.state || '',
         });
       } catch (err) {
-        Toast.show({ text1: 'Error', text2: 'Failed to fetch store', type: 'error' });
+        notifyError('Failed to fetch store', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -73,11 +74,11 @@ const EditStoreProfile = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.back();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to update store');
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message, type: 'error' });
+      setError('Failed to update store');
+      notifyError(err, { title: 'Error' });
     }
   };
 
@@ -86,10 +87,10 @@ const EditStoreProfile = () => {
       const response = await api.delete(`/stores/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.replace('/(tabs)/stores');
     } catch (err: any) {
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message || 'Failed to delete store', type: 'error' });
+      notifyError('Failed to delete store', { title: 'Error' });
     }
   };
 
@@ -102,11 +103,11 @@ const EditStoreProfile = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: 'Store reactivated', type: 'success' });
+      notifySuccess('Success', 'Store reactivated');
       setFormData(prev => ({ ...prev, isActive: true }));
       router.replace('/(tabs)/stores/DeactivatedStores');
     } catch (err: any) {
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message || 'Failed to reactivate store', type: 'error' });
+      notifyError('Failed to reactivate store', { title: 'Error' });
     }
   };
 
@@ -116,14 +117,9 @@ const EditStoreProfile = () => {
     handleDelete();
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-400 mt-4 text-base">Loading store profile...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -253,8 +249,6 @@ const EditStoreProfile = () => {
           </View>
         </View>
       </Modal>
-
-      <Toast />
     </SafeAreaView>
   );
 };

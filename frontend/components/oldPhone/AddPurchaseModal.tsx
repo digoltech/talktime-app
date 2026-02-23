@@ -1,5 +1,6 @@
 // components/oldPhone/AddPurchaseModal.tsx
 import { useState } from 'react';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import {
   View,
   Text,
@@ -12,8 +13,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
-import api from '@/api/api';
+import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { CustomerSelector } from '@/components/sale/CustomerSelector';
 import { AddCustomerModal } from '@/components/sale/AddCustomerModal';
@@ -154,12 +154,8 @@ export function AddPurchaseModal({
         const statusOk = updated?.purchaseStatus === 'APPROVED' && updated?.isPurchased === true;
         const priceOk = updated?.finalPurchasePrice && Number(updated.finalPurchasePrice) > 0;
         if (!statusOk || !priceOk) {
-          Toast.show({
-            position: 'bottom',
-            type: 'error',
-            text1: 'Finalize failed',
-            text2:
-              'Server did not apply the approval. Ensure final price is valid (and within assigned range, if set).',
+          notifyError('Server did not apply the approval. Ensure final price is valid (and within assigned range).', {
+            title: 'Finalize failed',
           });
           setLoading(false);
           return;
@@ -167,24 +163,14 @@ export function AddPurchaseModal({
       } else if (decision === 'REJECTED') {
         const statusOk = updated?.purchaseStatus === 'REJECTED' && updated?.isPurchased === false;
         if (!statusOk) {
-          Toast.show({
-            position: 'bottom',
-            type: 'error',
-            text1: 'Rejection failed',
-            text2: 'Server did not apply the rejection.',
-          });
+          notifyError('Server did not apply the rejection.', { title: 'Rejection failed' });
           setLoading(false);
           return;
         }
       }
 
       // If we reach here, the server has actually applied the change
-      Toast.show({
-        position: 'bottom',
-        type: 'success',
-        text1: 'Success',
-        text2: `Purchase ${decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'} successfully`,
-      });
+      notifySuccess('Success', `Purchase ${decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'}`);
 
       resetModal();
       onSuccess(); // refresh details
@@ -195,12 +181,7 @@ export function AddPurchaseModal({
         status: error?.response?.status,
         data: error?.response?.data,
       });
-      Toast.show({
-        position: 'bottom',
-        type: 'error',
-        text1: 'Error',
-        text2: error?.response?.data?.message || 'Failed to finalize purchase',
-      });
+      notifyError('Failed to finalize purchase', { title: 'Error' });
     } finally {
       setLoading(false);
     }

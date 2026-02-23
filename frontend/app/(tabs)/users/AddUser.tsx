@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { useRouter } from 'expo-router';
-import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, Pressable, ScrollView, Keyboard } from 'react-native';
-
+import { notifyError, notifySuccess } from '@/lib/toast';
 import type { UserForm } from '@/types/user.types';
 
-import api from '@/api/api';
+import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { InputField } from '@/components/ui/InputField';
 import { StoreSelector } from '@/components/common/StoreSelector';
@@ -80,11 +79,11 @@ const AddUser = () => {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.replace('/(tabs)/users');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to add user');
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message, type: 'error' });
+      setError('Failed to add user');
+      notifyError(err, { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -227,7 +226,6 @@ const AddUser = () => {
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

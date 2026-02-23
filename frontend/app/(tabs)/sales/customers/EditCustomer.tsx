@@ -1,12 +1,13 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Pressable, View, Text, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
-import api from '@/api/api';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -75,11 +76,7 @@ export default function EditCustomer() {
           panCardImageUris: [],
         });
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load customer details',
-          type: 'error',
-        });
+        notifyError('Failed to load customer details', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -112,7 +109,7 @@ export default function EditCustomer() {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({ text1: 'Validation Error', text2: 'Please fill in all required fields', type: 'error' });
+      notifyError('Please fill in all required fields', { title: 'Validation Error' });
       return;
     }
     try {
@@ -121,18 +118,10 @@ export default function EditCustomer() {
       const response = await api.patch(`/customers/${id}`, payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        text1: 'Customer Updated',
-        text2: response.data.message || 'Customer updated successfully',
-        type: 'success',
-      });
+      notifySuccess('Customer Updated', response.data.message || 'Customer updated successfully');
       router.push(`/(tabs)/sales/customers/CustomerProfile?id=${id}`);
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to update customer',
-        type: 'error',
-      });
+      notifyError('Failed to update customer', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -143,14 +132,10 @@ export default function EditCustomer() {
       await api.delete(`/customers/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Customer Deleted', text2: 'Customer deleted successfully', type: 'success' });
+      notifySuccess('Customer Deleted', 'Customer deleted successfully');
       router.push('/(tabs)/sales/customers');
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to delete customer',
-        type: 'error',
-      });
+      notifyError('Failed to delete customer', { title: 'Error' });
     }
   };
 
@@ -160,14 +145,9 @@ export default function EditCustomer() {
     handleDelete();
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading customer profile...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!customer) {
     return null;
@@ -359,7 +339,6 @@ export default function EditCustomer() {
           </View>
         </View>
       </Modal>
-      <Toast />
     </SafeAreaView>
   );
 }

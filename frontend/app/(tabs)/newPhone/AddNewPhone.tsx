@@ -1,14 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState, useRef } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { View, ScrollView, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { notifyError, notifySuccess } from '@/lib/toast';
 import type { Variant } from '@/types/newPhone.types';
 import type { NewPhoneFormData as FormData } from '@/types/newPhone.types';
 
-import api from '@/api/api';
+import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { VariantModal } from '@/components/newPhone/VariantModal';
@@ -127,13 +126,7 @@ export default function AddNewPhone() {
       !currentVariant.stock ||
       !currentVariant.stockThreshold
     ) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: 'All variant fields are required.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('All variant fields are required.', { title: 'Error' });
       return;
     }
     setFormData(prev => ({
@@ -176,13 +169,7 @@ export default function AddNewPhone() {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
 
@@ -250,22 +237,10 @@ export default function AddNewPhone() {
       const response = await api.post('/newPhones/add', payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Phone Added',
-        text2: response.data.message || 'Phone added successfully',
-        type: 'success',
-        visibilityTime: 3000,
-      });
+      notifySuccess('Phone Added', response.data.message || 'Phone added successfully');
       router.push('/(tabs)/newPhone');
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to add phone.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Failed to add phone.', { title: 'Error' });
     } finally {
       setLoading(false);
     }

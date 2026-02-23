@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, ScrollView, Alert, Modal, TextInput } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import Toast from 'react-native-toast-message';
-
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 export default function PrivacyScreen() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [password, setPassword] = useState('');
@@ -10,11 +9,11 @@ export default function PrivacyScreen() {
   const handleDeleteAccount = () => {
     // Mock API call
     if (password !== 'delete') {
-      Toast.show({ type: 'error', text1: 'Incorrect confirmation', text2: 'Please type "delete" to confirm.' });
+      notifyError('Please type "delete" to confirm.' , { title: 'Incorrect confirmation' });
       return;
     }
     setShowDeleteModal(false);
-    Toast.show({ type: 'success', text1: 'Request Sent', text2: 'Account deletion scheduled for 30 days.' });
+    notifySuccess('Request Sent', 'Account deletion scheduled for 30 days.' );
   };
 
   const Option = ({ label, value, icon, color = 'gray', onPress }: any) => (
@@ -44,14 +43,14 @@ export default function PrivacyScreen() {
             label="Change Password"
             icon="lock"
             color="blue"
-            onPress={() => Toast.show({ text1: 'Info', text2: 'Feature coming soon' })}
+            onPress={() => notifyInfo('Info', 'Feature coming soon')}
           />
           <Option
             label="Two-Factor Auth"
             value="Off"
             icon="shield"
             color="green"
-            onPress={() => Toast.show({ text1: 'Info', text2: 'Feature coming soon' })}
+            onPress={() => notifyInfo('Info', 'Feature coming soon')}
           />
           <Option label="Active Sessions" value="1 Device" icon="desktop" color="purple" />
         </View>

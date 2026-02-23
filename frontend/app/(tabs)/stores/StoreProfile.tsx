@@ -1,13 +1,14 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import { notifyError } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { StoreForm } from '@/types/store.types';
 
-import api from '@/api/api';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -48,7 +49,7 @@ const StoreProfile = () => {
           whatsappLink: store.whatsappLink || '',
         });
       } catch (err) {
-        Toast.show({ text1: 'Error', text2: 'Failed to fetch store', type: 'error' });
+        notifyError('Failed to fetch store', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -57,16 +58,9 @@ const StoreProfile = () => {
     fetchStore();
   }, [id, accessToken]);
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <View className="items-center">
-          <ActivityIndicator size="large" color="#8b5cf6" />
-          <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading store profile...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -160,7 +154,6 @@ const StoreProfile = () => {
           variant="primary"
         />
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

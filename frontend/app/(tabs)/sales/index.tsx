@@ -4,10 +4,9 @@ import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Toast from 'react-native-toast-message';
 import { useState, useEffect, useCallback } from 'react';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/sales.service';
 import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -167,12 +166,7 @@ export default function SalesIndex() {
       if (response.data?.stores) setStores(response.data.stores);
     } catch (error: any) {
       console.error('Error fetching sales:', error?.message, error?.stack);
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error?.response?.data?.message || 'Failed to load sales',
-        type: 'error',
-      });
+      notifyError('Failed to load sales', { title: 'Error' });
       if (error?.response?.status === 401) {
         router.push('/auth/login');
       }
@@ -299,7 +293,6 @@ export default function SalesIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/sales/SaleProfile?id=${item.id}`)}
       />
-      <Toast />
       <FilterModal
         visible={filterModalVisible}
         filters={Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v === null ? '' : v]))}

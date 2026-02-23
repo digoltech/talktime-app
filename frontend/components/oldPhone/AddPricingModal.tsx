@@ -1,5 +1,6 @@
 // components/modals/AddPricingModal.tsx
 import { useState } from 'react';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import {
   View,
   Text,
@@ -12,8 +13,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
-import api from '@/api/api';
+import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -90,12 +90,7 @@ export function AddPricingModal({ visible, onClose, phoneId, phoneName, onSucces
         },
       );
 
-      Toast.show({
-        position: 'bottom',
-        text1: 'Success',
-        text2: 'Pricing added successfully',
-        type: 'success',
-      });
+      notifySuccess('Success', 'Pricing added successfully');
 
       // Reset form
       setPricingMin('');
@@ -107,12 +102,7 @@ export function AddPricingModal({ visible, onClose, phoneId, phoneName, onSucces
       onClose();
     } catch (error: any) {
       console.error('Error assigning price:', error);
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to assign pricing',
-        type: 'error',
-      });
+      notifyError('Failed to assign pricing', { title: 'Error' });
     } finally {
       setLoading(false);
     }

@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Pressable, Modal, FlatList } from 'react-native';
-
+import { notifyError } from '@/lib/toast';
 import type { Discount, InventoryType } from '@/types/sale.types';
-import api from '@/api/api';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { DiscountRequestModal } from '@/components/sale/DiscountRequestModal';
 import { Button } from '../ui/Button';
@@ -68,7 +67,7 @@ export const DiscountSelector = ({
         setDiscounts([]);
       }
     } catch (error: any) {
-      Toast.show({ text1: 'Error', text2: 'Failed to load discounts', type: 'error' });
+      notifyError('Failed to load discounts', { title: 'Error' });
       setDiscounts([]);
     } finally {
       setLoading(false);

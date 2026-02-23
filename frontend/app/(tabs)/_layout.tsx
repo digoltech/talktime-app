@@ -4,6 +4,7 @@ import { useRef, useEffect } from 'react';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { View, Animated, Text } from 'react-native';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import { FullScreenSkeleton } from '@/components/feedback/FullScreenSkeleton';
 import { useAuth } from '@/context/AuthContext';
 
 function HighlightedTabIcon({ focused }: { focused: boolean }) {
@@ -76,7 +77,7 @@ function TabLayout() {
   const router = useRouter();
   const { role, isAuthenticated, loading } = useAuth();
 
-  if (loading) return null;
+  if (loading) return <FullScreenSkeleton showHeader={false} />;
   if (!isAuthenticated) return <Redirect href="/auth/login" />;
 
   const isAdmin = role === 'ADMIN';

@@ -1,11 +1,10 @@
 import { useState, useRef } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { ScrollView, View, Text, TextInput, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -70,12 +69,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   const pickImage = async (kind: 'aadhar' | 'pan') => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Permission needed',
-        text2: 'Media library access is required to upload images.',
-        type: 'error',
-      });
+      notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -91,12 +85,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
         const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
         const arr = [...prev[key]];
         if (arr.length >= 3) {
-          Toast.show({
-            position: 'bottom',
-            text1: 'Limit reached',
-            text2: 'You can add up to 3 photos.',
-            type: 'info',
-          });
+          notifyInfo('Limit reached', 'You can add up to 3 photos.');
           return prev;
         }
         arr.push(uri);
@@ -116,12 +105,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields.',
-        type: 'error',
-      });
+      notifyError('Please fill in all required fields.', { title: 'Validation Error' });
       return;
     }
     try {
@@ -167,12 +151,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
         },
       });
 
-      Toast.show({
-        position: 'bottom',
-        text1: 'Customer Added',
-        text2: 'Customer created successfully',
-        type: 'success',
-      });
+      notifySuccess('Customer Added', 'Customer created successfully');
 
       onCustomerAdded(response.data.customer.id.toString());
 
@@ -195,12 +174,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
       setErrors({});
       if (typeof onClose === 'function') onClose();
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to add customer. Please try again.',
-        type: 'error',
-      });
+      notifyError('Failed to add customer. Please try again.', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -434,7 +408,6 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

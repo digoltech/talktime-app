@@ -1,13 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { Picker } from '@react-native-picker/picker';
 import { ScrollView, Pressable, View, Text, TextInput, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/sales.service';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import { useAuth } from '@/context/AuthContext';
@@ -74,7 +73,7 @@ export default function PaymentSelectionStep() {
 
     setErrors(newErr);
     if (Object.keys(newErr).length) {
-      Toast.show({ type: 'error', text1: 'Validation Error', text2: 'Please correct highlighted issues' });
+      notifyError('Please correct highlighted issues' , { title: 'Validation Error' });
       return false;
     }
     return true;
@@ -133,11 +132,11 @@ export default function PaymentSelectionStep() {
           );
         }
       }
-      Toast.show({ type: 'success', text1: 'Success', text2: 'Sale created successfully' });
+      notifySuccess('Success', 'Sale created successfully' );
       router.replace('/sales');
     } catch (error) {
       console.error('Error creating sale:', error);
-      Toast.show({ type: 'error', text1: 'Error', text2: 'Failed to create sale. Please try again.' });
+      notifyError('Failed to create sale. Please try again.' , { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -462,8 +461,6 @@ export default function PaymentSelectionStep() {
           loading={loading}
         />
       </View>
-
-      <Toast />
     </SafeAreaView>
   );
 }

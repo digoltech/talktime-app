@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { View, ActivityIndicator } from 'react-native';
 
+import { FullScreenSkeleton } from '@/components/feedback/FullScreenSkeleton';
 import { useAuth } from '@/context/AuthContext';
 
 const RoleRedirect = () => {
@@ -31,11 +31,7 @@ const RoleRedirect = () => {
   }, [role, loading]);
 
   if (loading || !role) {
-    return (
-      <View className="flex-1 items-center justify-center">
-        <ActivityIndicator size="large" />
-      </View>
-    );
+    return <FullScreenSkeleton showHeader={false} />;
   }
 
   return null;

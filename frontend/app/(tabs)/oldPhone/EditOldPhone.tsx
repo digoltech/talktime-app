@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { View, Text, ActivityIndicator, ScrollView, Pressable, TextInput, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as z from 'zod';
-import api from '@/api/api';
+import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 export const updateOldPhoneBodySchema = z.object({
   imei: z.string().max(15, 'IMEI is too long').optional(),
@@ -288,24 +289,14 @@ export default function EditOldPhoneProfile() {
           pricingMax: phoneData.pricingMax ? parseFloat(phoneData.pricingMax) : undefined,
           finalPurchasePrice: phoneData.finalPurchasePrice ? parseFloat(phoneData.finalPurchasePrice) : undefined,
         });
-        Toast.show({
-          position: 'bottom',
-          text1: 'Phone Loaded',
-          text2: 'Phone details retrieved successfully',
-          type: 'success',
-        });
+        notifySuccess('Phone Loaded', 'Phone details retrieved successfully');
       } catch (error: any) {
         console.error('Phone Fetch Error:', {
           message: error.message,
           response: error.response?.data,
           status: error.response?.status,
         });
-        Toast.show({
-          position: 'bottom',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load phone details.',
-          type: 'error',
-        });
+        notifyError('Failed to load phone details.', { title: 'Error' });
         router.push('/(tabs)/oldPhone');
       } finally {
         setLoading(false);
@@ -315,13 +306,7 @@ export default function EditOldPhoneProfile() {
     if (accessToken && id) {
       fetchPhone();
     } else {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Authentication Error',
-        text2: 'Please log in to edit phone details.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Please log in to edit phone details.', { title: 'Authentication Error' });
       router.push('/auth/login');
     }
   }, [accessToken, id]);
@@ -336,24 +321,14 @@ export default function EditOldPhoneProfile() {
       setSaving(true);
       const validationResult = updateOldPhoneBodySchema.safeParse(formData);
       if (!validationResult.success) {
-        Toast.show({
-          position: 'bottom',
-          text1: 'Validation Error',
-          text2: validationResult.error.errors[0].message,
-          type: 'error',
-        });
+        notifyError(validationResult.error.errors[0].message, { title: 'Validation Error' });
         return;
       }
 
       await api.patch(`/oldPhones/${id}`, formData, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Success',
-        text2: 'Phone details updated successfully',
-        type: 'success',
-      });
+      notifySuccess('Success', 'Phone details updated successfully');
       router.push('/(tabs)/oldPhone');
     } catch (error: any) {
       console.error('Update Error:', {
@@ -361,12 +336,7 @@ export default function EditOldPhoneProfile() {
         response: error.response?.data,
         status: error.response?.status,
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to update phone details.',
-        type: 'error',
-      });
+      notifyError('Failed to update phone details.', { title: 'Error' });
     } finally {
       setSaving(false);
     }
@@ -377,12 +347,7 @@ export default function EditOldPhoneProfile() {
       setSaving(true);
       const validationResult = updatePricingBodySchema.safeParse(pricingFormData);
       if (!validationResult.success) {
-        Toast.show({
-          position: 'bottom',
-          text1: 'Validation Error',
-          text2: validationResult.error.errors[0].message,
-          type: 'error',
-        });
+        notifyError(validationResult.error.errors[0].message, { title: 'Validation Error' });
         return;
       }
 
@@ -400,37 +365,22 @@ export default function EditOldPhoneProfile() {
         ...response.data,
       }));
       setPricingModalVisible(false);
-      Toast.show({
-        position: 'bottom',
-        text1: 'Success',
-        text2: 'Pricing updated successfully',
-        type: 'success',
-      });
+      notifySuccess('Success', 'Pricing updated successfully');
     } catch (error: any) {
       console.error('Pricing Update Error:', {
         message: error.message,
         response: error.response?.data,
         status: error.response?.status,
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to update pricing.',
-        type: 'error',
-      });
+      notifyError('Failed to update pricing.', { title: 'Error' });
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-100 dark:bg-gray-900 justify-center items-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-400 mt-4">Loading phone details...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!phone) {
     return null;

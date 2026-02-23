@@ -1,5 +1,7 @@
 // components/dashboard/SalesByMonth.tsx
 import { useEffect, useState } from 'react';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import {
   View,
   Text,
@@ -12,9 +14,8 @@ import {
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 
 interface MonthlySale {
@@ -68,11 +69,7 @@ export const SalesByMonth = () => {
         });
         setMonthlySales(response.data);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load monthly sales',
-          type: 'error',
-        });
+        notifyError('Failed to load monthly sales', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -97,14 +94,9 @@ export const SalesByMonth = () => {
     { label: 'Dec', value: '12' },
   ];
 
-  if (loading) {
-    return (
-      <View className="items-center justify-center p-8 bg-white dark:bg-gray-900 rounded-2xl">
-        <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading monthly data...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!monthlySales || !monthlySales.sales.length) {
     return (
@@ -148,7 +140,7 @@ export const SalesByMonth = () => {
 
   const handleConfirmRange = () => {
     if (parseInt(tempStartMonth) > parseInt(tempEndMonth)) {
-      Toast.show({ type: 'error', text1: 'Start month must be before or equal to end month' });
+      notifyError('Start month must be before or equal to end month' );
       return;
     }
     setYear(tempYear);

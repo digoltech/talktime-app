@@ -9,7 +9,6 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 
 import { get } from '@/lib/storage';
-import SplashScreenComponent from '@/screens/SplashScreen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import PermissionScreenComponent from '@/screens/PermissionScreen';
 import OnboardingScreenComponent from '@/screens/OnboardingScreen';
@@ -26,46 +25,55 @@ const toastConfig = {
   error: ({ text1, text2 }: { text1?: string; text2?: string }) => (
     <View
       style={{
-        backgroundColor: '#EF4444',
-        borderRadius: 8,
-        marginBottom: 20,
-        marginHorizontal: 16,
-        padding: 20,
-        width: '80%',
+        backgroundColor: '#B91C1C',
+        borderRadius: 12,
+        marginBottom: 28,
+        marginHorizontal: 14,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        width: '92%',
+        borderWidth: 1,
+        borderColor: '#FCA5A5',
       }}
     >
-      <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>{text1 || ''}</Text>
-      {text2 && <Text style={{ color: '#fff', fontSize: 14 }}>{text2}</Text>}
+      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{text1 || ''}</Text>
+      {text2 && <Text style={{ color: '#fee2e2', fontSize: 13 }}>{text2}</Text>}
     </View>
   ),
   info: ({ text1, text2 }: { text1?: string; text2?: string }) => (
     <View
       style={{
-        backgroundColor: '#3B82F6',
-        borderRadius: 8,
-        marginBottom: 20,
-        marginHorizontal: 16,
-        padding: 16,
-        width: '80%',
+        backgroundColor: '#1D4ED8',
+        borderRadius: 12,
+        marginBottom: 28,
+        marginHorizontal: 14,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        width: '92%',
+        borderWidth: 1,
+        borderColor: '#93C5FD',
       }}
     >
-      <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>{text1 || ''}</Text>
-      {text2 && <Text style={{ color: '#fff', fontSize: 14 }}>{text2}</Text>}
+      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{text1 || ''}</Text>
+      {text2 && <Text style={{ color: '#DBEAFE', fontSize: 13 }}>{text2}</Text>}
     </View>
   ),
   success: ({ text1, text2 }: { text1?: string; text2?: string }) => (
     <View
       style={{
-        backgroundColor: '#10B981',
-        borderRadius: 8,
-        marginBottom: 20,
-        marginHorizontal: 16,
-        padding: 16,
-        width: '80%',
+        backgroundColor: '#047857',
+        borderRadius: 12,
+        marginBottom: 28,
+        marginHorizontal: 14,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        width: '92%',
+        borderWidth: 1,
+        borderColor: '#6EE7B7',
       }}
     >
-      <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>{text1 || ''}</Text>
-      {text2 && <Text style={{ color: '#fff', fontSize: 14 }}>{text2}</Text>}
+      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{text1 || ''}</Text>
+      {text2 && <Text style={{ color: '#D1FAE5', fontSize: 13 }}>{text2}</Text>}
     </View>
   ),
 };
@@ -98,6 +106,7 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const [showPermissionScreen, setShowPermissionScreen] = useState(false);
   // When true, fire imperative navigation to the role home after Stack mounts
   const [shouldNavigateHome, setShouldNavigateHome] = useState(false);
+  const appReady = fontsLoaded && !authLoading && gateChecked;
 
   const navigateToRoleHome = useCallback(async () => {
     const role = await get('role');
@@ -161,12 +170,12 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   }, [gateChecked, shouldNavigateHome, navigateToRoleHome]);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    if (appReady) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [appReady]);
 
-  if (authLoading || !fontsLoaded || !gateChecked) return <SplashScreenComponent />;
+  if (!appReady) return null;
 
   if (showOnboardingScreen)
     return (
@@ -213,7 +222,7 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
           <Stack.Screen name="auth/reset-new-password" options={{ gestureEnabled: false, headerShown: false }} />
         </Stack>
       </View>
-      <Toast visibilityTime={1600} swipeable={true} keyboardOffset={10} config={toastConfig} />
+      <Toast position="bottom" visibilityTime={2000} swipeable={true} keyboardOffset={10} config={toastConfig} />
     </ThemeProvider>
   );
 }

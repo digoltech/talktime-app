@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import Toast from 'react-native-toast-message';
 import { ScrollView, View, Text, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
 import { useColorScheme } from 'nativewind';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
-import api from '@/api/api';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -50,12 +51,7 @@ export default function EditDiscountRequest() {
         });
         const request: DiscountRequestDetails = response.data.discountRequest;
         if (request.status !== 'PENDING') {
-          Toast.show({
-            position: 'bottom',
-            text1: 'Error',
-            text2: 'Only pending discount requests can be edited.',
-            type: 'error',
-          });
+          notifyError('Only pending discount requests can be edited.', { title: 'Error' });
           router.push('/(tabs)/sales/discountRequest');
           return;
         }
@@ -70,12 +66,7 @@ export default function EditDiscountRequest() {
           discountId: request.discountId?.toString() || '',
         });
       } catch (error: any) {
-        Toast.show({
-          position: 'bottom',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load discount request.',
-          type: 'error',
-        });
+        notifyError('Failed to load discount request.', { title: 'Error' });
         router.push('/(tabs)/sales/discountRequest');
       } finally {
         setLoading(false);
@@ -108,12 +99,7 @@ export default function EditDiscountRequest() {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-        type: 'error',
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
     try {
@@ -131,33 +117,18 @@ export default function EditDiscountRequest() {
       await api.patch(`/discountRequests/${id}`, payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Discount Request Updated',
-        text2: 'Discount request updated successfully',
-        type: 'success',
-      });
+      notifySuccess('Discount Request Updated', 'Discount request updated successfully');
       router.push(`/(tabs)/sales/discountRequest/DiscountRequestProfile?id=${id}`);
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to update discount request.',
-        type: 'error',
-      });
+      notifyError('Failed to update discount request.', { title: 'Error' });
     } finally {
       setSubmitLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading discount request...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -250,7 +221,6 @@ export default function EditDiscountRequest() {
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 }

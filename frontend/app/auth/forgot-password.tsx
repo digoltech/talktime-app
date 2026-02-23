@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, Image, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/auth.service';
 import { set } from '@/lib/storage';
 import { Button } from '@/components/ui/Button';
 import { forgotPasswordSchema } from '@/validation/AuthValidation';
@@ -23,42 +22,22 @@ const ForgotPassword = () => {
       forgotPasswordSchema.parse({ email });
       setLoading(true);
 
-      await api.post('/auth/forgot-password', { email });
+      await api.forgotPassword(email);
 
-      Toast.show({
-        text1: 'Email Sent',
-        text2: 'Please check your email for the OTP to reset your password.',
-        type: 'success',
-      });
+      notifySuccess('Email Sent', 'Please check your email for the OTP to reset your password.');
 
       set('forgotPasswordEmail', email);
       router.push('/auth/verify-forgot-password-otp');
     } catch (error: any) {
       console.error('Forgot Password Error (Full):', JSON.stringify(error, null, 2));
       if (error.name === 'ZodError') {
-        Toast.show({
-          text1: 'Validation Error',
-          text2: error.message,
-          type: 'error',
-        });
+        notifyError(error.message, { title: 'Validation Error' });
       } else if (error.response?.status === 404) {
-        Toast.show({
-          text1: 'Email Not Found',
-          text2: 'No account found with this email address.',
-          type: 'error',
-        });
+        notifyError('No account found with this email address.', { title: 'Email Not Found' });
       } else if (error.response?.status === 429) {
-        Toast.show({
-          text1: 'Too Many Requests',
-          text2: 'Please try again later.',
-          type: 'error',
-        });
+        notifyError('Please try again later.', { title: 'Too Many Requests' });
       } else {
-        Toast.show({
-          text1: 'Error',
-          text2: 'An unexpected error occurred. Please try again.',
-          type: 'error',
-        });
+        notifyError('An unexpected error occurred. Please try again.', { title: 'Error' });
       }
     } finally {
       setLoading(false);
@@ -107,7 +86,6 @@ const ForgotPassword = () => {
           loading={loading}
         />
       </View>
-      <Toast />
     </SafeAreaView>
   );
 };

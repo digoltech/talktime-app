@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 
 import { FontAwesome } from '@expo/vector-icons';
 import { FlatList, View, Text, Pressable } from 'react-native';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 interface ItemListProps<T> {
   data: T[];
@@ -40,22 +41,28 @@ export function ItemList<T>({
   );
 
   return (
-    <FlatList
-      data={data}
-      renderItem={renderItem}
-      keyExtractor={keyExtractor}
-      contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 20 }}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-      ListEmptyComponent={
-        <View className="p-8 items-center">
-          <FontAwesome name="exclamation-circle" size={48} color="#9CA3AF" />
-          <Text className="text-gray-500 dark:text-gray-400 mt-3 text-center font-medium">{emptyMessage}</Text>
-        </View>
-      }
-      scrollEnabled={scrollEnabled}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-    />
+    <>
+      {refreshing && data.length === 0 ? (
+        <ListSkeleton rows={6} />
+      ) : (
+        <FlatList
+          data={data}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 20 }}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          ListEmptyComponent={
+            <View className="p-8 items-center">
+              <FontAwesome name="exclamation-circle" size={48} color="#9CA3AF" />
+              <Text className="text-gray-500 dark:text-gray-400 mt-3 text-center font-medium">{emptyMessage}</Text>
+            </View>
+          }
+          scrollEnabled={scrollEnabled}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+        />
+      )}
+    </>
   );
 }

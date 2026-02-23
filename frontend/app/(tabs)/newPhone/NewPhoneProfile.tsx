@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { View, Text, ActivityIndicator, ScrollView, Image, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
-import api from '@/api/api';
+import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -84,24 +85,14 @@ export default function NewPhoneProfile() {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         setPhone(response.data.newPhone);
-        Toast.show({
-          position: 'bottom',
-          text1: 'Phone Loaded',
-          text2: 'Phone details retrieved successfully',
-          type: 'success',
-        });
+        notifySuccess('Phone Loaded', 'Phone details retrieved successfully');
       } catch (error: any) {
         console.error('Phone Fetch Error:', {
           message: error.message,
           response: error.response?.data,
           status: error.response?.status,
         });
-        Toast.show({
-          position: 'bottom',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load phone details.',
-          type: 'error',
-        });
+        notifyError('Failed to load phone details.', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -115,24 +106,14 @@ export default function NewPhoneProfile() {
     if (accessToken && id) {
       fetchPhone();
     } else {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Authentication Error',
-        text2: 'Please log in to view phone details.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Please log in to view phone details.', { title: 'Authentication Error' });
       router.push('/auth/login');
     }
   }, [accessToken, id]);
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-100 dark:bg-gray-900 justify-center items-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!phone) {
     return null;

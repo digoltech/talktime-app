@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Modal, View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import Toast from 'react-native-toast-message';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useColorScheme } from 'nativewind';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { DiscountRequestDetails, DiscountStatus } from '@/types/discountRequest.types';
 
@@ -51,11 +51,7 @@ export default function DiscountRequestReviewModal({
         });
         setDiscountRequest(response.data.discountRequest);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load discount request details',
-          type: 'error',
-        });
+        notifyError('Failed to load discount request details', { title: 'Error' });
         onClose();
       } finally {
         setLoading(false);
@@ -68,11 +64,7 @@ export default function DiscountRequestReviewModal({
 
   const handleSubmit = async () => {
     if (status === DiscountStatus.MODIFIED && !modifiedPrice) {
-      Toast.show({
-        text1: 'Error',
-        text2: 'Modified price is required for MODIFIED status',
-        type: 'error',
-      });
+      notifyError('Modified price is required for MODIFIED status', { title: 'Error' });
       return;
     }
     try {
@@ -87,19 +79,11 @@ export default function DiscountRequestReviewModal({
       await api.patch(`/discountRequests/review/${discountRequestId}`, payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        text1: 'Success',
-        text2: 'Discount request reviewed successfully',
-        type: 'success',
-      });
+      notifySuccess('Success', 'Discount request reviewed successfully');
       onReviewSuccess();
       onClose();
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to review discount request',
-        type: 'error',
-      });
+      notifyError('Failed to review discount request', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -113,8 +97,7 @@ export default function DiscountRequestReviewModal({
             entering={FadeInDown.duration(300)}
             className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-md"
           >
-            <ActivityIndicator size="large" color={isDark ? '#60a5fa' : '#3b82f6'} />
-            <Text className="text-gray-600 dark:text-gray-300 mt-4 text-base font-medium">Loading...</Text>
+            <CardSkeleton cards={1} />
           </Animated.View>
         </View>
       </Modal>

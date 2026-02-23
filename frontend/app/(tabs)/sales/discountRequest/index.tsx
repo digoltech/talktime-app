@@ -1,10 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { Alert, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import api from '@/api/api';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -14,7 +13,7 @@ import { DiscountRequest, DiscountStatus, InventoryType } from '@/types/discount
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
 import { PaginationControls } from '@/components/common/PaginationControls';
-
+import { notifyError } from '@/lib/toast';
 interface FilterState {
   search: string;
   inventoryType: InventoryType | '';
@@ -85,11 +84,7 @@ export default function DiscountRequestIndex() {
       if (error.response?.status === 404) {
         Alert.alert('Error', 'No discount requests found with the given filters', [{ text: 'OK' }]);
       }
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to load discount requests',
-        type: 'error',
-      });
+      notifyError('Failed to load discount requests', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -253,7 +248,6 @@ export default function DiscountRequestIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/sales/discountRequest/DiscountRequestProfile?id=${item.id}`)}
       />
-      <Toast />
       <FilterModal
         visible={filterModalVisible}
         filters={{

@@ -1,14 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, TextInput, FlatList, Pressable } from 'react-native';
-
+import { notifyError, notifySuccess } from '@/lib/toast';
 import type { User } from '@/types/user.types';
 
-import api from '@/api/api';
+import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -33,7 +32,7 @@ const DeactivatedUsers = () => {
       setUsers(res.data.users);
       setTotalPages(res.data.pagination.totalPages);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to fetch deactivated users', type: 'error' });
+      notifyError('Failed to fetch deactivated users', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -52,10 +51,10 @@ const DeactivatedUsers = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: 'User restored', type: 'success' });
+      notifySuccess('Success', 'User restored');
       fetchUsers();
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to restore user', type: 'error' });
+      notifyError('Failed to restore user', { title: 'Error' });
     }
   };
 
@@ -205,7 +204,6 @@ const DeactivatedUsers = () => {
         refreshing={loading}
         onRefresh={fetchUsers}
       />
-      <Toast />
     </SafeAreaView>
   );
 };

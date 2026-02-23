@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import {
   View,
   Text,
@@ -11,10 +13,9 @@ import {
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import { BrandSelector } from '@/components/common/BrandSelector';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 
 interface SalesByBrandData {
   brandName: string;
@@ -95,11 +96,7 @@ const SalesByBrand = () => {
 
         setSalesData(normalizedData);
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load brand sales data',
-        });
+        notifyError('Failed to load brand sales data', { title: 'Error' });
         setSalesData(null);
       } finally {
         setLoading(false);
@@ -111,7 +108,7 @@ const SalesByBrand = () => {
 
   const handleConfirm = () => {
     if (parseInt(tempStartMonth) > parseInt(tempEndMonth)) {
-      Toast.show({ type: 'error', text1: 'Start month must be before or equal to end month' });
+      notifyError('Start month must be before or equal to end month' );
       return;
     }
     setYear(tempYear);
@@ -122,14 +119,9 @@ const SalesByBrand = () => {
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-  if (loading) {
-    return (
-      <View className="items-center justify-center p-8 bg-white dark:bg-gray-900 rounded-2xl">
-        <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading brand data...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!salesData || salesData.sales.length === 0) {
     return (

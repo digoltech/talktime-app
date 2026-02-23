@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 import type { JwtPayload, AuthContextType } from '@/types/auth.types';
 
-import api from '@/api/api';
+import api from '@/services/auth.service';
 import { set, get, remove } from '@/lib/storage';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!refreshToken) throw new Error('No refresh token available');
 
-      const response = await withTimeout(api.post('/auth/refresh-token', { refreshToken }), 10000);
+      const response = await withTimeout(api.refreshToken(refreshToken), 10000);
       const { accessToken: newAccessToken } = response.data;
 
       if (newAccessToken) {

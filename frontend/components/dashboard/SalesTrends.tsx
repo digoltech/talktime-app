@@ -2,12 +2,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ActivityIndicator, Pressable, Dimensions, Modal, ScrollView, Platform } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { LineChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { MaterialIcons } from '@expo/vector-icons';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 
 interface ByType {
   revenue: number;
@@ -109,11 +110,7 @@ export const SalesTrends = () => {
       );
       chartOpacity.value = withTiming(1, { duration: 250 });
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error loading trends',
-        text2: error.response?.data?.message || 'Could not fetch analytics',
-        type: 'error',
-      });
+      notifyError('Could not fetch analytics', { title: 'Error loading trends' });
       setTrends({
         interval,
         totalSummary: {
@@ -139,13 +136,7 @@ export const SalesTrends = () => {
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-  if (loading)
-    return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-gray-900">
-        <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading sales trends...</Text>
-      </View>
-    );
+  if (loading) return <CardSkeleton />;
 
   if (!trends) return null;
 

@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, Image, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/auth.service';
 import { set, get } from '@/lib/storage';
 import { Button } from '@/components/ui/Button';
 import { verifyForgotPasswordOtpSchema } from '@/validation/AuthValidation';
@@ -34,42 +33,22 @@ const VerifyForgotPasswordOtp = () => {
       const otpCode = otp.join('');
       verifyForgotPasswordOtpSchema.parse({ email, otp: otpCode });
 
-      await api.post('/auth/verify-forgot-password-otp', { email, otp: otpCode });
+      await api.verifyForgotPasswordOtp(email, otpCode);
 
-      Toast.show({
-        text1: 'OTP Verified',
-        text2: 'You can now reset your password.',
-        type: 'success',
-      });
+      notifySuccess('OTP Verified', 'You can now reset your password.');
 
       await set('forgotPasswordOtp', otpCode);
       router.push('/auth/reset-new-password');
     } catch (error: any) {
       console.error('OTP Verification Error:', error.response, error);
       if (error.name === 'ZodError') {
-        Toast.show({
-          text1: 'Validation Error',
-          text2: error.errors?.[0]?.message || 'Invalid input.',
-          type: 'error',
-        });
+        notifyError(error.errors?.[0]?.message || 'Invalid input.', { title: 'Validation Error' });
       } else if (error.response?.status === 400) {
-        Toast.show({
-          text1: 'Invalid OTP',
-          text2: 'Please check the OTP and try again.',
-          type: 'error',
-        });
+        notifyError('Please check the OTP and try again.', { title: 'Invalid OTP' });
       } else if (error.response?.status === 429) {
-        Toast.show({
-          text1: 'Too Many Requests',
-          text2: 'Please try again later.',
-          type: 'error',
-        });
+        notifyError('Please try again later.', { title: 'Too Many Requests' });
       } else {
-        Toast.show({
-          text1: 'Unexpected Error',
-          text2: 'Something went wrong. Please try again.',
-          type: 'error',
-        });
+        notifyError('Something went wrong. Please try again.', { title: 'Unexpected Error' });
       }
     } finally {
       setLoading(false);
@@ -79,21 +58,13 @@ const VerifyForgotPasswordOtp = () => {
   const handleResendOTP = async () => {
     try {
       setLoading(true);
-      await api.post('/auth/resend-forgot-password-otp', { email });
-      Toast.show({
-        text1: 'OTP Resent',
-        text2: 'Check your email again.',
-        type: 'success',
-      });
+      await api.resendForgotPasswordOtp(email);
+      notifySuccess('OTP Resent', 'Check your email again.');
       setOtp(['', '', '', '', '', '']);
       inputs.current[0]?.focus();
     } catch (error) {
       console.error('Resend OTP Error:', error);
-      Toast.show({
-        text1: 'Failed to Resend',
-        text2: 'Please try again later.',
-        type: 'error',
-      });
+      notifyError('Please try again later.', { title: 'Failed to Resend' });
     } finally {
       setLoading(false);
     }
@@ -169,7 +140,6 @@ const VerifyForgotPasswordOtp = () => {
           </Text>
         </TouchableOpacity>
       </View>
-      <Toast />
     </SafeAreaView>
   );
 };

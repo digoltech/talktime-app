@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, Image, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/auth.service';
 import { get } from '@/lib/storage';
 import { Button } from '@/components/ui/Button';
 
@@ -40,30 +39,18 @@ const VerifySignupOtp = () => {
   const handleVerify = async () => {
     const otpCode = otp.join('');
     if (otpCode.length !== 6) {
-      Toast.show({
-        text1: 'Invalid OTP',
-        text2: 'Please enter a valid 6-digit OTP.',
-        type: 'error',
-      });
+      notifyError('Please enter a valid 6-digit OTP.', { title: 'Invalid OTP' });
       return;
     }
 
     try {
       setLoading(true);
-      await api.post('/auth/verify-otp', { email, otp: otpCode });
-      Toast.show({
-        text1: 'OTP Verified',
-        text2: 'Signup complete!',
-        type: 'success',
-      });
+      await api.verifySignupOtp(email, otpCode);
+      notifySuccess('OTP Verified', 'Signup complete!');
       router.push('/auth/signup-success');
     } catch (error: any) {
       console.error('OTP Verification Error:', error);
-      Toast.show({
-        text1: 'Verification Failed',
-        text2: error.response?.data?.message || 'Invalid OTP or server error.',
-        type: 'error',
-      });
+      notifyError('Invalid OTP or server error.', { title: 'Verification Failed' });
     } finally {
       setLoading(false);
     }
@@ -72,20 +59,12 @@ const VerifySignupOtp = () => {
   const handleResendOTP = async () => {
     try {
       setLoading(true);
-      await api.post('/auth/resend-signup-otp', { email });
+      await api.resendSignupOtp(email);
       setOtp(['', '', '', '', '', '']);
-      Toast.show({
-        text1: 'OTP Resent',
-        text2: 'A new OTP was sent to your email.',
-        type: 'success',
-      });
+      notifySuccess('OTP Resent', 'A new OTP was sent to your email.');
     } catch (error: any) {
       console.error('Resend OTP Error:', error);
-      Toast.show({
-        text1: 'Resend Failed',
-        text2: error.response?.data?.message || 'Failed to resend OTP.',
-        type: 'error',
-      });
+      notifyError('Failed to resend OTP.', { title: 'Resend Failed' });
     } finally {
       setLoading(false);
     }
@@ -150,7 +129,6 @@ const VerifySignupOtp = () => {
           </Text>
         </TouchableOpacity>
       </View>
-      <Toast />
     </SafeAreaView>
   );
 };

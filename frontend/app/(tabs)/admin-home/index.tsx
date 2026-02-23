@@ -3,10 +3,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
+import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 interface Phone {
@@ -60,7 +60,7 @@ export default function AdminHome() {
       setRecentNewPhones(newPhonesRes.data.newPhones || []);
       setRecentSales(salesRes.data.sales || []);
     } catch (error) {
-      Toast.show({ type: 'error', text1: 'Error fetching recent data' });
+      notifyError('Error fetching recent data' );
     } finally {
       setLoading(false);
     }
@@ -210,8 +210,10 @@ export default function AdminHome() {
               </Pressable>
             </View>
             {loading ? (
-              <View className="h-32 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">Loading...</Text>
+              <View className="h-32 justify-center px-2">
+                <SkeletonBlock height={56} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="70%" height={16} className="mb-2" />
+                <SkeletonBlock width="45%" height={14} />
               </View>
             ) : recentSales.length > 0 ? (
               <FlatList
@@ -238,8 +240,10 @@ export default function AdminHome() {
               </Pressable>
             </View>
             {loading ? (
-              <View className="h-48 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">Loading...</Text>
+              <View className="h-48 justify-center px-2">
+                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="82%" height={14} className="mb-2" />
+                <SkeletonBlock width="56%" height={14} />
               </View>
             ) : recentNewPhones.length > 0 ? (
               <FlatList
@@ -266,8 +270,10 @@ export default function AdminHome() {
               </Pressable>
             </View>
             {loading ? (
-              <View className="h-48 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">Loading...</Text>
+              <View className="h-48 justify-center px-2">
+                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="82%" height={14} className="mb-2" />
+                <SkeletonBlock width="56%" height={14} />
               </View>
             ) : recentOldPhones.length > 0 ? (
               <FlatList
@@ -286,7 +292,6 @@ export default function AdminHome() {
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 }

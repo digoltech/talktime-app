@@ -1,5 +1,7 @@
 // components/dashboard/PhonesByBrand.tsx
 import { useEffect, useState } from 'react';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import {
   View,
   Text,
@@ -13,10 +15,9 @@ import {
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import { BrandSelector } from '@/components/common/BrandSelector'; // Adjust import as needed
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/newPhone.service';
 import { StoreSelector } from '../common/StoreSelector';
 import { Button } from '../ui/Button';
 
@@ -92,11 +93,7 @@ const PhonesByBrand = () => {
         });
         setPhonesData(response.data);
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          text1: 'Error',
-          text2: error.response?.data?.message || `Failed to load phones for brand '${selectedBrand}'`,
-        });
+        notifyError(`Failed to load phones for brand '${selectedBrand}'`, { title: 'Error' });
         setPhonesData(null);
       } finally {
         setLoading(false);
@@ -142,14 +139,9 @@ const PhonesByBrand = () => {
     );
   }
 
-  if (loading) {
-    return (
-      <View className="items-center justify-center p-8 bg-white dark:bg-gray-900 rounded-2xl shadow-sm">
-        <ActivityIndicator size="large" color={isDark ? '#3B82F6' : '#2563EB'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading phones data...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!phonesData || phonesData.phones.length === 0) {
     return (

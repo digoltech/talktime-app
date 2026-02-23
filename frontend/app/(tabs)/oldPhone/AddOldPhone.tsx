@@ -2,10 +2,9 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, View, Text, Pressable } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import Toast from 'react-native-toast-message';
 import { useColorScheme } from 'nativewind';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import type { OldPhoneFormData as FormData } from '@/types/oldPhone.types';
 import { useWizard, StepConfig } from '@/components/wizard/useWizard';
@@ -137,15 +136,11 @@ export default function AddOldPhone() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
-      Toast.show({ type: 'success', text1: 'Added', text2: res.data?.message ?? 'Saved successfully' });
+      notifySuccess('Added', res.data?.message ?? 'Saved successfully' );
       router.push('/(tabs)/oldPhone');
     } catch (err: any) {
       const serverMsg = err?.response?.data?.message;
-      Toast.show({
-        type: 'error',
-        text1: 'Submit failed',
-        text2: serverMsg || err?.message || 'Something went wrong while saving',
-      });
+      notifyError(serverMsg || err?.message || 'Something went wrong while saving', { title: 'Submit failed' });
     }
   };
 
@@ -156,11 +151,7 @@ export default function AddOldPhone() {
   const goNext = async () => {
     const result = await wizard.next();
     if (result && !result.ok) {
-      Toast.show({
-        type: 'error',
-        text1: 'Validation Error',
-        text2: result.errors.join('\n'),
-      });
+      notifyError(result.errors.join('\n'), { title: 'Validation Error' });
     }
   };
 

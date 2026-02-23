@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, TextInput, TouchableOpacity, Image, StatusBar, useColorScheme } from 'react-native';
-import api from '@/api/api';
+import api from '@/services/auth.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { loginSchema } from '@/validation/AuthValidation';
+import { notifyError } from '@/lib/toast';
 const Login = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +25,7 @@ const Login = () => {
       loginSchema.parse({ identifier, password });
 
       setLoading(true);
-      const response = await api.post('/auth/login', { identifier, password });
+      const response = await api.login({ identifier, password });
 
       const { accessToken, refreshToken, user } = response.data.data;
       const userId = String(user.id);
@@ -45,29 +45,13 @@ const Login = () => {
       }
     } catch (error: any) {
       if (error.name === 'ZodError') {
-        Toast.show({
-          text1: 'Validation Error',
-          text2: error.errors[0].message,
-          type: 'error',
-        });
+        notifyError(error.errors[0].message, { title: 'Validation Error' });
       } else if (error.response?.status === 401) {
-        Toast.show({
-          text1: 'Invalid Credentials',
-          text2: 'Please check your email or password.',
-          type: 'error',
-        });
+        notifyError('Please check your email or password.', { title: 'Invalid Credentials' });
       } else if (error.response?.status === 429) {
-        Toast.show({
-          text1: 'Too Many Requests',
-          text2: 'Please try again after some time.',
-          type: 'error',
-        });
+        notifyError('Please try again after some time.', { title: 'Too Many Requests' });
       } else {
-        Toast.show({
-          text1: 'Something went wrong',
-          text2: 'Please try again later.',
-          type: 'error',
-        });
+        notifyError('Please try again later.', { title: 'Something went wrong' });
       }
     } finally {
       setLoading(false);
@@ -149,7 +133,6 @@ const Login = () => {
           loading={loading}
         />
       </View>
-      <Toast />
     </SafeAreaView>
   );
 };

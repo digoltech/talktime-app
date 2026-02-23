@@ -1,13 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState, useEffect, useCallback } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Image } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { debounce } from 'lodash';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { NewPhone } from '@/types/newPhone.types';
@@ -87,12 +86,7 @@ export default function NewPhoneIndex() {
       setTotalPages(response.data.totalPages);
       if (resetPage) setPage(1);
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to load phone inventory.',
-        type: 'error',
-      });
+      notifyError('Failed to load phone inventory.', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -230,7 +224,6 @@ export default function NewPhoneIndex() {
         setFilterModalVisible={setFilterModalVisible}
         isDark={isDark}
       />
-      <Toast />
     </SafeAreaView>
   );
 }

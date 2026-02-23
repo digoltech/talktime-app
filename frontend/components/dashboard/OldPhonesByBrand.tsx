@@ -1,5 +1,7 @@
 // components/dashboard/OldPhonesByBrand.tsx
 import React, { useEffect, useState, useCallback } from 'react';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import {
   View,
   Text,
@@ -14,14 +16,13 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { BrandSelector } from '@/components/common/BrandSelector';
 import { StoreSelector } from '@/components/common/StoreSelector';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/oldPhone.service';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -104,11 +105,7 @@ export const OldPhonesByBrand = () => {
 
       setData(res.data);
     } catch (err: any) {
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: err.response?.data?.message || 'Failed to load old phones',
-      });
+      notifyError('Failed to load old phones', { title: 'Error' });
       setData(null);
     } finally {
       chartOpacity.value = withTiming(1, { duration: 250 });
@@ -153,14 +150,9 @@ export const OldPhonesByBrand = () => {
   ];
 
   /* -------------------------- UI -------------------------- */
-  if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-gray-900">
-        <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-        <Text className="mt-3 text-sm text-gray-500 dark:text-gray-400">Loading old phones...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!data || totalCount === 0) {
     return (

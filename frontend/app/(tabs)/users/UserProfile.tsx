@@ -1,14 +1,15 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { notifyError } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { UserForm } from '@/types/user.types';
 
-import api from '@/api/api';
+import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -67,7 +68,7 @@ const UserProfile = () => {
           panCardNumber: user?.panNumber || null,
         });
       } catch (err) {
-        Toast.show({ text1: 'Error', text2: 'Failed to fetch user', type: 'error' });
+        notifyError('Failed to fetch user', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -76,16 +77,9 @@ const UserProfile = () => {
     fetchUser();
   }, [id, accessToken]);
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <View className="items-center">
-          <ActivityIndicator size="large" color={isDark ? '#34D399' : '#10B981'} />
-          <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading user profile...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -243,7 +237,6 @@ const UserProfile = () => {
           variant="primary"
         />
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

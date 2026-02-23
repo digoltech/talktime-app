@@ -1,10 +1,10 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useState, useEffect } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { View, Text, FlatList, Pressable, ActivityIndicator, Modal } from 'react-native';
-
-import api from '@/api/api';
+import { View, Text, FlatList, Pressable, Modal } from 'react-native';
+import { notifyInfo } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 
 const fallbackStores = [
@@ -86,11 +86,7 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
         }
       } catch (err) {
         console.error('Error fetching stores:', err);
-        Toast.show({
-          text1: 'Offline Mode',
-          text2: 'Using fallback store data due to network error',
-          type: 'info',
-        });
+        notifyInfo('Offline Mode', 'Using fallback store data due to network error');
         setStores(fallbackStores);
         setUsingFallback(true);
       } finally {
@@ -169,10 +165,7 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
             </View>
 
             {loading ? (
-              <View className="flex-1 items-center justify-center">
-                <ActivityIndicator size="large" color="#10B981" />
-                <Text className="text-gray-500 dark:text-gray-400 mt-2">Loading stores...</Text>
-              </View>
+              <ListSkeleton rows={5} />
             ) : (
               <FlatList
                 data={stores}

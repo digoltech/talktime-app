@@ -1,14 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, TextInput, FlatList, Pressable } from 'react-native';
-
+import { notifyError, notifySuccess } from '@/lib/toast';
 import type { Store } from '@/types/store.types';
 
-import api from '@/api/api';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -33,7 +32,7 @@ const DeactivatedStores = () => {
       setStores(res.data.stores);
       setTotalPages(res.data.totalPages);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to fetch deactivated stores', type: 'error' });
+      notifyError('Failed to fetch deactivated stores', { title: 'Error' });
       setStores([]);
     } finally {
       setLoading(false);
@@ -49,10 +48,10 @@ const DeactivatedStores = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: 'Store restored', type: 'success' });
+      notifySuccess('Success', 'Store restored');
       fetchDeactivatedStores();
     } catch (err: any) {
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message || 'Failed to restore store', type: 'error' });
+      notifyError('Failed to restore store', { title: 'Error' });
     }
   };
 
@@ -185,7 +184,6 @@ const DeactivatedStores = () => {
         refreshing={loading}
         onRefresh={fetchDeactivatedStores}
       />
-      <Toast />
     </SafeAreaView>
   );
 };

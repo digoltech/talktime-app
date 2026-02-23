@@ -1,12 +1,11 @@
 import { useState, useRef } from 'react';
 import { useRouter } from 'expo-router';
-import Toast from 'react-native-toast-message';
 import { ScrollView, View, Text, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
 import { useColorScheme } from 'nativewind';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -69,12 +68,7 @@ export default function AddDiscountRequest() {
     if (validateStep()) {
       setStep(prev => (prev < 3 ? ((prev + 1) as 2 | 3) : prev));
     } else {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please complete the current step.',
-        type: 'error',
-      });
+      notifyError('Please complete the current step.', { title: 'Validation Error' });
     }
   };
 
@@ -88,12 +82,7 @@ export default function AddDiscountRequest() {
 
   const handleSubmit = async () => {
     if (!validateStep()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-        type: 'error',
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
     try {
@@ -111,20 +100,10 @@ export default function AddDiscountRequest() {
       const response = await api.post('/discountRequests/add', payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Discount Request Added',
-        text2: 'Discount request created successfully',
-        type: 'success',
-      });
+      notifySuccess('Discount Request Added', 'Discount request created successfully');
       router.push('/(tabs)/sales/discountRequest');
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to add discount request.',
-        type: 'error',
-      });
+      notifyError('Failed to add discount request.', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -187,8 +166,8 @@ export default function AddDiscountRequest() {
               <>
                 <InventorySelector
                   isDark={isDark}
-                  // selectedType={handleInputChange}
-                  selectedType={formData.inventoryType}
+                  selectedType={formData.inventoryType as unknown as import('@/types/sale.types').InventoryType}
+                  setSelectedType={value => handleInputChange('inventoryType', value)}
                   onAddItems={handleInventorySelect}
                 />
                 {errors.inventoryId && <Text className="text-red-500 mb-2">{errors.inventoryId}</Text>}
@@ -288,7 +267,6 @@ export default function AddDiscountRequest() {
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 }

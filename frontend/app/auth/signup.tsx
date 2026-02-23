@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useCallback } from 'react';
-import Toast from 'react-native-toast-message';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, ScrollView, Image, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/auth.service';
 import { set } from '@/lib/storage';
 import { Button } from '@/components/ui/Button';
 import { signupSchema } from '@/validation/AuthValidation';
@@ -49,17 +48,13 @@ const Signup = () => {
   const handleSignup = async () => {
     try {
       if (form.password !== form.confirmPassword) {
-        Toast.show({
-          text1: 'Password Mismatch',
-          text2: 'Passwords do not match.',
-          type: 'error',
-        });
+        notifyError('Passwords do not match.', { title: 'Password Mismatch' });
         return;
       }
 
       signupSchema.parse(form);
       setLoading(true);
-      await api.post('/auth/signup', {
+      await api.signup({
         email: form.email,
         name: form.name,
         password: form.password,
@@ -69,26 +64,18 @@ const Signup = () => {
       });
 
       set('signupEmail', form.email);
-      Toast.show({
-        text1: 'Signup Successful',
-        text2: 'OTP sent to your email.',
-        type: 'success',
-      });
+      notifySuccess('Signup Successful', 'OTP sent to your email.');
 
       router.push('/auth/verify-signup-otp');
     } catch (error: any) {
       if (error.name === 'ZodError') {
-        Toast.show({
-          text1: 'Validation Error',
-          text2: error.errors[0].message,
-          type: 'error',
-        });
+        notifyError(error.errors[0].message, { title: 'Validation Error' });
       } else if (error.response?.status === 400) {
-        Toast.show({ text1: 'Invalid Input', text2: 'Check your data.', type: 'error' });
+        notifyError('Check your data.', { title: 'Invalid Input' });
       } else if (error.response?.status === 409) {
-        Toast.show({ text1: 'Already Registered', text2: 'Email or phone already in use.', type: 'error' });
+        notifyError('Email or phone already in use.', { title: 'Already Registered' });
       } else {
-        Toast.show({ text1: 'Signup Failed', text2: error.message || 'Try again later.', type: 'error' });
+        notifyError(error.message || 'Try again later.', { title: 'Signup Failed' });
       }
     } finally {
       setLoading(false);
@@ -166,7 +153,6 @@ const Signup = () => {
           </Text>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

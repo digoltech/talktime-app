@@ -1,14 +1,15 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from 'react-native';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { UserForm } from '@/types/user.types';
 
-import api from '@/api/api';
+import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -71,7 +72,7 @@ const EditUserProfile = () => {
           panCardNumber: user?.panNumber || null,
         });
       } catch (err) {
-        Toast.show({ text1: 'Error', text2: 'Failed to fetch user', type: 'error' });
+        notifyError('Failed to fetch user', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -93,11 +94,11 @@ const EditUserProfile = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.back();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to update user');
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message, type: 'error' });
+      setError('Failed to update user');
+      notifyError(err, { title: 'Error' });
     }
   };
 
@@ -106,10 +107,10 @@ const EditUserProfile = () => {
       const response = await api.delete(`/users/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.replace('/(tabs)/users');
     } catch (err: any) {
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message || 'Failed to delete user', type: 'error' });
+      notifyError('Failed to delete user', { title: 'Error' });
     }
   };
 
@@ -122,11 +123,11 @@ const EditUserProfile = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       );
-      Toast.show({ text1: 'Success', text2: 'User reactivated', type: 'success' });
+      notifySuccess('Success', 'User reactivated');
       setFormData(prev => ({ ...prev, isActive: true }));
       router.replace('/(tabs)/users');
     } catch (err: any) {
-      Toast.show({ text1: 'Error', text2: err.response?.data?.message || 'Failed to reactivate user', type: 'error' });
+      notifyError('Failed to reactivate user', { title: 'Error' });
     }
   };
 
@@ -136,14 +137,9 @@ const EditUserProfile = () => {
     handleDelete();
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#10B981" />
-        <Text className="text-gray-600 dark:text-gray-400 mt-4 text-base">Loading user profile...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -348,8 +344,6 @@ const EditUserProfile = () => {
           </View>
         </View>
       </Modal>
-
-      <Toast />
     </SafeAreaView>
   );
 };

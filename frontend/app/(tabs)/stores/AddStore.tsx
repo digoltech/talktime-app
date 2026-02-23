@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { useRouter } from 'expo-router';
-import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, ScrollView } from 'react-native';
-
+import { notifyError, notifySuccess } from '@/lib/toast';
 import type { StoreForm } from '@/types/store.types';
-import api from '@/api/api';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { InputField } from '@/components/ui/InputField';
 import { addStoreSchema } from '@/validation/StoreValidation';
@@ -34,7 +33,7 @@ const AddStore = () => {
       const response = await api.post('/stores/add', form, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Success', text2: response.data.message, type: 'success' });
+      notifySuccess('Success', response.data.message);
       router.replace('/(tabs)/stores');
     } catch (error: any) {
       if (error.name === 'ZodError') {
@@ -44,17 +43,9 @@ const AddStore = () => {
           fieldErrors[field] = err.message;
         });
         setErrors(fieldErrors);
-        Toast.show({
-          text1: 'Validation Error',
-          text2: 'Please check the form for errors',
-          type: 'error',
-        });
+        notifyError('Please check the form for errors', { title: 'Validation Error' });
       } else {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to add store',
-          type: 'error',
-        });
+        notifyError('Failed to add store', { title: 'Error' });
       }
     } finally {
       setLoading(false);
@@ -138,7 +129,6 @@ const AddStore = () => {
           </View>
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 };

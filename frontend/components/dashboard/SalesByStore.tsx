@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { notifyError } from '@/lib/toast';
 import {
   View,
   Text,
-  ActivityIndicator,
   Dimensions,
   Pressable,
   Modal,
@@ -13,10 +13,10 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import { StoreSelector } from '@/components/common/StoreSelector';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 
 interface ByType {
   revenue: number;
@@ -80,11 +80,7 @@ export const SalesByStore = () => {
       const result: ApiResponse = response.data;
       setSalesData(result.stores || []);
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to load sales data',
-        type: 'error',
-      });
+      notifyError('Failed to load sales data', { title: 'Error' });
       setSalesData([]);
     } finally {
       setLoading(false);
@@ -254,10 +250,7 @@ export const SalesByStore = () => {
 
       {/* Loader */}
       {loading ? (
-        <View className="items-center justify-center p-8">
-          <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-          <Text className="text-gray-500 dark:text-gray-400 mt-3">Loading store data...</Text>
-        </View>
+        <CardSkeleton cards={2} />
       ) : filteredData.length === 0 ? (
         <View className="items-center justify-center py-16">
           <Text className="text-gray-500 dark:text-gray-400 text-center">No data available.</Text>

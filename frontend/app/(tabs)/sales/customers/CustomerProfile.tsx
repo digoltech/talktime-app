@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Pressable, View, Text, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { CustomerDetails } from '@/types/customer.types';
 
-import api from '@/api/api';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -31,11 +32,7 @@ export default function CustomerProfile() {
         });
         setCustomer(response.data.customer);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load customer details',
-          type: 'error',
-        });
+        notifyError('Failed to load customer details', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -51,14 +48,9 @@ export default function CustomerProfile() {
     }
   }, [accessToken, id]);
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading customer profile...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!customer) {
     return null;
@@ -202,7 +194,6 @@ export default function CustomerProfile() {
           />
         </View>
       </ScrollView>
-      <Toast />
     </SafeAreaView>
   );
 }

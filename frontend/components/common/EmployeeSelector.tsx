@@ -2,10 +2,10 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, FlatList, TextInput, Modal, ActivityIndicator, Platform } from 'react-native';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
-
+import api from '@/services/users.service';
+import { notifyError } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 interface User {
   id: number;
   name: string;
@@ -43,11 +43,7 @@ const EmployeeSelector = ({ selectedEmployee, onSelectEmployee }: EmployeeSelect
       setEmployees(users || []);
       setTotalPages(totalPages || 1);
     } catch (error: any) {
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to fetch employees',
-      });
+      notifyError('Failed to fetch employees', { title: 'Error' });
       setEmployees([]);
     } finally {
       setLoading(false);
@@ -109,7 +105,7 @@ const EmployeeSelector = ({ selectedEmployee, onSelectEmployee }: EmployeeSelect
               accessibilityLabel="Search employees input"
             />
             {loading ? (
-              <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
+              <ListSkeleton rows={4} />
             ) : employees.length === 0 ? (
               <Text className="text-gray-500 dark:text-gray-400 text-center mt-4">No employees found</Text>
             ) : (

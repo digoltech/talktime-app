@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import {
   View,
   Text,
@@ -13,11 +14,9 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useColorScheme } from 'nativewind';
-import { useRouter } from 'expo-router';
-import Toast from 'react-native-toast-message';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';import { SafeAreaView } from 'react-native-safe-area-context';
 
-import api from '@/api/api';
+import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 
 interface ProfileData {
@@ -95,7 +94,7 @@ export default function EditProfileScreen() {
           profilePicture: u.profilePicture || '',
         });
       } catch (err: any) {
-        Toast.show({ type: 'error', text1: 'Error', text2: 'Failed to load profile' });
+        notifyError('Failed to load profile' , { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -109,7 +108,7 @@ export default function EditProfileScreen() {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Toast.show({ type: 'error', text1: 'Permission Denied', text2: 'Camera roll access is required.' });
+        notifyError('Camera roll access is required.' , { title: 'Permission Denied' });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -135,11 +134,11 @@ export default function EditProfileScreen() {
   // ─── Save ─────────────────────────────────────────────────────────────────
   const handleSave = async () => {
     if (!form.name.trim()) {
-      Toast.show({ type: 'error', text1: 'Validation', text2: 'Name is required.' });
+      notifyError('Name is required.' , { title: 'Validation' });
       return;
     }
     if (form.pinCode && !/^\d{6}$/.test(form.pinCode)) {
-      Toast.show({ type: 'error', text1: 'Validation', text2: 'Pin code must be 6 digits.' });
+      notifyError('Pin code must be 6 digits.' , { title: 'Validation' });
       return;
     }
 
@@ -163,14 +162,10 @@ export default function EditProfileScreen() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
-      Toast.show({ type: 'success', text1: 'Profile Updated', text2: 'Your changes have been saved.' });
+      notifySuccess('Profile Updated', 'Your changes have been saved.' );
       router.back();
     } catch (err: any) {
-      Toast.show({
-        type: 'error',
-        text1: 'Update Failed',
-        text2: err?.response?.data?.message || 'Something went wrong.',
-      });
+      notifyError(err, { title: 'Update Failed' });
     } finally {
       setSaving(false);
     }
@@ -227,13 +222,9 @@ export default function EditProfileScreen() {
   );
 
   // ─── Loading state ────────────────────────────────────────────────────────
-  if (loading) {
-    return (
-      <View className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#7C3AED" />
-      </View>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   const avatarBg = pickColor(form.name || profile?.name || 'U');
   const initials = getInitials(form.name || profile?.name || 'U');
@@ -413,3 +404,5 @@ export default function EditProfileScreen() {
     </SafeAreaView>
   );
 }
+
+

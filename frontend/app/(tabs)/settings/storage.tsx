@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Toast from 'react-native-toast-message';
 import { getAppStorageUsage, clearCache } from '@/lib/storageManager';
-
+import { notifySuccess } from '@/lib/toast';
 export default function StorageScreen() {
   const [usage, setUsage] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -21,7 +20,7 @@ export default function StorageScreen() {
 
   const handleClearCache = async () => {
     await clearCache();
-    Toast.show({ type: 'success', text1: 'Cache cleared' });
+    notifySuccess('Cache cleared' );
     loadUsage();
   };
 

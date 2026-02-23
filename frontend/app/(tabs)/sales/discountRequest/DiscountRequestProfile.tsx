@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Pressable, View, Text, ActivityIndicator, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
-import api from '@/api/api';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { DiscountRequestDetails, DiscountStatus } from '@/types/discountRequest.types';
 import DiscountRequestReviewModal from '@/components/discountRequest/DiscountRequestReviewModal';
@@ -117,11 +118,7 @@ export default function DiscountRequestProfile() {
         setInventoryItem(invResponse.data[dataKey] || invResponse.data);
       }
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to load discount request details',
-        type: 'error',
-      });
+      notifyError('Failed to load discount request details', { title: 'Error' });
       if (error.response?.status === 401) {
         router.push('/auth/login');
       } else {
@@ -144,19 +141,11 @@ export default function DiscountRequestProfile() {
       await api.delete(`/discountRequests/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        text1: 'Success',
-        text2: 'Discount request deleted successfully',
-        type: 'success',
-      });
+      notifySuccess('Success', 'Discount request deleted successfully');
       setDeleteModalVisible(false);
       router.push('/(tabs)/sales/discountRequest');
     } catch (error: any) {
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to delete discount request',
-        type: 'error',
-      });
+      notifyError('Failed to delete discount request', { title: 'Error' });
     } finally {
       setDeleteLoading(false);
     }
@@ -166,14 +155,9 @@ export default function DiscountRequestProfile() {
     fetchData(); // Refresh data after successful review
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color={isDark ? '#60a5fa' : '#3b82f6'} />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-base font-medium">Loading details...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!discountRequest) {
     return null;
@@ -424,8 +408,6 @@ export default function DiscountRequestProfile() {
           onReviewSuccess={handleReviewSuccess}
         />
       )}
-
-      <Toast />
     </SafeAreaView>
   );
 }

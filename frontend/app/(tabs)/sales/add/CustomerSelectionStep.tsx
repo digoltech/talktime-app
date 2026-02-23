@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { ScrollView, Pressable, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { notifyError } from '@/lib/toast';
 import { Button } from '@/components/ui/Button';
 import { useSaleForm } from '@/context/SaleFormContext';
 import { CustomerSelector } from '@/components/sale/CustomerSelector';
@@ -22,12 +21,7 @@ export default function CustomerSelectionStep() {
   const validateStep = () => {
     if (!formData.customerId) {
       setErrors({ customerId: 'Customer is required' });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please select a customer to proceed.',
-        type: 'error',
-      });
+      notifyError('Please select a customer to proceed.', { title: 'Validation Error' });
       return false;
     }
     setErrors({});
@@ -119,7 +113,6 @@ export default function CustomerSelectionStep() {
         }}
         isDark={isDark}
       />
-      <Toast />
     </SafeAreaView>
   );
 }

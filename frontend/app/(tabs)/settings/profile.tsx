@@ -2,10 +2,10 @@ import { useState, useCallback } from 'react';
 import { View, Text, ActivityIndicator, ScrollView, Image, RefreshControl, Pressable } from 'react-native';
 import { Stack, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/users.service';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import Toast from 'react-native-toast-message';
-
+import { notifyError } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 // Define the User Interface based on your API response
 interface UserProfile {
   id: number;
@@ -42,11 +42,7 @@ export default function ProfileScreen() {
       setUser(response.data.user);
     } catch (error: any) {
       console.error('Profile Fetch Error:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Error loading profile',
-        text2: error.response?.data?.message || 'Could not fetch user data',
-      });
+      notifyError('Could not fetch user data', { title: 'Error loading profile' });
       if (error.response?.status === 401) {
         logout();
         router.replace('/auth/login');
@@ -77,13 +73,9 @@ export default function ProfileScreen() {
     });
   };
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8B5CF6" />
-      </View>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!user) return null;
 

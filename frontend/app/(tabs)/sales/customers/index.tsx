@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -76,11 +75,7 @@ export default function CustomerIndex() {
       if (error.response?.status === 404) {
         Alert.alert('Error', 'Customers not available with the given filters', [{ text: 'OK' }]);
       }
-      Toast.show({
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to load customers',
-        type: 'error',
-      });
+      notifyError('Failed to load customers', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -163,7 +158,6 @@ export default function CustomerIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/sales/customers/CustomerProfile?id=${item.id}`)}
       />
-      <Toast />
       <FilterModal
         visible={filterModalVisible}
         filters={{

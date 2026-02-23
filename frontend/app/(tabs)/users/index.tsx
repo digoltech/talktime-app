@@ -1,12 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/users.service';
 import { User } from '@/types/user.types';
 import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
@@ -87,7 +86,7 @@ export default function UserIndex() {
       setTotalPages(res.data.pagination.totalPages);
       if (res.data.stores) setStores(res.data.stores);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to load users', type: 'error' });
+      notifyError('Failed to load users', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -205,7 +204,6 @@ export default function UserIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/users/UserProfile?id=${item.id}`)}
       />
-      <Toast />
       <FilterModal
         visible={filterModalVisible}
         filters={Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value === null ? '' : value]))}

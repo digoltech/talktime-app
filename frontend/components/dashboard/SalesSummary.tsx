@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, Dimensions, ScrollView, Pressable, Modal, FlatList } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { PieChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { FontAwesome } from '@expo/vector-icons';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -68,11 +69,7 @@ export const SalesSummary = () => {
         });
         setSummary(response.data);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load sales summary',
-          type: 'error',
-        });
+        notifyError('Failed to load sales summary', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -82,14 +79,9 @@ export const SalesSummary = () => {
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-  if (loading) {
-    return (
-      <View className="items-center justify-center p-8 bg-white dark:bg-gray-900 rounded-2xl mt-10">
-        <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading sales data...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!summary) return null;
 

@@ -1,13 +1,12 @@
 // components/discountRequest/AddDiscountRequestModal.tsx
 
 import { useState, useRef } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { Modal, ScrollView, View, Text, TextInput, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -69,12 +68,7 @@ export const AddDiscountRequestModal: React.FC<AddDiscountRequestModalProps> = (
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-        type: 'error',
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
     try {
@@ -92,12 +86,7 @@ export const AddDiscountRequestModal: React.FC<AddDiscountRequestModalProps> = (
       const response = await api.post('/discount-requests/add', payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Discount Request Added',
-        text2: 'Discount request created successfully',
-        type: 'success',
-      });
+      notifySuccess('Discount Request Added', 'Discount request created successfully');
       onDiscountRequestAdded(response.data.discountRequest.id.toString());
       setFormData({
         inventoryType: InventoryType.NEW_PHONE,
@@ -112,12 +101,7 @@ export const AddDiscountRequestModal: React.FC<AddDiscountRequestModalProps> = (
       setErrors({});
       onClose();
     } catch (error: any) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to add discount request.',
-        type: 'error',
-      });
+      notifyError('Failed to add discount request.', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -243,7 +227,6 @@ export const AddDiscountRequestModal: React.FC<AddDiscountRequestModalProps> = (
             </View>
           </View>
         </ScrollView>
-        <Toast />
       </SafeAreaView>
     </Modal>
   );

@@ -1,14 +1,15 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { View, ActivityIndicator, ScrollView, Pressable, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { Variant } from '@/types/newPhone.types';
 import type { NewPhoneFormData as FormData } from '@/types/newPhone.types';
 
-import api from '@/api/api';
+import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { VariantModal } from '@/components/newPhone/VariantModal';
@@ -211,24 +212,14 @@ export default function EditNewPhone() {
             storage: variant.storage || '',
           })),
         });
-        Toast.show({
-          position: 'bottom',
-          text1: 'Phone Loaded',
-          text2: 'Phone details retrieved successfully',
-          type: 'success',
-        });
+        notifySuccess('Phone Loaded', 'Phone details retrieved successfully');
       } catch (error: any) {
         console.error('Phone Fetch Error:', {
           message: error.message,
           response: error.response?.data,
           status: error.response?.status,
         });
-        Toast.show({
-          position: 'bottom',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load phone details.',
-          type: 'error',
-        });
+        notifyError('Failed to load phone details.', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -242,13 +233,7 @@ export default function EditNewPhone() {
     if (accessToken && id) {
       fetchPhone();
     } else {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Authentication Error',
-        text2: 'Please log in to edit phone details.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Please log in to edit phone details.', { title: 'Authentication Error' });
       router.push('/auth/login');
     }
   }, [accessToken, id]);
@@ -279,13 +264,7 @@ export default function EditNewPhone() {
       !currentVariant.stock ||
       !currentVariant.stockThreshold
     ) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: 'All variant fields are required.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('All variant fields are required.', { title: 'Error' });
       return;
     }
     setFormData(prev => {
@@ -338,13 +317,7 @@ export default function EditNewPhone() {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({
-        position: 'bottom',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
 
@@ -416,23 +389,11 @@ export default function EditNewPhone() {
       const response = await api.patch(`/newPhones/${id}`, payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        position: 'bottom',
-        text1: 'Phone Updated',
-        text2: response.data.message || 'Phone updated successfully',
-        type: 'success',
-        visibilityTime: 3000,
-      });
+      notifySuccess('Phone Updated', response.data.message || 'Phone updated successfully');
       router.push(`/(tabs)/newPhone/NewPhoneProfile?id=${id}`);
     } catch (error: any) {
       console.error('Update Error:', error.response?.data);
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to update phone.',
-        type: 'error',
-        visibilityTime: 3000,
-      });
+      notifyError('Failed to update phone.', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -453,20 +414,10 @@ export default function EditNewPhone() {
               await api.delete(`/newPhones/${id}`, {
                 headers: { Authorization: `Bearer ${accessToken}` },
               });
-              Toast.show({
-                position: 'bottom',
-                text1: 'Phone Deleted',
-                text2: 'Phone deactivated successfully',
-                type: 'success',
-              });
+              notifySuccess('Phone Deleted', 'Phone deactivated successfully');
               router.push('/(tabs)/newPhone');
             } catch (error: any) {
-              Toast.show({
-                position: 'bottom',
-                text1: 'Error',
-                text2: error.response?.data?.message || 'Failed to delete phone.',
-                type: 'error',
-              });
+              notifyError('Failed to delete phone.', { title: 'Error' });
             }
           },
           style: 'destructive',
@@ -477,13 +428,9 @@ export default function EditNewPhone() {
     );
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-100 dark:bg-gray-900 justify-center items-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!phone) {
     return null;

@@ -1,15 +1,14 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { View, Text, TextInput, FlatList, Pressable } from 'react-native';
-
+import { notifyError } from '@/lib/toast';
 import type { User } from '@/types/user.types';
 import type { Store } from '@/types/store.types';
 
-import api from '@/api/api';
+import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -48,7 +47,7 @@ const StoreUsers = () => {
       });
       setStore(res.data.store);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to fetch store details', type: 'error' });
+      notifyError('Failed to fetch store details', { title: 'Error' });
     }
   };
 
@@ -62,7 +61,7 @@ const StoreUsers = () => {
       setUsers(res.data.users);
       setTotalPages(res.data.totalPages);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to fetch store users', type: 'error' });
+      notifyError('Failed to fetch store users', { title: 'Error' });
       setUsers([]);
     } finally {
       setLoading(false);
@@ -209,7 +208,6 @@ const StoreUsers = () => {
         refreshing={loading}
         onRefresh={fetchUsers}
       />
-      <Toast />
     </SafeAreaView>
   );
 };

@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { Modal, ScrollView, View, Text, Pressable, StatusBar } from 'react-native';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { useSaleForm } from '@/context/SaleFormContext';
 import { Button } from '@/components/ui/Button';
@@ -64,11 +63,7 @@ export const DiscountRequestModal = ({
 
   const handleSubmit = async () => {
     if (!validate()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Validation Error',
-        text2: 'Please fill in all required fields correctly.',
-      });
+      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
     }
     try {
@@ -86,18 +81,10 @@ export const DiscountRequestModal = ({
       await api.post('/discountRequests/add', payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        type: 'success',
-        text1: 'Discount Request Added',
-        text2: 'Discount request created successfully. Awaiting approval.',
-      });
+      notifySuccess('Discount Request Added', 'Discount request created successfully. Awaiting approval.');
       onClose();
     } catch (error: any) {
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: error.response?.data?.message || 'Failed to add discount request.',
-      });
+      notifyError('Failed to add discount request.', { title: 'Error' });
     } finally {
       setLoading(false);
     }

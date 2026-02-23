@@ -1,12 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/stores.service';
 import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -61,7 +60,7 @@ export default function StoresIndex() {
       setStores(res.data.stores);
       setTotalPages(res.data.totalPages);
     } catch (err) {
-      Toast.show({ text1: 'Error', text2: 'Failed to load stores', type: 'error' });
+      notifyError('Failed to load stores', { title: 'Error' });
       setStores([]);
     } finally {
       setLoading(false);
@@ -169,7 +168,6 @@ export default function StoresIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/stores/StoreProfile?id=${item.id}`)}
       />
-      <Toast />
       <FilterModal
         visible={filterModalVisible}
         filters={filters}

@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, Image, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import api from '@/api/api';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import api from '@/services/auth.service';
 import { get, remove } from '@/lib/storage';
 import { Button } from '@/components/ui/Button';
 import { resetNewPasswordSchema } from '@/validation/AuthValidation';
@@ -37,13 +36,9 @@ const ResetNewPassword = () => {
       resetNewPasswordSchema.parse({ confirmPassword, email, newPassword, otp });
       setLoading(true);
 
-      await api.post('/auth/reset-password', { email, newPassword, otp });
+      await api.resetPassword({ email, newPassword, otp });
 
-      Toast.show({
-        text1: 'Password Reset',
-        text2: 'Your password has been reset successfully.',
-        type: 'success',
-      });
+      notifySuccess('Password Reset', 'Your password has been reset successfully.');
 
       await Promise.all([remove('forgotPasswordEmail'), remove('forgotPasswordOtp')]);
       router.push('/auth/login');
@@ -55,29 +50,13 @@ const ResetNewPassword = () => {
       });
 
       if (error.name === 'ZodError') {
-        Toast.show({
-          text1: 'Validation Error',
-          text2: error.errors[0].message,
-          type: 'error',
-        });
+        notifyError(error.errors[0].message, { title: 'Validation Error' });
       } else if (error.response?.status === 400) {
-        Toast.show({
-          text1: 'Invalid Request',
-          text2: 'Check the provided email or OTP.',
-          type: 'error',
-        });
+        notifyError('Check the provided email or OTP.', { title: 'Invalid Request' });
       } else if (error.response?.status === 429) {
-        Toast.show({
-          text1: 'Too Many Requests',
-          text2: 'Please try again later.',
-          type: 'error',
-        });
+        notifyError('Please try again later.', { title: 'Too Many Requests' });
       } else {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Unexpected error occurred.',
-          type: 'error',
-        });
+        notifyError('Unexpected error occurred.', { title: 'Error' });
       }
     } finally {
       setLoading(false);
@@ -156,7 +135,6 @@ const ResetNewPassword = () => {
           <Text className="text-center text-primary text-sm font-medium">Back to Login</Text>
         </TouchableOpacity>
       </View>
-      <Toast />
     </SafeAreaView>
   );
 };

@@ -5,7 +5,6 @@ import {
   TextInput,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   FlatList,
   Image,
   TouchableOpacity,
@@ -19,7 +18,8 @@ import { useRouter } from 'expo-router';
 import debounce from 'lodash/debounce';
 
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 // --- Types ---
 type SearchCategory = 'all' | 'newPhone' | 'oldPhone' | 'customer' | 'employee' | 'sale';
@@ -401,9 +401,8 @@ export default function QuickAction() {
           {renderFilterChips()}
 
           {loading ? (
-            <View className="flex-1 items-center justify-center">
-              <ActivityIndicator size="large" color="#A855F7" />
-              <Text className="text-gray-400 mt-4 text-sm font-medium">Searching...</Text>
+            <View className="flex-1 px-4">
+              <ListSkeleton rows={5} />
             </View>
           ) : (
             <Animated.View style={{ flex: 1, opacity: fadeAnim }}>

@@ -1,13 +1,14 @@
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { useState, useEffect, useRef } from 'react';
 import { Picker } from '@react-native-picker/picker';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Pressable, View, Text, Modal, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
-import api from '@/api/api';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
@@ -110,11 +111,7 @@ export default function EditSaleScreen() {
         });
         setStatus(saleData.status);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load sale details',
-          type: 'error',
-        });
+        notifyError('Failed to load sale details', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -204,7 +201,7 @@ export default function EditSaleScreen() {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Toast.show({ text1: 'Validation Error', text2: 'Please fill in all required fields', type: 'error' });
+      notifyError('Please fill in all required fields', { title: 'Validation Error' });
       return;
     }
     try {
@@ -221,14 +218,10 @@ export default function EditSaleScreen() {
       const response = await api.patch(`/sales/${id}`, payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({
-        text1: 'Sale Updated',
-        text2: response.data.message || 'Sale updated successfully',
-        type: 'success',
-      });
+      notifySuccess('Sale Updated', response.data.message || 'Sale updated successfully');
       router.push(`/(tabs)/sales/SaleProfile?id=${id}`);
     } catch (error: any) {
-      Toast.show({ text1: 'Error', text2: error.response?.data?.message || 'Failed to update sale', type: 'error' });
+      notifyError('Failed to update sale', { title: 'Error' });
     } finally {
       setLoading(false);
     }
@@ -239,10 +232,10 @@ export default function EditSaleScreen() {
       await api.delete(`/sales/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Sale Deleted', text2: 'Sale deleted successfully', type: 'success' });
+      notifySuccess('Sale Deleted', 'Sale deleted successfully');
       router.push('/(tabs)/sales');
     } catch (error: any) {
-      Toast.show({ text1: 'Error', text2: error.response?.data?.message || 'Failed to delete sale', type: 'error' });
+      notifyError('Failed to delete sale', { title: 'Error' });
     }
   };
 
@@ -252,14 +245,9 @@ export default function EditSaleScreen() {
     handleDelete();
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-lg font-medium">Loading sale details...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!sale) {
     return null;
@@ -291,9 +279,14 @@ export default function EditSaleScreen() {
           {errors.customerId && <Text className="text-red-500 mb-2">{errors.customerId}</Text>}
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Inventory</Text>
           <InventorySelector
-            selectedInventoryId={formData.inventoryId}
-            onSelect={handleInventorySelect}
             isDark={isDark}
+            selectedType={formData.inventoryType}
+            setSelectedType={type => handleInputChange('inventoryType', type)}
+            onAddItems={items => {
+              const selected = items[0];
+              if (!selected) return;
+              handleInventorySelect(selected.type, selected.id);
+            }}
           />
           <VariantSelector
             selectedInventoryType={formData.inventoryType}
@@ -412,9 +405,10 @@ export default function EditSaleScreen() {
           )}
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Discount</Text>
           <DiscountSelector
-            selectedDiscountId={formData.discountId}
+            selectedDiscount={undefined}
             inventoryType={formData.inventoryType}
-            onSelect={value => handleInputChange('discountId', value || '')}
+            inventoryId={formData.inventoryId}
+            onSelect={value => handleInputChange('discountId', value ? String(value.id) : '')}
             isDark={isDark}
           />
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Quantity</Text>
@@ -502,7 +496,6 @@ export default function EditSaleScreen() {
           </View>
         </View>
       </Modal>
-      <Toast />
     </SafeAreaView>
   );
 }

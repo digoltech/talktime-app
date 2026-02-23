@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { ScrollView, Pressable, View, Text, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { notifyError } from '@/lib/toast';
 import { Button } from '@/components/ui/Button';
 import { InventoryType } from '@/types/sale.types';
 import { useSaleForm } from '@/context/SaleFormContext';
@@ -26,7 +25,7 @@ export default function InventorySelectionStep() {
     if (!formData.customerId) errs.customerId = 'Customer is required';
     setErrors(errs);
     if (Object.keys(errs).length) {
-      Toast.show({ type: 'error', text1: 'Validation Error', text2: 'Please complete required fields' });
+      notifyError('Please complete required fields' , { title: 'Validation Error' });
       return false;
     }
     return true;
@@ -205,8 +204,6 @@ export default function InventorySelectionStep() {
           />
         </View>
       )}
-
-      <Toast />
     </SafeAreaView>
   );
 }

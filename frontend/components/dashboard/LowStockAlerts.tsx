@@ -1,5 +1,7 @@
 // components/dashboard/LowStockAlerts.tsx
 import { useEffect, useState } from 'react';
+import { notifyError } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import {
   View,
   Text,
@@ -14,9 +16,8 @@ import {
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/newPhone.service';
 import { Button } from '../ui/Button';
 
 interface PhoneVariant {
@@ -89,11 +90,7 @@ const LowStockAlerts = () => {
         });
         setLowStockData(response.data);
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load low stock data',
-        });
+        notifyError('Failed to load low stock data', { title: 'Error' });
         setLowStockData(null);
       } finally {
         setLoading(false);
@@ -113,24 +110,15 @@ const LowStockAlerts = () => {
   const handleThresholdChange = () => {
     const numThreshold = Number(tempThreshold);
     if (isNaN(numThreshold) || numThreshold < 0) {
-      Toast.show({
-        type: 'error',
-        text1: 'Invalid Threshold',
-        text2: 'Please enter a valid number',
-      });
+      notifyError('Please enter a valid number', { title: 'Invalid Threshold' });
       return;
     }
     setThreshold(tempThreshold);
   };
 
-  if (loading) {
-    return (
-      <View className="items-center justify-center p-8 bg-white dark:bg-gray-900 rounded-2xl ">
-        <ActivityIndicator size="large" color={isDark ? '#EF4444' : '#DC2626'} />
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading low stock data...</Text>
-      </View>
-    );
-  }
+  if (loading) return <CardSkeleton />;
+
+
 
   if (!lowStockData || lowStockData.phones.length === 0) {
     return (

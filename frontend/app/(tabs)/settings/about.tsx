@@ -1,22 +1,17 @@
 import { View, Text, Image, Pressable, ScrollView, Linking, Alert } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as Application from 'expo-application';
-import Toast from 'react-native-toast-message';
-
+import { notifyError, notifyInfo } from '@/lib/toast';
 export default function AboutScreen() {
   const appVersion = Application.nativeApplicationVersion || '1.0.0';
   const buildNumber = Application.nativeBuildVersion || '100';
 
   const handleLink = (url: string) => {
-    Linking.openURL(url).catch(() => Toast.show({ type: 'error', text1: 'Error', text2: 'Could not open link' }));
+    Linking.openURL(url).catch(() => notifyError('Could not open link', { title: 'Error' }));
   };
 
   const checkForUpdates = () => {
-    Toast.show({
-      type: 'info',
-      text1: 'Checking...',
-      text2: 'You are on the latest version.',
-    });
+    notifyInfo('Checking...', 'You are on the latest version.');
   };
 
   const InfoRow = ({ label, value }: { label: string; value: string }) => (

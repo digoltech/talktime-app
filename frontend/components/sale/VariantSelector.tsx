@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Pressable, Modal, FlatList } from 'react-native';
-
-import api from '@/api/api';
+import { notifyError } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { InventoryType } from '@/types/sale.types';
 
@@ -66,12 +66,7 @@ export const VariantSelector = ({
       );
     } catch (error: any) {
       console.error('Error fetching variants:', error.message, error.stack);
-      Toast.show({
-        position: 'bottom',
-        text1: 'Error',
-        text2: error.message || 'Failed to load phone variants',
-        type: 'error',
-      });
+      notifyError(error.message || 'Failed to load phone variants', { title: 'Error' });
       setVariants([]);
     } finally {
       setLoading(false);
@@ -140,9 +135,11 @@ export const VariantSelector = ({
                 </Pressable>
               )}
               ListEmptyComponent={
-                <Text className="text-gray-500 dark:text-gray-400 text-center">
-                  {loading ? 'Loading...' : 'No variants found'}
-                </Text>
+                loading ? (
+                  <ListSkeleton rows={3} />
+                ) : (
+                  <Text className="text-gray-500 dark:text-gray-400 text-center">No variants found</Text>
+                )
               }
               refreshing={loading}
               onRefresh={() => selectedInventoryId && fetchVariants(Number(selectedInventoryId))}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { notifyError } from '@/lib/toast';
 import {
   View,
   Text,
-  ActivityIndicator,
   Dimensions,
   Pressable,
   Modal,
@@ -13,11 +13,11 @@ import {
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { PieChart } from 'react-native-chart-kit';
-import Toast from 'react-native-toast-message';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import api from '@/services/dashboard.service';
 
 interface EmployeeSales {
   employeeId: number;
@@ -56,7 +56,7 @@ export const SalesByEmployee = () => {
 
   const handleConfirmRange = () => {
     if (tempStart > tempEnd) {
-      Toast.show({ type: 'error', text1: 'Start date must be before end date' });
+      notifyError('Start date must be before end date' );
       return;
     }
     setStartDate(tempStart);
@@ -95,11 +95,7 @@ export const SalesByEmployee = () => {
           setSalesData(null);
         }
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load sales data',
-        });
+        notifyError('Failed to load sales data', { title: 'Error' });
         setSalesData(null);
         setAllEmployees([]);
       } finally {
@@ -239,10 +235,7 @@ export const SalesByEmployee = () => {
 
       {/* Data */}
       {loading ? (
-        <View className="items-center justify-center p-8">
-          <ActivityIndicator size="large" color={isDark ? '#8B5CF6' : '#6366F1'} />
-          <Text className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading data...</Text>
-        </View>
+        <CardSkeleton cards={2} />
       ) : selectedEmployeeId && salesData ? (
         // Single Employee View
         <>

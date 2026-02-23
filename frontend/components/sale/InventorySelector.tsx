@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import Toast from 'react-native-toast-message';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Pressable, Modal, FlatList, TextInput } from 'react-native';
-
-import api from '@/api/api';
+import { notifyError, notifyInfo } from '@/lib/toast';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { InventoryType } from '@/types/sale.types';
 import type { SaleLineItem } from '@/types/sale.types';
@@ -66,7 +65,7 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
 
       setData(items);
     } catch (e: any) {
-      Toast.show({ type: 'error', text1: 'Error', text2: e.message || 'Failed to load inventory' });
+      notifyError(e.message || 'Failed to load inventory' , { title: 'Error' });
       setData([]);
     } finally {
       setLoading(false);
@@ -144,7 +143,7 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
         className="border border-gray-300 dark:border-gray-600 rounded-xl p-4 bg-gray-50 dark:bg-gray-800"
         onPress={() => {
           if (!selectedType) {
-            Toast.show({ type: 'error', text1: 'Error', text2: 'Please select an inventory type first' });
+            notifyError('Please select an inventory type first' , { title: 'Error' });
             return;
           }
           setModalVisible(true);
@@ -256,7 +255,7 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
                 onPress={() => {
                   const items = Object.values(picked).map(toLineItem);
                   if (!items.length) {
-                    Toast.show({ type: 'info', text1: 'No items selected' });
+                    notifyInfo('No items selected' );
                     return;
                   }
                   onAddItems(items);

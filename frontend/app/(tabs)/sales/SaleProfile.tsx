@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useColorScheme } from 'nativewind';
-import Toast from 'react-native-toast-message';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Pressable, View, Text, ActivityIndicator, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { Sale } from '@/types/sale.types';
 
-import api from '@/api/api';
+import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -150,11 +151,7 @@ export default function SaleProfileScreen() {
         });
         setSale(response.data.sale);
       } catch (error: any) {
-        Toast.show({
-          text1: 'Error',
-          text2: error.response?.data?.message || 'Failed to load sale details',
-          type: 'error',
-        });
+        notifyError('Failed to load sale details', { title: 'Error' });
         if (error.response?.status === 401) {
           router.push('/auth/login');
         } else {
@@ -181,24 +178,19 @@ export default function SaleProfileScreen() {
       await api.delete(`/sales/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      Toast.show({ text1: 'Sale Deleted', text2: 'Sale deleted successfully', type: 'success' });
+      notifySuccess('Sale Deleted', 'Sale deleted successfully');
       setDeleteModalVisible(false);
       router.push('/(tabs)/sales');
     } catch (error: any) {
-      Toast.show({ text1: 'Error', text2: error.response?.data?.message || 'Failed to delete sale', type: 'error' });
+      notifyError('Failed to delete sale', { title: 'Error' });
     } finally {
       setDeleteLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950 items-center justify-center">
-        <ActivityIndicator size="large" color="#8b5cf6" />
-        <Text className="text-gray-600 dark:text-gray-300 mt-4 text-base font-medium">Loading sale details...</Text>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
+
+
 
   if (!sale) {
     return null;
@@ -507,8 +499,6 @@ export default function SaleProfileScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-
-      <Toast />
     </SafeAreaView>
   );
 }

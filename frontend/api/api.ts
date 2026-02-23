@@ -11,23 +11,27 @@ const api = axios.create({
 
 api.interceptors.response.use(
   response => {
-    console.log(
-      `API RESPONSE:\n` + `URL: ${response.config.url}\n` + `Method: ${response.config.method}\n`,
-      `Status: ${response.status}\n`,
-      // `Data: ${JSON.stringify(response.data)}`,
-    );
+    if (__DEV__) {
+      console.log(
+        `API RESPONSE:\n` +
+          `URL: ${response.config.url ?? 'unknown'}\n` +
+          `Method: ${response.config.method ?? 'unknown'}\n` +
+          `Status: ${response.status}\n`,
+      );
+    }
     return response;
   },
   error => {
-    console.log(
-      `API ERROR:\n` +
-        `URL: ${error.config.url}\n` +
-        `Method: ${error.config.method}\n` +
-        `Status Code: ${error?.response.status?.toString() || 'No status'}` +
-        `Message: ${error.message}\n` +
-        `Error: ${error.message}\n` +
-        `Data: ${JSON.stringify(error?.response?.data) || error?.response?.data?.message || 'No data'}\n`,
-    );
+    if (__DEV__) {
+      const safeError = {
+        url: error?.config?.url ?? 'unknown',
+        method: error?.config?.method ?? 'unknown',
+        status: error?.response?.status ?? 'No status',
+        code: error?.code ?? 'No code',
+        message: error?.message ?? 'No message',
+      };
+      console.log('API ERROR:', safeError);
+    }
     return Promise.reject(error);
   },
 );

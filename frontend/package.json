@@ -27,7 +27,8 @@
     "format": "prettier --write .",
     "format-check": "prettier --check .",
     "lint": "eslint .",
-    "lint-fix": "eslint . --fix"
+    "lint-fix": "eslint . --fix",
+    "check:no-direct-api": "node scripts/check-no-direct-api.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
