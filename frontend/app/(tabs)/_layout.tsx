@@ -154,11 +154,42 @@ function TabLayout() {
           }}
         />
 
+        {isEmployee && (
+          <Tabs.Screen
+            name="quick-action"
+            options={{
+              tabBarLabel: ({ focused }) => (
+                <Text
+                  style={{
+                    color: focused ? '#6D00D9' : isDark ? '#9CA3AF' : '#6B7280',
+                    fontSize: 11,
+                    fontWeight: '600',
+                    marginTop: 6,
+                  }}
+                >
+                  Action
+                </Text>
+              ),
+              tabBarIcon: ({ focused }) => <HighlightedTabIcon focused={focused} />,
+              href: '/(tabs)/quick-action',
+            }}
+          />
+        )}
+
         <Tabs.Screen
           name="sales"
           options={{
             title: 'Sales',
             tabBarIcon: ({ color, focused }) => <TabBarIcon name="receipt" color={color} focused={focused} />,
+          }}
+        />
+
+        <Tabs.Screen
+          name="customers"
+          options={{
+            title: 'Customers',
+            tabBarIcon: ({ color, focused }) => <TabBarIcon name="people" color={color} focused={focused} />,
+            href: isEmployee ? ('/(tabs)/customers' as any) : null,
           }}
         />
 
@@ -171,25 +202,27 @@ function TabLayout() {
           }}
         />
 
-        <Tabs.Screen
-          name="quick-action"
-          options={{
-            tabBarLabel: ({ focused }) => (
-              <Text
-                style={{
-                  color: focused ? '#6D00D9' : isDark ? '#9CA3AF' : '#6B7280',
-                  fontSize: 11,
-                  fontWeight: '600',
-                  marginTop: 6,
-                }}
-              >
-                Action
-              </Text>
-            ),
-            tabBarIcon: ({ focused }) => <HighlightedTabIcon focused={focused} />,
-            href: isManager || isAdmin ? '/(tabs)/quick-action' : null,
-          }}
-        />
+        {(isManager || isAdmin) && (
+          <Tabs.Screen
+            name="quick-action"
+            options={{
+              tabBarLabel: ({ focused }) => (
+                <Text
+                  style={{
+                    color: focused ? '#6D00D9' : isDark ? '#9CA3AF' : '#6B7280',
+                    fontSize: 11,
+                    fontWeight: '600',
+                    marginTop: 6,
+                  }}
+                >
+                  Action
+                </Text>
+              ),
+              tabBarIcon: ({ focused }) => <HighlightedTabIcon focused={focused} />,
+              href: '/(tabs)/quick-action',
+            }}
+          />
+        )}
 
         <Tabs.Screen
           name="stores"

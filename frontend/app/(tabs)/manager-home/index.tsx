@@ -31,7 +31,7 @@ export default function Store_ManagerHome() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [refreshing, setRefreshing] = useState(false);
-  const { accessToken } = useAuth();
+  const { accessToken, storeId } = useAuth();
   const router = useRouter();
 
   const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
@@ -40,25 +40,32 @@ export default function Store_ManagerHome() {
   const [loading, setLoading] = useState(true);
 
   const fetchRecentData = async () => {
-    if (!accessToken) return;
+    if (!accessToken || !storeId) {
+      setRecentOldPhones([]);
+      setRecentNewPhones([]);
+      setRecentSales([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const params = { limit: '10', page: '1', storeId };
       const [oldPhonesRes, newPhonesRes, salesRes] = await Promise.all([
         api.get('/oldPhones', {
-          params: { limit: '10', page: '1' },
+          params,
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
         api.get('/newPhones', {
-          params: { limit: '10', page: '1' },
+          params,
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
         api.get('/sales', {
-          params: { limit: '10', page: '1' },
+          params,
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
       ]);
       setRecentOldPhones(oldPhonesRes.data.oldPhones || []);
-      setRecentNewPhones(newPhonesRes.data.newPhone || []);
+      setRecentNewPhones(newPhonesRes.data.newPhones || []);
       setRecentSales(salesRes.data.sales || []);
     } catch (error) {
       notifyError('Error fetching recent data' );
@@ -69,7 +76,7 @@ export default function Store_ManagerHome() {
 
   useEffect(() => {
     fetchRecentData();
-  }, [accessToken]);
+  }, [accessToken, storeId]);
 
   const onRefresh = async () => {
     setRefreshing(true);

@@ -1,242 +1,352 @@
-import React from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, useColorScheme } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { FontAwesome } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useColorScheme } from 'nativewind';
+import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
+import { CommonHeader } from '@/components/common/CommonHeader';
+import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/context/AuthContext';
+import { notifyError } from '@/lib/toast';
+import api from '@/services/dashboard.service';
 
-// Type definitions
-interface NewPhonesData {
-  total: number;
-  topBrand: string;
-  lowStock: number;
+interface Phone {
+  id: number;
+  brand: string;
+  model: string;
+  basePrice?: number;
+  finalPurchasePrice?: number;
+  basePhoto?: string;
+  photos?: string[];
 }
 
-interface OldPhonesData {
-  total: number;
-  avgCondition: string;
+interface Sale {
+  id: number;
+  customer?: { name: string };
+  status: string;
+  totalPrice?: number;
 }
 
-interface SalesData {
-  total: number;
-  revenue: number;
-  topStore: string;
+interface ListResponse<TItem> {
+  total?: number;
+  oldPhones?: TItem[];
+  newPhones?: TItem[];
+  sales?: TItem[];
 }
 
-interface CustomersData {
-  total: number;
-  activeLeads: number;
+function formatCurrency(value: number) {
+  return `₹${value.toLocaleString('en-IN')}`;
 }
 
-interface PurchasesData {
-  total: number;
-  recentSupplier: string;
-}
+export default function EmployeeHome() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const router = useRouter();
+  const { accessToken, storeId } = useAuth();
 
-interface DashboardData {
-  newPhones: NewPhonesData;
-  oldPhones: OldPhonesData;
-  sales: SalesData;
-  customers: CustomersData;
-  purchases: PurchasesData;
-}
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
+  const [recentNewPhones, setRecentNewPhones] = useState<Phone[]>([]);
+  const [recentSales, setRecentSales] = useState<Sale[]>([]);
+  const [totalOldPhones, setTotalOldPhones] = useState(0);
+  const [totalNewPhones, setTotalNewPhones] = useState(0);
+  const [totalSales, setTotalSales] = useState(0);
 
-interface StatCardProps {
-  title: string;
-  icon: string;
-  children: React.ReactNode;
-  bgColor?: string;
-  borderColor?: string;
-}
+  const fetchDashboardData = async () => {
+    if (!accessToken || !storeId) {
+      setRecentOldPhones([]);
+      setRecentNewPhones([]);
+      setRecentSales([]);
+      setTotalOldPhones(0);
+      setTotalNewPhones(0);
+      setTotalSales(0);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const params = { limit: '10', page: '1', storeId };
+      const [oldPhonesRes, newPhonesRes, salesRes] = await Promise.all([
+        api.get<ListResponse<Phone>>('/oldPhones', {
+          params,
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }),
+        api.get<ListResponse<Phone>>('/newPhones', {
+          params,
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }),
+        api.get<ListResponse<Sale>>('/sales', {
+          params,
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }),
+      ]);
 
-interface StatItemProps {
-  label: string;
-  value: string | number;
-  isHighlight?: boolean;
-  color?: string;
-}
+      const oldPhones = oldPhonesRes.data.oldPhones || [];
+      const newPhones = newPhonesRes.data.newPhones || [];
+      const sales = salesRes.data.sales || [];
 
-const EmployeeHome: React.FC = () => {
-  // Original data structure maintained
-  const dashboardData: DashboardData = {
-    newPhones: {
-      total: 120,
-      topBrand: 'Samsung',
-      lowStock: 8,
-    },
-    oldPhones: {
-      total: 45,
-      avgCondition: 'Good',
-    },
-    sales: {
-      total: 320,
-      revenue: 52450.75,
-      topStore: 'Downtown Branch',
-    },
-    customers: {
-      total: 280,
-      activeLeads: 15,
-    },
-    purchases: {
-      total: 90,
-      recentSupplier: 'TechDistributors Inc.',
-    },
+      setRecentOldPhones(oldPhones);
+      setRecentNewPhones(newPhones);
+      setRecentSales(sales);
+      setTotalOldPhones(oldPhonesRes.data.total || oldPhones.length);
+      setTotalNewPhones(newPhonesRes.data.total || newPhones.length);
+      setTotalSales(salesRes.data.total || sales.length);
+    } catch (error) {
+      notifyError('Error fetching dashboard data');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const StatCard: React.FC<StatCardProps> = ({
-    title,
+  useEffect(() => {
+    fetchDashboardData();
+  }, [accessToken, storeId]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchDashboardData();
+    setRefreshing(false);
+  };
+
+  const totalRevenue = useMemo(
+    () => recentSales.reduce((sum, sale) => sum + (sale.totalPrice || 0), 0),
+    [recentSales],
+  );
+
+  const getCurrentDate = () => {
+    const options: Intl.DateTimeFormatOptions = {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    };
+    return new Date().toLocaleDateString('en-US', options);
+  };
+
+  const ActionIcon = ({
     icon,
-    children,
-    bgColor = 'bg-white dark:bg-gray-800',
-    borderColor = 'border-gray-100 dark:border-gray-700',
-  }) => (
-    <TouchableOpacity
-      className={`${bgColor} rounded-2xl p-5 border ${borderColor} shadow-lg mb-4`}
-      activeOpacity={0.95}
-    >
-      <View className="flex-row items-center mb-3">
-        <Text className="text-2xl mr-3">{icon}</Text>
-        <Text className="text-xl font-bold text-gray-900 dark:text-white flex-1">{title}</Text>
-      </View>
-      {children}
-    </TouchableOpacity>
-  );
-
-  const StatItem: React.FC<StatItemProps> = ({
     label,
-    value,
-    isHighlight = false,
-    color = 'text-gray-600 dark:text-gray-300',
+    onPress,
+  }: {
+    icon: React.ComponentProps<typeof FontAwesome>['name'];
+    label: string;
+    onPress: () => void;
   }) => (
-    <View className="flex-row justify-between items-center py-2">
-      <Text className={`text-sm font-medium ${color}`}>{label}</Text>
-      <Text
-        className={`text-sm font-bold ${
-          isHighlight ? 'text-blue-600 dark:text-blue-400' : 'text-gray-900 dark:text-white'
-        }`}
-      >
-        {value}
-      </Text>
-    </View>
+    <Pressable onPress={onPress} className="items-center mx-2 active:opacity-90">
+      <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
+        <FontAwesome name={icon} size={24} color="#f0f0f0" />
+      </View>
+      <Text className="text-[11px] font-medium text-gray-900 dark:text-white mt-2 text-center">{label}</Text>
+    </Pressable>
   );
 
-  // Calculate total revenue for quick stats
-  const totalRevenue = dashboardData.sales.revenue;
-  const totalUnits = dashboardData.newPhones.total + dashboardData.oldPhones.total;
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const imgSrc = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
+  const ItemCard = ({ item, type }: { item: Phone | Sale; type: 'old' | 'new' | 'sale' }) => {
+    const handlePress = () => {
+      if (type === 'sale') {
+        router.push(`/(tabs)/sales/SaleProfile?id=${item.id}`);
+        return;
+      }
+
+      router.push(`/(tabs)/${type === 'old' ? 'oldPhone' : 'newPhone'}`);
+    };
+
+    const phone = item as Phone;
+    const sale = item as Sale;
+
+    return (
+      <Pressable onPress={handlePress} className="items-center mx-1 active:opacity-90">
+        <View className="w-16 h-16 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+          {type === 'sale' ? (
+            <View className="w-full h-full items-center justify-center bg-violet-50 dark:bg-violet-900/20">
+              <Text className="text-xs font-bold text-violet-600 dark:text-violet-400">Sale</Text>
+            </View>
+          ) : phone.basePhoto || phone.photos?.[0] ? (
+            <Image source={{ uri: phone.basePhoto || phone.photos?.[0] }} className="w-full h-full" resizeMode="cover" />
+          ) : (
+            <View className="w-full h-full items-center justify-center">
+              <Text className="text-xs font-bold text-gray-500 dark:text-gray-500">Phone</Text>
+            </View>
+          )}
+        </View>
+        <View className="mt-2 w-20 items-center">
+          {type === 'sale' ? (
+            <>
+              <Text className="text-[11px] font-medium text-gray-900 dark:text-white" numberOfLines={1}>
+                {sale.customer?.name || 'Customer'}
+              </Text>
+              <Text className="text-[10px] text-gray-500 dark:text-gray-500 mt-0.5" numberOfLines={1}>
+                {sale.status}
+              </Text>
+              <Text className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
+                {formatCurrency(sale.totalPrice || 0)}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text className="text-[11px] font-medium text-gray-900 dark:text-white" numberOfLines={1}>
+                {phone.brand}
+              </Text>
+              <Text className="text-[10px] text-gray-500 dark:text-gray-500" numberOfLines={1}>
+                {phone.model}
+              </Text>
+              <Text className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
+                {formatCurrency(phone.basePrice || phone.finalPurchasePrice || 0)}
+              </Text>
+            </>
+          )}
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-black">
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-        {/* Enhanced Header Section */}
-        <View className="bg-gradient-to-br from-blue-600 to-purple-700 dark:from-blue-800 dark:to-purple-900 px-4 pt-8 pb-8 rounded-b-3xl">
-          {/* Logo */}
-          <View className="items-center mb-4">
-            <Image source={imgSrc} className="w-56 h-36 mt-4 mb-2" resizeMode="contain" />
-          </View>
+    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950" edges={['top']}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[isDark ? '#8B5CF6' : '#6366F1']}
+            tintColor={isDark ? '#8B5CF6' : '#6366F1'}
+            progressBackgroundColor={isDark ? '#1F2937' : '#FFFFFF'}
+          />
+        }
+      >
+        <View className="border-b border-gray-300 dark:border-gray-700">
+          <CommonHeader title="Employee Dashboard" description={getCurrentDate()} />
+        </View>
 
-          {/* Dashboard Title */}
-          <View className="items-center mb-6">
-            <Text className="text-3xl font-extrabold dark:text-white text-black text-center">TalkTime Dashboard</Text>
-            <Text className="text-sm font-normal dark:text-white text-black text-center mt-2">
-              Your store management overview
-            </Text>
-          </View>
-
-          {/* Quick Overview Stats */}
-          <View className="flex-row gap-6 space-x-3">
-            <View className="flex-1 bg-white/10 backdrop-blur-sm rounded-xl p-3">
-              <Text className=" dark:text-white text-black text-lg font-bold">{totalUnits}</Text>
-              <Text className=" dark:text-white text-black text-xs">Total Phones</Text>
+        <View className="px-4 py-4">
+          <View className="flex-row gap-3">
+            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+              <Text className="text-xs text-gray-500 dark:text-gray-400">Sales</Text>
+              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalSales}</Text>
             </View>
-            {/* <View className="flex-1 bg-white/10 backdrop-blur-sm rounded-xl p-3">
-              <Text className=" dark:text-white text-black text-lg font-bold">
-                ₹{(totalRevenue / 1000).toFixed(0)}K
-              </Text>
-              <Text className=" dark:text-white text-black text-xs">Revenue</Text>
-            </View> */}
-            <View className="flex-1 bg-white/10 backdrop-blur-sm rounded-xl p-3">
-              <Text className=" dark:text-white text-black text-lg font-bold">{dashboardData.customers.total}</Text>
-              <Text className=" dark:text-white text-black text-xs">Customers</Text>
+            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+              <Text className="text-xs text-gray-500 dark:text-gray-400">New Phones</Text>
+              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalNewPhones}</Text>
+            </View>
+            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+              <Text className="text-xs text-gray-500 dark:text-gray-400">Old Phones</Text>
+              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalOldPhones}</Text>
+            </View>
+          </View>
+        
+        </View>
+
+        <View className="px-4 pb-4">
+          <Button
+            title="Go To Sales"
+            variant="primary"
+            size="small"
+            onPress={() => router.push('/(tabs)/sales')}
+            style={{ flex: 1 }}
+          />
+        </View>
+
+        <View className="px-4 pb-4">
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+            <Text className="text-md font-semibold text-gray-900 dark:text-white mb-3">Quick Actions</Text>
+            <View className="flex-row justify-around">
+              <ActionIcon icon="mobile" label="Add New" onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')} />
+              <ActionIcon icon="recycle" label="Add Old" onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')} />
+              <ActionIcon icon="dollar" label="Add Sale" onPress={() => router.push('/(tabs)/sales/add')} />
             </View>
           </View>
         </View>
 
-        {/* Dashboard Cards */}
-        <View className="px-4 pt-6 pb-8">
-          {/* Sales Card - Featured */}
-          {/* <StatCard
-            title="Sales Overview"
-            icon="📊"
-            bgColor="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20"
-            borderColor="border-green-200 dark:border-green-700"
-          >
-            <View className="space-y-1">
-              <StatItem label="Total Sales" value={dashboardData.sales.total} isHighlight />
-              <StatItem label="Revenue" value={`₹${dashboardData.sales.revenue.toFixed(2)}`} isHighlight />
-              <StatItem label="Top Store" value={dashboardData.sales.topStore} />
+        <View className="px-4 pb-6 gap-4">
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+            <View className="flex-row justify-between items-center mb-3">
+              <Text className="text-md font-semibold text-gray-900 dark:text-white">Recent Sales</Text>
+              <Pressable onPress={() => router.push('/(tabs)/sales')}>
+                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
+              </Pressable>
             </View>
-          </StatCard> */}
-
-          {/* New Phones Card */}
-          <StatCard title="New Phones" icon="📱">
-            <View className="space-y-1">
-              <StatItem label="Total" value={`${dashboardData.newPhones.total} units`} isHighlight />
-              <StatItem label="Top Brand" value={dashboardData.newPhones.topBrand} />
-              <StatItem
-                label="Low Stock"
-                value={`${dashboardData.newPhones.lowStock} units`}
-                color="text-red-500 dark:text-red-400"
+            {loading ? (
+              <View className="h-32 justify-center px-2">
+                <SkeletonBlock height={56} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="70%" height={16} className="mb-2" />
+                <SkeletonBlock width="45%" height={14} />
+              </View>
+            ) : recentSales.length > 0 ? (
+              <FlatList
+                data={recentSales.slice(0, 5)}
+                renderItem={({ item }) => <ItemCard item={item} type="sale" />}
+                keyExtractor={item => item.id.toString()}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 4 }}
               />
-            </View>
-          </StatCard>
+            ) : (
+              <View className="h-32 items-center justify-center">
+                <Text className="text-sm text-gray-400 dark:text-gray-600">No sales yet</Text>
+              </View>
+            )}
+          </View>
 
-          {/* Old Phones Card */}
-          <StatCard title="Old Phones" icon="♻️">
-            <View className="space-y-1">
-              <StatItem label="Total" value={`${dashboardData.oldPhones.total} units`} isHighlight />
-              <StatItem label="Avg. Condition" value={dashboardData.oldPhones.avgCondition} />
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+            <View className="flex-row justify-between items-center mb-3">
+              <Text className="text-md font-semibold text-gray-900 dark:text-white">New Phones</Text>
+              <Pressable onPress={() => router.push('/(tabs)/newPhone')}>
+                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
+              </Pressable>
             </View>
-          </StatCard>
-
-          {/* Customers Card */}
-          {/* <StatCard title="Customers" icon="👥">
-            <View className="space-y-1">
-              <StatItem label="Total" value={dashboardData.customers.total} isHighlight />
-              <StatItem
-                label="Active Leads"
-                value={dashboardData.customers.activeLeads}
-                color="text-blue-600 dark:text-blue-400"
+            {loading ? (
+              <View className="h-48 justify-center px-2">
+                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="82%" height={14} className="mb-2" />
+                <SkeletonBlock width="56%" height={14} />
+              </View>
+            ) : recentNewPhones.length > 0 ? (
+              <FlatList
+                data={recentNewPhones.slice(0, 10)}
+                renderItem={({ item }) => <ItemCard item={item} type="new" />}
+                keyExtractor={item => item.id.toString()}
+                numColumns={5}
+                columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 12 }}
+                scrollEnabled={false}
               />
-            </View>
-          </StatCard> */}
+            ) : (
+              <View className="h-48 items-center justify-center">
+                <Text className="text-sm text-gray-400 dark:text-gray-600">No new phones yet</Text>
+              </View>
+            )}
+          </View>
 
-          {/* Purchases Card */}
-          <StatCard title="Purchases" icon="📦">
-            <View className="space-y-1">
-              <StatItem label="Total" value={dashboardData.purchases.total} isHighlight />
-              <StatItem label="Recent Supplier" value={dashboardData.purchases.recentSupplier} />
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+            <View className="flex-row justify-between items-center mb-3">
+              <Text className="text-lg font-semibold text-gray-900 dark:text-white">Old Phones</Text>
+              <Pressable onPress={() => router.push('/(tabs)/oldPhone')}>
+                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
+              </Pressable>
             </View>
-          </StatCard>
-
-          {/* Summary Stats Grid */}
-          <View className="flex-row mt-2">
-            <View className="flex-1 bg-blue-500 rounded-xl p-4 ">
-              <Text className="text-white text-xl font-bold">{dashboardData.newPhones.lowStock}</Text>
-              <Text className="text-white/80 text-xs">Low Stock Items</Text>
-            </View>
-            <View className="flex-1 bg-orange-500 rounded-xl p-4 ml-4 mr-4">
-              <Text className="text-white text-xl font-bold">{dashboardData.customers.activeLeads}</Text>
-              <Text className="text-white/80 text-xs">Active Leads</Text>
-            </View>
-            <View className="flex-1 bg-purple-500 rounded-xl p-4">
-              <Text className="text-white text-xl font-bold">{dashboardData.purchases.total}</Text>
-              <Text className="text-white/80 text-xs">Total Purchases</Text>
-            </View>
+            {loading ? (
+              <View className="h-48 justify-center px-2">
+                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="82%" height={14} className="mb-2" />
+                <SkeletonBlock width="56%" height={14} />
+              </View>
+            ) : recentOldPhones.length > 0 ? (
+              <FlatList
+                data={recentOldPhones.slice(0, 10)}
+                renderItem={({ item }) => <ItemCard item={item} type="old" />}
+                keyExtractor={item => item.id.toString()}
+                numColumns={5}
+                columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 12 }}
+                scrollEnabled={false}
+              />
+            ) : (
+              <View className="h-48 items-center justify-center">
+                <Text className="text-sm text-gray-400 dark:text-gray-600">No old phones yet</Text>
+              </View>
+            )}
           </View>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
-};
-
-export default EmployeeHome;
+}

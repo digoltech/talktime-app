@@ -1538,19 +1538,22 @@ export const getAllSales = async (req: Request, res: Response): Promise<void> =>
     const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
     const skip = (pageNumber - 1) * limitNumber;
 
-    // Default date range: today (server local time)
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const from = startDate ? new Date(`${startDate as string}T00:00:00.000`) : todayStart;
-    const to = endDate ? new Date(`${endDate as string}T23:59:59.999`) : todayEnd;
-
     const where: Prisma.SaleWhereInput = {
       isActive: true,
-      createdAt: { gte: from, lte: to },
     };
+
+    if (startDate || endDate) {
+      const createdAt: Prisma.DateTimeFilter = {};
+
+      if (startDate) {
+        createdAt.gte = new Date(`${startDate as string}T00:00:00.000`);
+      }
+      if (endDate) {
+        createdAt.lte = new Date(`${endDate as string}T23:59:59.999`);
+      }
+
+      where.createdAt = createdAt;
+    }
 
     if (inventoryType && Object.values(InventoryType).includes(inventoryType as any)) {
       where.inventoryType = inventoryType as any;

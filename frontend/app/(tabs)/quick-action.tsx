@@ -93,16 +93,16 @@ export default function QuickAction() {
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/sales/leads/AddLead',
     },
-    // {
-    //   key: 'customer',
-    //   title: 'Customer',
-    //   subtitle: 'Add Customer',
-    //   icon: 'person-add',
-    //   color: 'bg-orange-500',
-    //   iconLib: MaterialIcons,
-    //   roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
-    //   route: '/(tabs)/sales/customers/AddCustomer',
-    // },
+    {
+      key: 'customer',
+      title: 'Customer',
+      subtitle: 'Add Customer',
+      icon: 'person-add',
+      color: 'bg-orange-500',
+      iconLib: MaterialIcons,
+      roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
+      route: '/(tabs)/customers/AddCustomer',
+    },
     {
       key: 'employee',
       title: 'Employee',
@@ -258,7 +258,7 @@ export default function QuickAction() {
   const handleResultPress = (item: SearchResult) => {
     if (item.type === 'New Phone') router.push(`/(tabs)/newPhone/NewPhoneProfile?id=${item.id}`);
     if (item.type === 'Old Phone') router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${item.id}`);
-    if (item.type === 'Customer') router.push(`/(tabs)/sales/customers/CustomerProfile?id=${item.id}`);
+    if (item.type === 'Customer') router.push(`/(tabs)/customers/CustomerProfile?id=${item.id}`);
     if (item.type === 'Sale') router.push(`/(tabs)/sales/SaleProfile?id=${item.id}`);
   };
 
@@ -484,3 +484,4 @@ export default function QuickAction() {
     </SafeAreaView>
   );
 }
+
