@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
+import { View, Text } from 'react-native';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import { FontAwesome } from '@expo/vector-icons';
-import { View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { notifyError } from '@/lib/toast';
 import api from '@/services/stores.service';
 import { Store } from '@/types/store.types';
@@ -12,7 +13,6 @@ import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
@@ -39,7 +39,7 @@ export default function StoresIndex() {
     state: '',
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
@@ -124,8 +124,18 @@ export default function StoresIndex() {
               onPress={() => router.push('/(tabs)/stores/AddStore')}
               variant="primary"
               size="small"
-              style={{ marginVertical: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
+              style={{ marginHorizontal: 8, marginVertical: 16, paddingHorizontal: 12 }}
             />
+            {(role === 'ADMIN' || role === 'STORE_MANAGER') && (
+              <Button
+                title="Users"
+                icon="users"
+                onPress={() => router.push('/(tabs)/users' as any)}
+                variant="secondary"
+                size="small"
+                style={{ marginBottom: 12, marginHorizontal: 8, paddingHorizontal: 12 }}
+              />
+            )}
             <SearchBar
               search={filters.search}
               onSearchChange={text => handleFilterChange('search', text)}

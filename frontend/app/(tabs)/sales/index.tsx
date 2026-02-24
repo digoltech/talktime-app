@@ -1,13 +1,14 @@
 // screens/sales/index.tsx (your SalesIndex)
 import { debounce } from 'lodash';
 import { useRouter } from 'expo-router';
+import { Pressable, View, Text } from 'react-native';
 import { useColorScheme } from 'nativewind';
-import { View, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback } from 'react';
+import { MaterialIcons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
-import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -16,6 +17,9 @@ import { FilterModal } from '@/components/common/FilterModal';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
 import { PaginationControls } from '@/components/common/PaginationControls';
+import leadsService from '@/services/crm/leads.service';
+import followUpsService from '@/services/crm/followUps.service';
+import notificationsService from '@/services/crm/notifications.service';
 import { InventoryType, PaymentMethod, SaleStatus } from '@/types/sale.types';
 
 export type UISale = {
@@ -29,15 +33,15 @@ export type UISale = {
   store: { id: number; name: string };
 };
 
-export const SaleItem = ({ item, isDark }: { item: UISale; isDark: boolean }) => {
+export const SaleItem = ({ item }: { item: UISale }) => {
   const invType = item.inventoryType || 'OLD_PHONE';
   const chip = (txt: string, variant: 'neutral' | 'green' | 'red' | 'blue' | 'purple' = 'neutral') => {
     const map: Record<typeof variant, string> = {
-      neutral: 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200',
-      green: 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-800 dark:text-gray-200',
-      red: 'bg-rose-100 dark:bg-rose-900/20 text-rose-800 dark:text-rose-300',
       blue: 'bg-sky-100 dark:bg-sky-900/20 text-sky-800 dark:text-gray-200',
+      green: 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-800 dark:text-gray-200',
+      neutral: 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200',
       purple: 'bg-violet-100 dark:bg-violet-900/20 text-violet-800 dark:text-gray-200',
+      red: 'bg-rose-100 dark:bg-rose-900/20 text-rose-800 dark:text-rose-300',
     };
     return (
       <Text className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${map[variant]} mr-2`} numberOfLines={1}>
@@ -113,9 +117,8 @@ const filterConfig = [
 ];
 
 export default function SalesIndex() {
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const [sales, setSales] = useState<UISale[]>([]);
-  const [stores, setStores] = useState<Store[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -127,9 +130,15 @@ export default function SalesIndex() {
     storeId: '',
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [employeeCrm, setEmployeeCrm] = useState({
+    leads: 0,
+    pendingFollowUps: 0,
+    unread: 0,
+  });
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
+  const isEmployee = role === 'EMPLOYEE';
 
   const fetchSales = useCallback(async () => {
     if (!accessToken) return;
@@ -150,20 +159,18 @@ export default function SalesIndex() {
       });
 
       const list: UISale[] = (response.data?.sales || []).map((s: any) => ({
-        id: s.id,
         createdAt: s.createdAt,
-        paymentMethod: s.paymentMethod,
-        totalPrice: s.totalPrice,
-        status: s.status,
-        inventoryType: s.inventoryType ?? 'OLD_PHONE',
         customer: { id: s.customer?.id, name: s.customer?.name },
+        id: s.id,
+        inventoryType: s.inventoryType ?? 'OLD_PHONE',
+        paymentMethod: s.paymentMethod,
+        status: s.status,
         store: { id: s.store?.id, name: s.store?.name },
+        totalPrice: s.totalPrice,
       }));
 
       setSales(list);
       setTotalPages(response.data?.totalPages || 1);
-
-      if (response.data?.stores) setStores(response.data.stores);
     } catch (error: any) {
       console.error('Error fetching sales:', error?.message, error?.stack);
       notifyError('Failed to load sales', { title: 'Error' });
@@ -188,6 +195,33 @@ export default function SalesIndex() {
   useEffect(() => {
     fetchSales();
   }, [fetchSales]);
+
+  useEffect(() => {
+    const loadEmployeeCrm = async () => {
+      if (!accessToken || !isEmployee) return;
+      try {
+        const [leadsRes, followSummaryRes, unreadRes] = await Promise.all([
+          leadsService.list<any>({ limit: 200, page: 1 }, { accessToken }),
+          followUpsService.summary<any>({ accessToken }),
+          notificationsService.getUnreadCount<any>({ accessToken }),
+        ]);
+
+        setEmployeeCrm({
+          leads: Number(leadsRes.data?.data?.leads?.length || 0),
+          pendingFollowUps: Number(followSummaryRes.data?.data?.pending || 0),
+          unread: Number(unreadRes.data?.data?.unreadCount || 0),
+        });
+      } catch {
+        setEmployeeCrm({
+          leads: 0,
+          pendingFollowUps: 0,
+          unread: 0,
+        });
+      }
+    };
+
+    loadEmployeeCrm();
+  }, [accessToken, isEmployee, page]);
 
   useEffect(() => {
     // Clean up debounce on unmount
@@ -217,7 +251,7 @@ export default function SalesIndex() {
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ItemList<UISale>
         data={sales}
-        renderItemContent={(item: UISale) => <SaleItem item={item} isDark={isDark} />}
+        renderItemContent={(item: UISale) => <SaleItem item={item} />}
         keyExtractor={item => String(item.id)}
         emptyMessage={
           filters.search || filters.inventoryType || filters.paymentMethod || filters.status || filters.storeId
@@ -227,6 +261,65 @@ export default function SalesIndex() {
         header={
           <>
             <CommonHeader title="Sales" description="Manage your sales" />
+            {isEmployee && (
+              <View className="mx-4 mb-4 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4">
+                <View className="flex-row items-center justify-between mb-3">
+                  <Text className="text-sm font-semibold text-gray-800 dark:text-gray-200">CRM Operations</Text>
+                  <Text className="text-xs text-gray-500 dark:text-gray-400">Employee scope</Text>
+                </View>
+                <View className="flex-row mb-3">
+                  <View className="flex-1 mr-2 bg-gray-100 dark:bg-gray-800 rounded-xl p-3">
+                    <Text className="text-xs text-gray-500 dark:text-gray-400">Leads</Text>
+                    <Text className="text-xl font-bold text-gray-900 dark:text-white">{employeeCrm.leads}</Text>
+                  </View>
+                  <View className="flex-1 mr-2 bg-gray-100 dark:bg-gray-800 rounded-xl p-3">
+                    <Text className="text-xs text-gray-500 dark:text-gray-400">Pending Follow-ups</Text>
+                    <Text className="text-xl font-bold text-gray-900 dark:text-white">{employeeCrm.pendingFollowUps}</Text>
+                  </View>
+                  <View className="flex-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-3">
+                    <Text className="text-xs text-gray-500 dark:text-gray-400">Unread Alerts</Text>
+                    <Text className="text-xl font-bold text-gray-900 dark:text-white">{employeeCrm.unread}</Text>
+                  </View>
+                </View>
+                <View className="flex-row flex-wrap justify-between">
+                  <Pressable
+                    className="w-[48%] rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-3 mb-2 flex-row items-center"
+                    onPress={() => router.push('/(tabs)/sales/leads' as any)}
+                  >
+                    <MaterialIcons name="person-search" size={18} color="#6D00D9" />
+                    <Text className="ml-2 text-xs font-semibold text-gray-800 dark:text-gray-200">Leads</Text>
+                  </Pressable>
+                  <Pressable
+                    className="w-[48%] rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-3 mb-2 flex-row items-center"
+                    onPress={() => router.push('/(tabs)/sales/followups' as any)}
+                  >
+                    <MaterialIcons name="event-note" size={18} color="#6D00D9" />
+                    <Text className="ml-2 text-xs font-semibold text-gray-800 dark:text-gray-200">Follow-ups</Text>
+                  </Pressable>
+                  <Pressable
+                    className="w-[48%] rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-3 mb-2 flex-row items-center"
+                    onPress={() => router.push('/(tabs)/sales/notifications' as any)}
+                  >
+                    <MaterialIcons name="notifications" size={18} color="#6D00D9" />
+                    <Text className="ml-2 text-xs font-semibold text-gray-800 dark:text-gray-200">Notifications</Text>
+                  </Pressable>
+                  <Pressable
+                    className="w-[48%] rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-3 mb-2 flex-row items-center"
+                    onPress={() => router.push('/(tabs)/customers' as any)}
+                  >
+                    <MaterialIcons name="groups" size={18} color="#6D00D9" />
+                    <Text className="ml-2 text-xs font-semibold text-gray-800 dark:text-gray-200">Customers</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  className="mt-2 rounded-xl bg-violet-600 px-4 py-3 flex-row items-center justify-center"
+                  onPress={() => router.push('/(tabs)/sales/leads/AddLead' as any)}
+                >
+                  <MaterialIcons name="add-circle-outline" size={18} color="#fff" />
+                  <Text className="ml-2 text-sm font-semibold text-white">Create Lead</Text>
+                </Pressable>
+              </View>
+            )}
             <Button
               title="Add New Sale"
               icon="plus"
@@ -236,27 +329,6 @@ export default function SalesIndex() {
               onPress={() => router.push('/(tabs)/sales/add')}
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
-            <View className="flex-row justify-between items-center mb-2 mx-3">
-              <Button
-                title="Customers"
-                icon="users"
-                iconSize={18}
-                variant="secondary"
-                size="small"
-                onPress={() => router.push('/(tabs)/sales/customers')}
-                accessibilityLabel="Navigate to customers list"
-                style={{ marginBottom: 8, marginHorizontal: 0 }}
-              />
-              <Button
-                title="Discount Requests"
-                icon="percent"
-                iconSize={18}
-                variant="primary"
-                size="small"
-                onPress={() => router.push('/(tabs)/sales/discountRequest')}
-                style={{ marginBottom: 8, marginHorizontal: 0 }}
-              />
-            </View>
             <SearchBar
               search={filters.search}
               onSearchChange={text => debouncedSearch(text)}

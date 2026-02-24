@@ -1,3 +1,8 @@
+import debounce from 'lodash/debounce';
+import { useRouter } from 'expo-router';
+import { useColorScheme } from 'nativewind';
+import { MaterialIcons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -11,33 +16,28 @@ import {
   Keyboard,
   Animated,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
-import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import debounce from 'lodash/debounce';
 
-import { useAuth } from '@/context/AuthContext';
 import api from '@/services/dashboard.service';
+import { useAuth } from '@/context/AuthContext';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 // --- Types ---
 type SearchCategory = 'all' | 'newPhone' | 'oldPhone' | 'customer' | 'employee' | 'sale';
 
 interface SearchResult {
-  id: string | number;
-  title: string;
-  subtitle: string;
   type: string;
+  title: string;
   image?: string;
   status?: string;
+  subtitle: string;
+  id: string | number;
 }
 
 export default function QuickAction() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { role, accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const inputRef = useRef<TextInput>(null);
 
   // --- State ---
@@ -54,84 +54,94 @@ export default function QuickAction() {
   // --- Configuration ---
   const quickActions = [
     {
-      key: 'newPhone',
-      title: 'New Phone',
-      subtitle: 'Add Inventory',
-      icon: 'smartphone',
       color: 'bg-blue-500',
+      icon: 'smartphone',
       iconLib: MaterialIcons,
+      key: 'newPhone',
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/newPhone',
+      subtitle: 'Add Inventory',
+      title: 'New Phone',
     },
     {
-      key: 'oldPhone',
-      title: 'Old Phone',
-      subtitle: 'Trade-In / Used',
-      icon: 'phonelink-erase',
       color: 'bg-purple-500',
+      icon: 'phonelink-erase',
       iconLib: MaterialIcons,
+      key: 'oldPhone',
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/oldPhone/AddOldPhone',
+      subtitle: 'Trade-In / Used',
+      title: 'Old Phone',
     },
     {
-      key: 'sale',
-      title: 'New Sale',
-      subtitle: 'Checkout',
-      icon: 'point-of-sale',
       color: 'bg-emerald-500',
+      icon: 'point-of-sale',
       iconLib: MaterialIcons,
+      key: 'sale',
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/sales/add',
+      subtitle: 'Checkout',
+      title: 'New Sale',
     },
     {
-      key: 'lead',
-      title: 'New Lead',
-      subtitle: 'Add Lead',
-      icon: 'person-add-alt',
       color: 'bg-yellow-500',
+      icon: 'person-add-alt',
       iconLib: MaterialIcons,
+      key: 'lead',
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/sales/leads/AddLead',
+      subtitle: 'Add Lead',
+      title: 'New Lead',
     },
     {
-      key: 'customer',
-      title: 'Customer',
-      subtitle: 'Add Customer',
-      icon: 'person-add',
-      color: 'bg-orange-500',
+      color: 'bg-teal-500',
+      icon: 'event-note',
       iconLib: MaterialIcons,
+      key: 'followup',
+      roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
+      route: '/(tabs)/sales/followups',
+      subtitle: 'Today Queue',
+      title: 'Follow-ups',
+    },
+    {
+      color: 'bg-orange-500',
+      icon: 'person-add',
+      iconLib: MaterialIcons,
+      key: 'customer',
       roles: ['ADMIN', 'STORE_MANAGER', 'EMPLOYEE'],
       route: '/(tabs)/customers/AddCustomer',
+      subtitle: 'Add Customer',
+      title: 'Customer',
     },
     {
-      key: 'employee',
-      title: 'Employee',
-      subtitle: 'Onboard Staff',
-      icon: 'badge',
       color: 'bg-rose-500',
+      icon: 'badge',
       iconLib: MaterialIcons,
+      key: 'employee',
       roles: ['ADMIN'],
       route: '/(tabs)/users/AddUser',
+      subtitle: 'Onboard Staff',
+      title: 'Employee',
     },
     {
-      key: 'store',
-      title: 'New Store',
-      subtitle: 'Expand Branch',
-      icon: 'store',
       color: 'bg-indigo-500',
+      icon: 'store',
       iconLib: MaterialIcons,
+      key: 'store',
       roles: ['ADMIN'],
       route: '/(tabs)/stores/AddStore',
+      subtitle: 'Expand Branch',
+      title: 'New Store',
     },
   ];
 
   const searchCategories: { id: SearchCategory; label: string; icon: any }[] = [
-    { id: 'all', label: 'All', icon: 'apps' },
-    { id: 'newPhone', label: 'New Phones', icon: 'phone-iphone' },
-    { id: 'oldPhone', label: 'Old Phones', icon: 'smartphone' },
-    { id: 'customer', label: 'Customers', icon: 'people' },
-    { id: 'sale', label: 'Sales', icon: 'receipt' },
-    { id: 'employee', label: 'Employees', icon: 'badge' },
+    { icon: 'apps', id: 'all', label: 'All' },
+    { icon: 'phone-iphone', id: 'newPhone', label: 'New Phones' },
+    { icon: 'smartphone', id: 'oldPhone', label: 'Old Phones' },
+    { icon: 'people', id: 'customer', label: 'Customers' },
+    { icon: 'receipt', id: 'sale', label: 'Sales' },
+    { icon: 'badge', id: 'employee', label: 'Employees' },
   ];
 
   // --- Search Logic ---
@@ -151,13 +161,13 @@ export default function QuickAction() {
 
       const mapItem = (item: any, type: string) => ({
         id: item.id,
-        title: type.includes('Phone') ? `${item.brand} ${item.model}` : item.name || `Invoice #${item.invoiceNumber}`,
+        image: item.image || item.images?.[0],
+        status: item.status,
         subtitle: type.includes('Phone')
           ? `IMEI: ${item.imei} • ${item.storage} • ${item.color}`
           : item.email || item.phone || `₹${item.finalAmount}`,
+        title: type.includes('Phone') ? `${item.brand} ${item.model}` : item.name || `Invoice #${item.invoiceNumber}`,
         type: type,
-        image: item.image || item.images?.[0],
-        status: item.status,
       });
 
       const promises = [];
@@ -208,8 +218,8 @@ export default function QuickAction() {
       setResults(combinedResults);
 
       Animated.timing(fadeAnim, {
-        toValue: 1,
         duration: 300,
+        toValue: 1,
         useNativeDriver: true,
       }).start();
     } catch (error) {
@@ -236,8 +246,8 @@ export default function QuickAction() {
   const handleFocus = () => {
     setIsSearching(true);
     Animated.spring(searchBarScale, {
-      toValue: 1.02,
       friction: 8,
+      toValue: 1.02,
       useNativeDriver: true,
     }).start();
   };
@@ -249,8 +259,8 @@ export default function QuickAction() {
     setActiveCategory('all');
     Keyboard.dismiss();
     Animated.spring(searchBarScale, {
-      toValue: 1,
       friction: 8,
+      toValue: 1,
       useNativeDriver: true,
     }).start();
   };
@@ -281,15 +291,15 @@ export default function QuickAction() {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'New Phone':
-        return { bg: 'bg-blue-500/10', text: 'text-blue-600 dark:text-blue-400', icon: '#3B82F6' };
+        return { bg: 'bg-blue-500/10', icon: '#3B82F6', text: 'text-blue-600 dark:text-blue-400' };
       case 'Old Phone':
-        return { bg: 'bg-purple-500/10', text: 'text-purple-600 dark:text-purple-400', icon: '#A855F7' };
+        return { bg: 'bg-purple-500/10', icon: '#A855F7', text: 'text-purple-600 dark:text-purple-400' };
       case 'Customer':
-        return { bg: 'bg-orange-500/10', text: 'text-orange-600 dark:text-orange-400', icon: '#F97316' };
+        return { bg: 'bg-orange-500/10', icon: '#F97316', text: 'text-orange-600 dark:text-orange-400' };
       case 'Sale':
-        return { bg: 'bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400', icon: '#10B981' };
+        return { bg: 'bg-emerald-500/10', icon: '#10B981', text: 'text-emerald-600 dark:text-emerald-400' };
       default:
-        return { bg: 'bg-gray-500/10', text: 'text-gray-600', icon: '#6B7280' };
+        return { bg: 'bg-gray-500/10', icon: '#6B7280', text: 'text-gray-600' };
     }
   };
 
@@ -409,7 +419,7 @@ export default function QuickAction() {
               <FlatList
                 data={results}
                 keyExtractor={(item, idx) => `${item.type}-${item.id}-${idx}`}
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100, paddingTop: 4 }}
+                contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 20, paddingTop: 4 }}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 renderItem={({ item }) => {
@@ -484,4 +494,3 @@ export default function QuickAction() {
     </SafeAreaView>
   );
 }
-

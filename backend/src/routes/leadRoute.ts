@@ -25,9 +25,9 @@ router.post(
 );
 
 router.get('/', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), listLeads);
-router.patch('/:id/status', authorize(['ADMIN', 'EMPLOYEE']), updateLeadStatus);
-router.patch('/:id/followup', authorize(['ADMIN', 'EMPLOYEE']), updateLeadFollowUp);
-router.delete('/:id', authorize(['ADMIN', 'EMPLOYEE']), deleteLead);
+router.patch('/:id/status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), updateLeadStatus);
+router.patch('/:id/followup', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), updateLeadFollowUp);
+router.delete('/:id', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), deleteLead);
 
 // Permanent delete - ADMIN only
 router.delete('/:id/permanent', authorize(['ADMIN']), permanentDeleteLead);

@@ -36,6 +36,17 @@ router.use(authenticate, authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']));
 // Campaign CRUD
 router.post('/', validateRequest({ body: createCampaignSchema }), createCampaign);
 router.get('/', validateRequest({ query: getCampaignsQuerySchema }), getCampaigns);
+
+// Preview filter results
+router.post(
+  '/preview-filter',
+  validateRequest({ body: customerFilterSchema }),
+  previewFilter
+);
+
+// Get filter options (cities, states, tags, etc.)
+router.get('/filter-options', getFilterOptions);
+
 router.get('/:id', validateRequest({ params: campaignParamsSchema }), getCampaignById);
 router.patch(
   '/:id',
@@ -66,16 +77,6 @@ router.post(
   addFilteredRecipients
 );
 
-// Preview filter results
-router.post(
-  '/preview-filter',
-  validateRequest({ body: customerFilterSchema }),
-  previewFilter
-);
-
-// Get filter options (cities, states, tags, etc.)
-router.get('/filter-options', getFilterOptions);
-
 // Campaign send actions
 router.post('/:id/send', validateRequest({ params: campaignParamsSchema }), sendCampaign);
 
@@ -87,4 +88,3 @@ router.post(
 );
 
 export default router;
-
