@@ -1,8 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Lead } from '@/types/crm/lead.types';
 
@@ -15,6 +15,7 @@ import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 const statuses = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 
 export default function LeadProfileScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accessToken } = useAuth();
   const [lead, setLead] = useState<Lead | null>(null);
@@ -62,6 +63,26 @@ export default function LeadProfileScreen() {
     } catch (error) {
       notifyError(error, { title: 'Failed to schedule follow-up' });
     }
+  };
+
+  const deleteLead = () => {
+    if (!accessToken || !id) return;
+    Alert.alert('Delete Lead', 'This will remove the lead permanently from active CRM flow.', [
+      { style: 'cancel', text: 'Cancel' },
+      {
+        style: 'destructive',
+        text: 'Delete',
+        onPress: async () => {
+          try {
+            await leadsService.remove(id, { accessToken });
+            notifySuccess('Lead deleted');
+            router.replace('/(tabs)/crm/leads' as any);
+          } catch (error) {
+            notifyError(error, { title: 'Failed to delete lead' });
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -121,9 +142,14 @@ export default function LeadProfileScreen() {
                   ))}
                 </View>
               </ScrollView>
-              <Pressable onPress={updateStatus} className="bg-violet-600 rounded-lg py-3">
-                <Text className="text-center text-white font-semibold">Save Status</Text>
-              </Pressable>
+              <View className="flex-row">
+                <Pressable onPress={updateStatus} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2">
+                  <Text className="text-center text-white font-semibold">Save Status</Text>
+                </Pressable>
+                <Pressable onPress={deleteLead} className="bg-rose-600 rounded-lg py-3 px-4">
+                  <Text className="text-center text-white font-semibold">Delete</Text>
+                </Pressable>
+              </View>
             </View>
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-5">
@@ -145,9 +171,6 @@ export default function LeadProfileScreen() {
               <Pressable onPress={schedule} className="bg-emerald-600 rounded-lg py-3">
                 <Text className="text-center text-white font-semibold">Schedule</Text>
               </Pressable>
-              <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                Use full ISO datetime format to match backend validation.
-              </Text>
             </View>
 
             {!!lead.followUps?.length && (

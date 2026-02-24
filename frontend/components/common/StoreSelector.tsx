@@ -78,8 +78,8 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
           params: { limit: 30 },
         });
 
-        if (res.data?.stores && Array.isArray(res.data.stores)) {
-          setStores(res.data.stores);
+        if (res.data?.data && Array.isArray(res.data.data)) {
+          setStores(res.data.data);
           setUsingFallback(false);
         } else {
           throw new Error('Invalid response format');

@@ -1,8 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
 
@@ -14,18 +14,25 @@ import campaignsService from '@/services/crm/campaigns.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 export default function CampaignProfileScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accessToken } = useAuth();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     if (!accessToken || !id) return;
     setLoading(true);
     try {
       const res = await campaignsService.getById<any>(id, { accessToken });
-      setCampaign((res.data?.data?.campaign || null) as Campaign | null);
+      const c = (res.data?.data?.campaign || null) as Campaign | null;
+      setCampaign(c);
+      setTitle(c?.title || '');
+      setMessage(c?.message || '');
     } catch (error) {
       notifyError(error, { title: 'Failed to load campaign' });
     } finally {
@@ -36,6 +43,24 @@ export default function CampaignProfileScreen() {
   useEffect(() => {
     load();
   }, [id, accessToken]);
+
+  const save = async () => {
+    if (!accessToken || !id) return;
+    if (!title.trim() || !message.trim()) {
+      notifyError('Title and message are required', { title: 'Validation error' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await campaignsService.update(id, { message, title }, { accessToken });
+      notifySuccess('Campaign updated');
+      await load();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to update campaign' });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const addFiltered = async (filter: CampaignFilter) => {
     if (!accessToken || !id) return;
@@ -66,6 +91,26 @@ export default function CampaignProfileScreen() {
     }
   };
 
+  const remove = () => {
+    if (!accessToken || !id) return;
+    Alert.alert('Delete Campaign', 'This action cannot be undone.', [
+      { style: 'cancel', text: 'Cancel' },
+      {
+        style: 'destructive',
+        text: 'Delete',
+        onPress: async () => {
+          try {
+            await campaignsService.remove(id, { accessToken });
+            notifySuccess('Campaign deleted');
+            router.replace('/(tabs)/crm/campaigns' as any);
+          } catch (error) {
+            notifyError(error, { title: 'Failed to delete campaign' });
+          }
+        },
+      },
+    ]);
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <CommonHeader title="Campaign Profile" description="Manage recipients and delivery" />
@@ -84,16 +129,40 @@ export default function CampaignProfileScreen() {
                   </View>
                   <View className="flex-1">
                     <Text className="text-lg font-semibold text-gray-900 dark:text-white">{campaign.title}</Text>
-                    <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                      Campaign #{campaign.id}
-                    </Text>
+                    <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Campaign #{campaign.id}</Text>
                   </View>
                 </View>
                 <Text className="text-xs px-2 py-1 rounded-full bg-violet-100 dark:bg-violet-900/30 text-violet-800 dark:text-violet-300">
                   {campaign.status}
                 </Text>
               </View>
-              <Text className="text-sm text-gray-600 dark:text-gray-300 mt-3">{campaign.message}</Text>
+            </View>
+
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Edit Campaign</Text>
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder="Campaign title"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
+              />
+              <TextInput
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Campaign message"
+                placeholderTextColor="#9CA3AF"
+                multiline
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700 min-h-[100px]"
+              />
+              <View className="flex-row mt-3">
+                <Pressable onPress={save} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2" disabled={saving}>
+                  <Text className="text-center text-white font-semibold">{saving ? 'Saving...' : 'Save'}</Text>
+                </Pressable>
+                <Pressable onPress={remove} className="bg-rose-600 rounded-lg py-3 px-4">
+                  <Text className="text-center text-white font-semibold">Delete</Text>
+                </Pressable>
+              </View>
             </View>
 
             <View className="flex-row mb-4">

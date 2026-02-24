@@ -26,6 +26,11 @@ const leadsService = {
         context: { action: 'Load leads failed', endpoint: '/leads' },
       },
     ),
+  remove: <TResponse = any>(id: number | string, options?: RequestOptions) =>
+    crud.delete<TResponse>(`/leads/${id}`, undefined, {
+      ...(options || {}),
+      context: { action: 'Delete lead failed', endpoint: `/leads/${id}` },
+    }),
   updateFollowUp: <TResponse = any>(
     id: number | string,
     payload: { followUpDate: string; note?: string },

@@ -36,10 +36,24 @@ const templatesService = {
         context: { action: 'Load templates failed', endpoint: '/templates' },
       },
     ),
+  remove: <TResponse = any>(id: number | string, options?: RequestOptions) =>
+    crud.delete<TResponse>(`/templates/${id}`, undefined, {
+      ...(options || {}),
+      context: { action: 'Delete template failed', endpoint: `/templates/${id}` },
+    }),
   preview: <TResponse = any>(id: number | string, variables?: Record<string, string>, options?: RequestOptions) =>
     crud.post<TResponse>(`/templates/${id}/preview`, { variables }, undefined, {
       ...(options || {}),
       context: { action: 'Preview template failed', endpoint: `/templates/${id}/preview` },
+    }),
+  update: <TResponse = any>(
+    id: number | string,
+    payload: { bodyContent?: string; displayName?: string },
+    options?: RequestOptions,
+  ) =>
+    crud.patch<TResponse>(`/templates/${id}`, payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Update template failed', endpoint: `/templates/${id}` },
     }),
   submitForApproval: <TResponse = any>(id: number | string, whatsappTemplateName: string, options?: RequestOptions) =>
     crud.post<TResponse>(`/templates/${id}/submit-for-approval`, { whatsappTemplateName }, undefined, {

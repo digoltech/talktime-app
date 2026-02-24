@@ -45,6 +45,20 @@ const campaignsService = {
         context: { action: 'Load campaigns failed', endpoint: '/campaigns' },
       },
     ),
+  remove: <TResponse = any>(id: number | string, options?: RequestOptions) =>
+    crud.delete<TResponse>(`/campaigns/${id}`, undefined, {
+      ...(options || {}),
+      context: { action: 'Delete campaign failed', endpoint: `/campaigns/${id}` },
+    }),
+  update: <TResponse = any>(
+    id: number | string,
+    payload: { message?: string; title?: string },
+    options?: RequestOptions,
+  ) =>
+    crud.patch<TResponse>(`/campaigns/${id}`, payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Update campaign failed', endpoint: `/campaigns/${id}` },
+    }),
   previewFilter: <TResponse = any>(filter: CampaignFilter, page = 1, limit = 20, options?: RequestOptions) =>
     crud.post<TResponse>(`/campaigns/preview-filter?page=${page}&limit=${limit}`, filter, undefined, {
       ...(options || {}),

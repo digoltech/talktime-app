@@ -57,7 +57,7 @@ export default function StoresIndex() {
           state: filters.state || null,
         },
       });
-      setStores(res.data.stores);
+      setStores(res.data.data);
       setTotalPages(res.data.totalPages);
     } catch (err) {
       notifyError('Failed to load stores', { title: 'Error' });

@@ -1,8 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
@@ -13,20 +13,27 @@ import templatesService from '@/services/crm/templates.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 export default function TemplateProfileScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accessToken } = useAuth();
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [waName, setWaName] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [bodyContent, setBodyContent] = useState('');
   const [previewText, setPreviewText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     if (!accessToken || !id) return;
     setLoading(true);
     try {
       const res = await templatesService.getById<any>(id, { accessToken });
-      setTemplate((res.data?.data || null) as MessageTemplate | null);
-      setWaName((res.data?.data?.whatsappTemplateName || '') as string);
+      const t = (res.data?.data || null) as MessageTemplate | null;
+      setTemplate(t);
+      setWaName((t?.whatsappTemplateName || '') as string);
+      setDisplayName(t?.displayName || '');
+      setBodyContent(t?.bodyContent || '');
     } catch (error) {
       notifyError(error, { title: 'Failed to load template' });
     } finally {
@@ -38,6 +45,24 @@ export default function TemplateProfileScreen() {
     load();
   }, [id, accessToken]);
 
+  const save = async () => {
+    if (!accessToken || !id) return;
+    if (!displayName.trim() || !bodyContent.trim()) {
+      notifyError('Display name and body content are required', { title: 'Validation error' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await templatesService.update(id, { bodyContent, displayName }, { accessToken });
+      notifySuccess('Template updated');
+      await load();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to update template' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const submit = async () => {
     if (!accessToken || !id || !waName) return;
     try {
@@ -47,6 +72,26 @@ export default function TemplateProfileScreen() {
     } catch (error) {
       notifyError(error, { title: 'Failed to submit template' });
     }
+  };
+
+  const remove = () => {
+    if (!accessToken || !id) return;
+    Alert.alert('Delete Template', 'This will delete the template from active CRM usage.', [
+      { style: 'cancel', text: 'Cancel' },
+      {
+        style: 'destructive',
+        text: 'Delete',
+        onPress: async () => {
+          try {
+            await templatesService.remove(id, { accessToken });
+            notifySuccess('Template deleted');
+            router.replace('/(tabs)/crm/templates' as any);
+          } catch (error) {
+            notifyError(error, { title: 'Failed to delete template' });
+          }
+        },
+      },
+    ]);
   };
 
   const preview = async () => {
@@ -87,6 +132,33 @@ export default function TemplateProfileScreen() {
               <Text className="text-xs text-gray-500 dark:text-gray-400 mt-3">
                 {template.category} • {template.type}
               </Text>
+            </View>
+
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Edit Template</Text>
+              <TextInput
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder="Display name"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
+              />
+              <TextInput
+                value={bodyContent}
+                onChangeText={setBodyContent}
+                placeholder="Body content"
+                placeholderTextColor="#9CA3AF"
+                multiline
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700 min-h-[100px]"
+              />
+              <View className="flex-row mt-3">
+                <Pressable onPress={save} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2" disabled={saving}>
+                  <Text className="text-center text-white font-semibold">{saving ? 'Saving...' : 'Save'}</Text>
+                </Pressable>
+                <Pressable onPress={remove} className="bg-rose-600 rounded-lg py-3 px-4">
+                  <Text className="text-center text-white font-semibold">Delete</Text>
+                </Pressable>
+              </View>
             </View>
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
