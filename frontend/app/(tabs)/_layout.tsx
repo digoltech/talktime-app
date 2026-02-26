@@ -6,6 +6,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import adminTasksService from '@/services/adminTasks.service';
 import notificationsService from '@/services/crm/notifications.service';
 import { FullScreenSkeleton } from '@/components/feedback/FullScreenSkeleton';
 
@@ -45,6 +46,7 @@ function HighlightedTabIcon({ focused }: { focused: boolean }) {
 }
 
 function TabBarIcon({
+  badgeCount = 0,
   color,
   focused,
   name,
@@ -52,6 +54,7 @@ function TabBarIcon({
   name: keyof typeof MaterialIcons.glyphMap;
   color: string;
   focused: boolean;
+  badgeCount?: number;
 }) {
   const scale = useRef(new Animated.Value(focused ? 1 : 0.9)).current;
 
@@ -69,6 +72,11 @@ function TabBarIcon({
       <Animated.View style={{ transform: [{ scale }] }}>
         <MaterialIcons name={name} size={focused ? 24 : 24} color={color} style={{ marginBottom: 4 }} />
       </Animated.View>
+      {badgeCount > 0 && (
+        <View className="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 items-center justify-center">
+          <Text className="text-[10px] text-white font-bold">{badgeCount > 99 ? '99+' : badgeCount}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -78,6 +86,7 @@ function TabLayout() {
   const isDark = colorScheme === 'dark';
   const { accessToken, isAuthenticated, loading, role } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pendingTaskCount, setPendingTaskCount] = useState(0);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -99,6 +108,33 @@ function TabLayout() {
       clearInterval(timer);
     };
   }, [accessToken]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    if (role !== 'ADMIN' && role !== 'STORE_MANAGER') {
+      setPendingTaskCount(0);
+      return;
+    }
+
+    let mounted = true;
+    const loadPendingTasks = async () => {
+      try {
+        const res = await adminTasksService.list<any>({ includeResolved: true }, { accessToken });
+        const tasks = (res.data?.data || []) as { status?: string }[];
+        const activeCount = tasks.filter(task => task.status === 'PENDING' || task.status === 'IN_PROGRESS').length;
+        if (mounted) setPendingTaskCount(activeCount || 0);
+      } catch {
+        if (mounted) setPendingTaskCount(0);
+      }
+    };
+
+    loadPendingTasks();
+    const timer = setInterval(loadPendingTasks, 60000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [accessToken, role]);
 
   if (loading) return <FullScreenSkeleton showHeader={false} />;
   if (!isAuthenticated) return <Redirect href="/auth/login" />;
@@ -135,7 +171,14 @@ function TabLayout() {
           name="admin-home"
           options={{
             href: isAdmin ? '/(tabs)/admin-home' : null,
-            tabBarIcon: ({ color, focused }) => <TabBarIcon name="dashboard" color={color} focused={focused} />,
+            tabBarIcon: ({ color, focused }) => (
+              <TabBarIcon
+                name="dashboard"
+                color={color}
+                focused={focused}
+                badgeCount={isAdmin ? pendingTaskCount : 0}
+              />
+            ),
             title: 'Home',
           }}
           redirect={!isAdmin}
@@ -144,7 +187,9 @@ function TabLayout() {
           name="manager-home"
           options={{
             href: isManager ? '/(tabs)/manager-home' : null,
-            tabBarIcon: ({ color, focused }) => <TabBarIcon name="store" color={color} focused={focused} />,
+            tabBarIcon: ({ color, focused }) => (
+              <TabBarIcon name="store" color={color} focused={focused} badgeCount={isManager ? pendingTaskCount : 0} />
+            ),
             title: 'Home',
           }}
           redirect={!isManager}

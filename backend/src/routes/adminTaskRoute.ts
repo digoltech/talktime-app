@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import { getMyStoreTasks, updateTask } from '../controllers/adminTaskController';
+import { deleteTask, getMyStoreTasks, updateTask } from '../controllers/adminTaskController';
 import { authenticate, authorize } from '../middlewares/auth';
 
 const router = Router();
@@ -10,5 +10,6 @@ router.use(authenticate, authorize(['ADMIN', 'STORE_MANAGER']));
 
 router.get('/', getMyStoreTasks);
 router.patch('/:id', updateTask);
+router.delete('/:id', deleteTask);
 
 export default router;

@@ -9,6 +9,9 @@ import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
 import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
+import type { AdminTask } from '@/types/task.types';
+import adminTasksService from '@/services/adminTasks.service';
+import { HomeTaskPreview } from '@/components/tasks/HomeTaskPreview';
 interface Phone {
   id: number;
   brand: string;
@@ -36,13 +39,14 @@ export default function AdminHome() {
   const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
   const [recentNewPhones, setRecentNewPhones] = useState<Phone[]>([]);
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
+  const [recentTasks, setRecentTasks] = useState<AdminTask[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchRecentData = async () => {
     if (!accessToken) return;
     setLoading(true);
     try {
-      const [oldPhonesRes, newPhonesRes, salesRes] = await Promise.all([
+      const [oldPhonesRes, newPhonesRes, salesRes, tasksRes] = await Promise.all([
         api.get('/oldPhones', {
           params: { limit: '10', page: '1' },
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -55,12 +59,15 @@ export default function AdminHome() {
           params: { limit: '10', page: '1' },
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
+        adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
       ]);
       setRecentOldPhones(oldPhonesRes.data.oldPhones || []);
       setRecentNewPhones(newPhonesRes.data.newPhones || []);
       setRecentSales(salesRes.data.sales || []);
+      setRecentTasks((tasksRes.data?.data || []) as AdminTask[]);
     } catch (error) {
-      notifyError('Error fetching recent data' );
+      notifyError('Error fetching recent data');
+      setRecentTasks([]);
     } finally {
       setLoading(false);
     }
@@ -202,6 +209,12 @@ export default function AdminHome() {
 
         {/* Recent Sales */}
         <View className="px-4 pb-6 gap-4">
+          <HomeTaskPreview
+            tasks={recentTasks}
+            loading={loading}
+            onViewAll={() => router.push('/(tabs)/admin-home/Tasks')}
+          />
+
           <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
             <View className="flex-row justify-between items-center mb-3">
               <Text className="text-md font-semibold text-gray-900 dark:text-white">Recent Sales</Text>
