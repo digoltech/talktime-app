@@ -17,7 +17,7 @@ api.interceptors.response.use(
           `URL: ${response.config.url ?? 'unknown'}\n` +
           `Method: ${response.config.method ?? 'unknown'}\n` +
           `Status: ${response.status}\n`,
-          `Data: ${JSON.stringify(response.data)}`,
+          // `Data: ${JSON.stringify(response.data)}`,
       );
     }
     return response;

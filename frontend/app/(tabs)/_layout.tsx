@@ -277,7 +277,6 @@ function TabLayout() {
         <Tabs.Screen
           name="settings"
           options={{
-            tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
             tabBarIcon: ({ color, focused }) => <TabBarIcon name="settings" color={color} focused={focused} />,
             title: 'Settings',
           }}
