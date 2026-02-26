@@ -21,6 +21,13 @@ const router = express.Router();
 
 router.use(authenticate);
 
+router.get(
+  '/',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ query: getCustomersQuerySchema }),
+  getCustomers
+);
+
 router.post(
   '/add',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
@@ -50,12 +57,6 @@ router.delete(
   permanentDeleteCustomer
 );
 
-router.get(
-  '/',
-  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
-  validateRequest({ query: getCustomersQuerySchema }),
-  getCustomers
-);
 
 router.get(
   '/:id',

@@ -113,7 +113,7 @@ export default function CampaignProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Campaign Profile" description="Manage recipients and delivery" />
+      <CommonHeader title="Campaign Profile" description="Manage recipients and delivery" showBackButton />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />

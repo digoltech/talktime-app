@@ -57,12 +57,13 @@ export const createLead = async (req: Request, res: Response): Promise<void> => 
 
 export const listLeads = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { page = '1', limit = '15', status, storeId, followUpDue, search } = req.query;
+    const { page = '1', limit = '15', status, preferredPaymentMethod, storeId, followUpDue, search } = req.query;
 
     const result = await listLeadsService({
       page: Number(page),
       limit: Number(limit),
       status: status as string,
+      preferredPaymentMethod: preferredPaymentMethod as any,
       storeId: storeId ? Number(storeId) : undefined,
       followUpDue: followUpDue === 'true',
       search: search as string,

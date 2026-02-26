@@ -1,6 +1,7 @@
 import { View, Text, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { CommonHeader } from '@/components/common/CommonHeader';
 
 const SECTIONS = [
   {
@@ -79,6 +80,7 @@ export default function TermsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
+        <CommonHeader title="Terms & Conditions" description="Rules for using TalkTime" showBackButton />
         {/* Banner */}
 
         {/* Sections */}

@@ -30,7 +30,7 @@ export default function CustomerProfile() {
         const response = await api.get(`/customers/${id}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        setCustomer(response.data.customer);
+        setCustomer(response.data?.data || response.data?.customer || null);
       } catch (error: any) {
         notifyError('Failed to load customer details', { title: 'Error' });
         if (error.response?.status === 401) {
@@ -96,6 +96,13 @@ export default function CustomerProfile() {
           <View className="mb-4">
             <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Role</Text>
             <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{customer.role}</Text>
+          </View>
+          <View className="mb-4">
+            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Preferred Payment Method</Text>
+            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">
+              {customer.preferredPaymentMethod || 'Not provided'}
+              {customer.preferredPaymentBank ? ` (${customer.preferredPaymentBank})` : ''}
+            </Text>
           </View>
         </View>
         <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800 p-6 mx-2 mb-6">

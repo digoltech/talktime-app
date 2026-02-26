@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 
@@ -12,36 +13,93 @@ import {
 import { CustomerRole } from '../utils/constants';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 
+const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return (
+      error.code === 'P2022' &&
+      (String(error.message).includes('preferredPaymentMethod') ||
+        String(error.message).includes('preferredPaymentBank'))
+    );
+  }
+  return false;
+};
+
 export const createCustomer = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, phoneNumber, email, address, pinCode, district, city, state, country, role } =
-      req.body;
+    const {
+      name,
+      phoneNumber,
+      email,
+      address,
+      pinCode,
+      district,
+      city,
+      state,
+      country,
+      role,
+      preferredPaymentMethod,
+      preferredPaymentBank,
+    } = req.body;
 
-    const customer = await prisma.customer.create({
-      data: {
-        name,
-        phoneNumber,
-        email,
-        address,
-        pinCode,
-        district,
-        city,
-        state,
-        country,
-        role: role || CustomerRole.CUSTOMER,
-      },
-      select: {
-        id: true,
-        name: true,
-        phoneNumber: true,
-        email: true,
-        address: true,
-        pinCode: true,
-        district: true,
-        city: true,
-        role: true,
-      },
-    });
+    let customer;
+    try {
+      customer = await prisma.customer.create({
+        data: {
+          name,
+          phoneNumber,
+          email,
+          address,
+          pinCode,
+          district,
+          city,
+          state,
+          country,
+          role: role || CustomerRole.CUSTOMER,
+          preferredPaymentMethod,
+          preferredPaymentBank,
+        } as any,
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          preferredPaymentMethod: true,
+          preferredPaymentBank: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          role: true,
+        } as any,
+      });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      customer = await prisma.customer.create({
+        data: {
+          name,
+          phoneNumber,
+          email,
+          address,
+          pinCode,
+          district,
+          city,
+          state,
+          country,
+          role: role || CustomerRole.CUSTOMER,
+        },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          role: true,
+        },
+      });
+    }
 
     createdResponse(res, customer, 'Customer created successfully');
   } catch (error) {
@@ -52,8 +110,20 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
 export const updateCustomer = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { name, phoneNumber, email, address, pinCode, district, city, state, country, role } =
-      req.body;
+    const {
+      name,
+      phoneNumber,
+      email,
+      address,
+      pinCode,
+      district,
+      city,
+      state,
+      country,
+      role,
+      preferredPaymentMethod,
+      preferredPaymentBank,
+    } = req.body;
 
     const customer = await prisma.customer.findUnique({ where: { id: Number(id) } });
     if (!customer) {
@@ -72,9 +142,11 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
       state: customer.state,
       country: customer.country,
       role: customer.role,
+      preferredPaymentMethod: customer.preferredPaymentMethod,
+      preferredPaymentBank: (customer as any).preferredPaymentBank,
     };
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const newInput: Record<string, any> = {
       name,
       phoneNumber,
@@ -86,29 +158,59 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
       state,
       country,
       role,
+      preferredPaymentMethod,
+      preferredPaymentBank,
     };
 
     const updatedFields = getUpdatedFields(originalInput, newInput);
 
-    const updatedCustomer = await prisma.customer.update({
-      where: { id: Number(id) },
-      data: {
-        name,
-        phoneNumber,
-        email,
-        address,
-        pinCode,
-        district,
-        city,
-        state,
-        country,
-        role,
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    let updatedCustomer;
+    try {
+      updatedCustomer = await prisma.customer.update({
+        where: { id: Number(id) },
+        data: {
+          name,
+          phoneNumber,
+          email,
+          address,
+          pinCode,
+          district,
+          city,
+          state,
+          country,
+          role,
+          preferredPaymentMethod,
+          preferredPaymentBank,
+        } as any,
+        select: {
+          id: true,
+          name: true,
+          preferredPaymentMethod: true,
+          preferredPaymentBank: true,
+        } as any,
+      });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      updatedCustomer = await prisma.customer.update({
+        where: { id: Number(id) },
+        data: {
+          name,
+          phoneNumber,
+          email,
+          address,
+          pinCode,
+          district,
+          city,
+          state,
+          country,
+          role,
+        },
+        select: {
+          id: true,
+          name: true,
+        },
+      });
+    }
 
     successResponse(res, { customer: updatedCustomer, updatedFields }, 'Customer updated successfully');
   } catch (error) {
@@ -145,53 +247,107 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
   try {
     const { id } = req.params;
 
-    const customer = await prisma.customer.findUnique({
-      where: { id: Number(id) },
-      select: {
-        id: true,
-        name: true,
-        phoneNumber: true,
-        email: true,
-        address: true,
-        pinCode: true,
-        district: true,
-        city: true,
-        state: true,
-        country: true,
-        role: true,
-        createdAt: true,
-        updatedAt: true,
-        sales: {
-          select: {
-            id: true,
-            totalPrice: true,
-            paymentMethod: true,
-            quantity: true,
-            inventoryType: true,
-            inventoryId: true,
-            createdAt: true,
+    let customer;
+    try {
+      customer = await prisma.customer.findUnique({
+        where: { id: Number(id) },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          preferredPaymentMethod: true,
+          preferredPaymentBank: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          state: true,
+          country: true,
+          role: true,
+          createdAt: true,
+          updatedAt: true,
+          sales: {
+            select: {
+              id: true,
+              totalPrice: true,
+              paymentMethod: true,
+              quantity: true,
+              inventoryType: true,
+              inventoryId: true,
+              createdAt: true,
+            },
+          },
+          leads: {
+            select: {
+              id: true,
+              inventoryType: true,
+              inventoryId: true,
+              brand: true,
+              model: true,
+              status: true,
+              createdAt: true,
+            },
+          },
+          identity: {
+            select: {
+              aadharNumber: true,
+              panCardNumber: true,
+              createdAt: true,
+            },
+          },
+        } as any,
+      });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      customer = await prisma.customer.findUnique({
+        where: { id: Number(id) },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          state: true,
+          country: true,
+          role: true,
+          createdAt: true,
+          updatedAt: true,
+          sales: {
+            select: {
+              id: true,
+              totalPrice: true,
+              paymentMethod: true,
+              quantity: true,
+              inventoryType: true,
+              inventoryId: true,
+              createdAt: true,
+            },
+          },
+          leads: {
+            select: {
+              id: true,
+              inventoryType: true,
+              inventoryId: true,
+              brand: true,
+              model: true,
+              status: true,
+              createdAt: true,
+            },
+          },
+          identity: {
+            select: {
+              aadharNumber: true,
+              panCardNumber: true,
+              createdAt: true,
+            },
           },
         },
-        leads: {
-          select: {
-            id: true,
-            inventoryType: true,
-            inventoryId: true,
-            brand: true,
-            model: true,
-            status: true,
-            createdAt: true,
-          },
-        },
-        identity: {
-          select: {
-            aadharNumber: true,
-            panCardNumber: true,
-            createdAt: true,
-          },
-        },
-      },
-    });
+      });
+    }
 
     if (!customer) {
       notFoundResponse(res, 'Customer not found');
@@ -208,7 +364,7 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
   try {
     const {
       page = '1',
-      limit = '15',
+      limit = '20',
       search,
       role,
       city,
@@ -247,29 +403,57 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
     }
 
-    const [customers, total] = await Promise.all([
-      prisma.customer.findMany({
-        where,
-        skip,
-        take: limitNumber,
-        select: {
-          id: true,
-          name: true,
-          phoneNumber: true,
-          address: true,
-          pinCode: true,
-          district: true,
-          city: true,
-          role: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.customer.count({ where }),
-    ]);
+    let customers;
+    let total;
+    try {
+      [customers, total] = await Promise.all([
+        prisma.customer.findMany({
+          where,
+          skip,
+          take: limitNumber,
+          select: {
+            id: true,
+            preferredPaymentMethod: true,
+            preferredPaymentBank: true,
+            name: true,
+            phoneNumber: true,
+            address: true,
+            pinCode: true,
+            district: true,
+            city: true,
+            role: true,
+           
+          } as any,
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.customer.count({ where }),
+      ]);
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      [customers, total] = await Promise.all([
+        prisma.customer.findMany({
+          where,
+          skip,
+          take: limitNumber,
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            address: true,
+            pinCode: true,
+            district: true,
+            city: true,
+            role: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.customer.count({ where }),
+      ]);
+    }
 
     paginatedResponse(
-      res,
-      customers,
+      res,       
+      customers as any[],
       {
         page: pageNumber,
         limit: limitNumber,
@@ -282,4 +466,3 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
-

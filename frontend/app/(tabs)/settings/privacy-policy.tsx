@@ -1,6 +1,7 @@
 import { View, Text, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { CommonHeader } from '@/components/common/CommonHeader';
 
 const SECTIONS = [
   {
@@ -61,6 +62,7 @@ export default function PrivacyPolicyScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
+        <CommonHeader title="Privacy Policy" description="How we collect and use your data" showBackButton />
         
 
         {/* Sections */}

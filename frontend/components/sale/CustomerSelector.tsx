@@ -47,7 +47,7 @@ export const CustomerSelector = ({ isDark, onSelect, selectedCustomerId }: Custo
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { limit: 20, page: 1, search },
       });
-      setCustomers(response.data.customers);
+      setCustomers(response.data?.data || response.data?.customers || response?.data?.customers || []);
     } catch (error: any) {
       notifyError('Failed to load customers', { title: 'Error' });
     } finally {

@@ -383,6 +383,35 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+export const changePassword = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const { newPassword } = req.body;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      notFoundResponse(res, 'User not found');
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password: hashedPassword },
+    });
+
+    successResponse(res, null, 'Password changed successfully');
+  } catch(error){
+    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error) ;
+  }
+};
+
 export const logout = async (req: Request, res: Response): Promise<void> => {
   try {
     const { refreshToken } = req.body;
@@ -416,4 +445,3 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error) ;
   }
 };
-

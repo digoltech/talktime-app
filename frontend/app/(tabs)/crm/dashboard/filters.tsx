@@ -60,7 +60,7 @@ export default function CRMDashboardFiltersPage() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="CRM Filters" description="Store, date, brand and status filters" />
+      <CommonHeader title="CRM Filters" description="Store, date, brand and status filters" showBackButton />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {role === 'ADMIN' && (
           <View className="mb-4">

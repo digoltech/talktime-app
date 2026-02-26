@@ -4,4 +4,5 @@ export type FilterOptions = {
   districts: string[];
   tags: string[];
   leadStatuses: string[];
+  preferredPaymentMethods?: string[];
 };

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CustomerRole } from '../utils/constants';
+import { CustomerRole, PreferredPaymentMethod } from '../utils/constants';
 
 export const createCustomerBodySchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
@@ -19,6 +19,18 @@ export const createCustomerBodySchema = z.object({
   state: z.string().max(50, 'State is too long').optional(),
   country: z.string().max(50, 'Country is too long').optional(),
   role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).default(CustomerRole.CUSTOMER),
+  preferredPaymentMethod: z
+    .enum([
+      PreferredPaymentMethod.CREDIT_CARD,
+      PreferredPaymentMethod.DEBIT_CARD,
+      PreferredPaymentMethod.UPI,
+      PreferredPaymentMethod.CASH,
+      PreferredPaymentMethod.NET_BANKING,
+      PreferredPaymentMethod.EMI,
+      PreferredPaymentMethod.OTHER,
+    ])
+    .optional(),
+  preferredPaymentBank: z.string().max(100, 'Bank name is too long').optional(),
 });
 
 export const updateCustomerBodySchema = z.object({
@@ -42,6 +54,19 @@ export const updateCustomerBodySchema = z.object({
   state: z.string().max(50, 'State is too long').nullable().optional(),
   country: z.string().max(50, 'Country is too long').nullable().optional(),
   role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).optional(),
+  preferredPaymentMethod: z
+    .enum([
+      PreferredPaymentMethod.CREDIT_CARD,
+      PreferredPaymentMethod.DEBIT_CARD,
+      PreferredPaymentMethod.UPI,
+      PreferredPaymentMethod.CASH,
+      PreferredPaymentMethod.NET_BANKING,
+      PreferredPaymentMethod.EMI,
+      PreferredPaymentMethod.OTHER,
+    ])
+    .nullable()
+    .optional(),
+  preferredPaymentBank: z.string().max(100, 'Bank name is too long').nullable().optional(),
 });
 
 export const customerParamsSchema = z.object({

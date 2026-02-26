@@ -2,6 +2,15 @@ import { z } from 'zod';
 
 // Customer roles matching Prisma enum
 export const customerRoleEnum = z.enum(['CUSTOMER', 'DEALER']);
+export const preferredPaymentMethodEnum = z.enum([
+  'CREDIT_CARD',
+  'DEBIT_CARD',
+  'UPI',
+  'CASH',
+  'NET_BANKING',
+  'EMI',
+  'OTHER',
+]);
 
 // Inventory types for purchase filters
 export const inventoryTypeEnum = z.enum([
@@ -28,6 +37,7 @@ export const customerFilterSchema = z.object({
 
   // Customer attributes
   customerRoles: z.array(customerRoleEnum).optional(),
+  preferredPaymentMethods: z.array(preferredPaymentMethodEnum).optional(),
   tags: z.array(z.string()).optional(),
   hasEmail: z.boolean().optional(),
 

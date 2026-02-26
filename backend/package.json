@@ -25,6 +25,7 @@
     "clean": "bun -e \"import { existsSync, rmSync } from 'node:fs'; for (const p of ['dist','node_modules','bun.lock','bun.lockb','package-lock.json']) { if (existsSync(p)) rmSync(p, { recursive: true, force: true }); }\"",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:reset": "prisma migrate reset --force --skip-seed",
     "prisma:db-push": "prisma db push --force-reset",

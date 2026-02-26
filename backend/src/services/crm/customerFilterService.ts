@@ -16,6 +16,7 @@ export interface CustomerFilter {
 
   // Customer attributes
   customerRoles?: ('CUSTOMER' | 'DEALER')[];
+  preferredPaymentMethods?: ('CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER')[];
   tags?: string[];
   hasEmail?: boolean;
 
@@ -57,6 +58,7 @@ export interface FilteredCustomer {
   city: string | null;
   state: string | null;
   role: string;
+  preferredPaymentMethod?: 'CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER' | null;
   tags: string[];
   lastInteraction: Date | null;
   totalPurchases?: number;
@@ -97,6 +99,9 @@ function buildWhereClause(filter: CustomerFilter): Prisma.CustomerWhereInput {
   // Customer attributes
   if (filter.customerRoles && filter.customerRoles.length > 0) {
     where.role = { in: filter.customerRoles };
+  }
+  if (filter.preferredPaymentMethods && filter.preferredPaymentMethods.length > 0) {
+    where.preferredPaymentMethod = { in: filter.preferredPaymentMethods };
   }
 
   if (filter.tags && filter.tags.length > 0) {
@@ -207,6 +212,7 @@ export async function filterCustomers(filter: CustomerFilter): Promise<FilterRes
         city: true,
         state: true,
         role: true,
+        preferredPaymentMethod: true,
         tags: true,
         lastInteraction: true,
       },
@@ -314,6 +320,7 @@ async function filterWithPurchaseAggregation(
       city: c.city,
       state: c.state,
       role: c.role as string,
+      preferredPaymentMethod: c.preferredPaymentMethod,
       tags: c.tags,
       lastInteraction: c.lastInteraction,
       totalPurchases: c.sales.length,
@@ -362,8 +369,9 @@ export async function getFilterOptions(): Promise<{
   districts: string[];
   tags: string[];
   leadStatuses: string[];
+  preferredPaymentMethods: string[];
 }> {
-  const [citiesResult, statesResult, districtsResult, tagsResult, leadStatusesResult] =
+  const [citiesResult, statesResult, districtsResult, tagsResult, leadStatusesResult, preferredPaymentMethodsResult] =
     await Promise.all([
       prisma.customer.findMany({
         where: { city: { not: null }, isActive: true },
@@ -392,6 +400,11 @@ export async function getFilterOptions(): Promise<{
         select: { status: true },
         distinct: ['status'],
       }),
+      prisma.customer.findMany({
+        where: { preferredPaymentMethod: { not: null }, isActive: true },
+        select: { preferredPaymentMethod: true },
+        distinct: ['preferredPaymentMethod'],
+      }),
     ]);
 
   // Flatten and dedupe tags
@@ -408,6 +421,10 @@ export async function getFilterOptions(): Promise<{
     districts: districtsResult.map((d) => d.district!).filter(Boolean).sort(),
     tags: Array.from(allTags).sort(),
     leadStatuses: leadStatusesResult.map((l) => l.status).sort(),
+    preferredPaymentMethods: preferredPaymentMethodsResult
+      .map((c) => c.preferredPaymentMethod!)
+      .filter(Boolean)
+      .sort(),
   };
 }
 

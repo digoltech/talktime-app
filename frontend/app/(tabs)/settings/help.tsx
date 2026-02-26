@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommonHeader } from '@/components/common/CommonHeader';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -26,7 +27,7 @@ const FAQ_DATA: { id: number; question: string; answer: string; category: FAQCat
     category: 'Account',
     question: 'How do I reset my password?',
     answer:
-      "Go to Settings → Privacy & Security and tap 'Change Password'. You'll receive a one-time password (OTP) on your registered email. Enter the OTP and set your new password.",
+      "Go to Settings → Privacy & Security and tap 'Change Password'. Enter your new password and confirm it, then submit.",
   },
   {
     id: 2,
@@ -159,6 +160,7 @@ export default function HelpScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
+        <CommonHeader title="Help Center" description="FAQs and support" showBackButton />
         {/* Hero banner */}
         <View className="bg-white dark:bg-gray-800 px-6 pt-8 pb-4">
           {/* Search */}

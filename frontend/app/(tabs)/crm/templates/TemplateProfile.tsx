@@ -106,7 +106,7 @@ export default function TemplateProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Template Profile" description="Preview and approval workflow" />
+      <CommonHeader title="Template Profile" description="Preview and approval workflow" showBackButton />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />

@@ -11,7 +11,7 @@ export default function SettingsLayout() {
     <Stack
       screenOptions={{
         headerTitleAlign: 'left',
-        headerShown: true,
+        headerShown: false,
         headerStyle: {
           backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
         },
@@ -24,22 +24,16 @@ export default function SettingsLayout() {
         },
       }}
     >
-      <Stack.Screen
-        name="index"
-        options={{
-          headerShown: false,
-          title: 'Settings',
-        }}
-      />
-      <Stack.Screen name="profile" options={{ title: 'My Profile' }} />
-      <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile' }} />
-      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-      <Stack.Screen name="privacy" options={{ title: 'Privacy & Security' }} />
-      <Stack.Screen name="storage" options={{ title: 'Storage & Data' }} />
-      <Stack.Screen name="help" options={{ title: 'Help Center' }} />
-      <Stack.Screen name="about" options={{ title: 'About' }} />
-      <Stack.Screen name="privacy-policy" options={{ title: 'Privacy Policy' }} />
-      <Stack.Screen name="terms" options={{ title: 'Terms & Conditions' }} />
+      <Stack.Screen name="index" />
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="edit-profile" />
+      <Stack.Screen name="notifications" />
+      <Stack.Screen name="privacy" />
+      <Stack.Screen name="storage" />
+      <Stack.Screen name="help" />
+      <Stack.Screen name="about" />
+      <Stack.Screen name="privacy-policy" />
+      <Stack.Screen name="terms" />
     </Stack>
   );
 }

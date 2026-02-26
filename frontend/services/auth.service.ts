@@ -61,6 +61,14 @@ const authService = {
       ...(options || {}),
       context: { action: 'Reset password failed', endpoint: '/auth/reset-password' },
     }),
+  changePassword: (
+    payload: { newPassword: string; confirmPassword: string },
+    options?: RequestOptions,
+  ) =>
+    crud.post('/auth/change-password', payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Change password failed', endpoint: '/auth/change-password' },
+    }),
   withConfigGet: <TResponse = unknown, TData = unknown>(
     url: string,
     config?: RequestConfig<TData>,

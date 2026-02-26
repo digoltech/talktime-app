@@ -3,6 +3,15 @@ export enum CustomerRole {
   DEALER = 'DEALER',
 }
 
+export type PreferredPaymentMethod =
+  | 'CREDIT_CARD'
+  | 'DEBIT_CARD'
+  | 'UPI'
+  | 'CASH'
+  | 'NET_BANKING'
+  | 'EMI'
+  | 'OTHER';
+
 export interface Customer {
   id: number;
   name: string;
@@ -17,6 +26,8 @@ export interface Customer {
   updatedAt: string;
   role: CustomerRole;
   phoneNumber: string;
+  preferredPaymentMethod?: PreferredPaymentMethod | null;
+  preferredPaymentBank?: string | null;
   aadharCardNumber: string | null;
   panCardNumber: string | null;
   aadharCardImageUrl: string[] | null;
@@ -61,6 +72,8 @@ export interface CustomerFormData {
   district: string;
   role: CustomerRole;
   phoneNumber: string;
+  preferredPaymentMethod?: PreferredPaymentMethod;
+  preferredPaymentBank?: string;
 
   // NEW
   aadharCardNumber?: string;

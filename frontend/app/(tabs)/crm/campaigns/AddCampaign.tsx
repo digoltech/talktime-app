@@ -61,7 +61,7 @@ export default function AddCampaignScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Create Campaign" description="Draft and target recipients" />
+      <CommonHeader title="Create Campaign" description="Draft and target recipients" showBackButton />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
           <View className="flex-row items-center mb-2">

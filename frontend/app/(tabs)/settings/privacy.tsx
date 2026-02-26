@@ -1,19 +1,60 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, Pressable, ScrollView, Modal, TextInput } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+
+import { useAuth } from '@/context/AuthContext';
+import authService from '@/services/auth.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { CommonHeader } from '@/components/common/CommonHeader';
+
 export default function PrivacyScreen() {
+  const { accessToken } = useAuth();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [password, setPassword] = useState('');
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const handleDeleteAccount = () => {
-    // Mock API call
-    if (password !== 'delete') {
-      notifyError('Please type "delete" to confirm.' , { title: 'Incorrect confirmation' });
+    if (deleteText !== 'delete') {
+      notifyError('Please type "delete" to confirm.', { title: 'Incorrect confirmation' });
       return;
     }
     setShowDeleteModal(false);
-    notifySuccess('Request Sent', 'Account deletion scheduled for 30 days.' );
+    setDeleteText('');
+    notifySuccess('Request Sent', 'Account deletion scheduled for 30 days.');
+  };
+
+  const handleChangePassword = async () => {
+    if (!newPassword || !confirmPassword) {
+      notifyError('Both fields are required', { title: 'Validation error' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      notifyError('Password must be at least 6 characters', { title: 'Validation error' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      notifyError('Passwords do not match', { title: 'Validation error' });
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await authService.changePassword(
+        { confirmPassword, newPassword },
+        { accessToken: accessToken || undefined },
+      );
+      notifySuccess('Password changed successfully');
+      setShowChangePasswordModal(false);
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (error) {
+      notifyError(error, { title: 'Change password failed' });
+    } finally {
+      setChangingPassword(false);
+    }
   };
 
   const Option = ({ label, value, icon, color = 'gray', onPress }: any) => (
@@ -35,7 +76,9 @@ export default function PrivacyScreen() {
   );
 
   return (
-    <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6 pt-6">
+    <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6">
+      <CommonHeader title="Privacy & Security" description="Data protection and account security" showBackButton />
+
       <View className="mb-6">
         <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-3 px-1 uppercase">Security</Text>
         <View className="bg-white dark:bg-gray-900 rounded-2xl px-5 shadow-sm border border-gray-100 dark:border-gray-800">
@@ -43,7 +86,7 @@ export default function PrivacyScreen() {
             label="Change Password"
             icon="lock"
             color="blue"
-            onPress={() => notifyInfo('Info', 'Feature coming soon')}
+            onPress={() => setShowChangePasswordModal(true)}
           />
           <Option
             label="Two-Factor Auth"
@@ -68,12 +111,54 @@ export default function PrivacyScreen() {
             </View>
           </Pressable>
         </View>
-        <Text className="text-xs text-gray-400 mt-2 px-2 leading-4">
-          Permanently remove your account and all associated data. This action cannot be undone.
-        </Text>
       </View>
 
-      {/* Delete Modal */}
+      <Modal visible={showChangePasswordModal} transparent animationType="slide">
+        <View className="flex-1 justify-end bg-black/50">
+          <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6">
+            <Text className="text-xl font-bold text-gray-900 dark:text-white mb-2">Change Password</Text>
+            <Text className="text-gray-600 dark:text-gray-300 mb-4">
+              Enter your new password and confirm it.
+            </Text>
+            <TextInput
+              className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-3 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
+              placeholder="New password"
+              placeholderTextColor="#9CA3AF"
+              secureTextEntry
+              value={newPassword}
+              onChangeText={setNewPassword}
+            />
+            <TextInput
+              className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
+              placeholder="Confirm password"
+              placeholderTextColor="#9CA3AF"
+              secureTextEntry
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+            <Pressable
+              disabled={changingPassword}
+              onPress={handleChangePassword}
+              className="bg-violet-600 p-4 rounded-xl mb-3"
+            >
+              <Text className="text-white text-center font-bold">
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setShowChangePasswordModal(false);
+                setNewPassword('');
+                setConfirmPassword('');
+              }}
+              className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
+            >
+              <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showDeleteModal} transparent animationType="slide">
         <View className="flex-1 justify-end bg-black/50">
           <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6">
@@ -83,14 +168,18 @@ export default function PrivacyScreen() {
               className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
               placeholder='Type "delete"'
               placeholderTextColor="#9CA3AF"
-              onChangeText={setPassword}
+              onChangeText={setDeleteText}
+              value={deleteText}
               autoCapitalize="none"
             />
             <Pressable onPress={handleDeleteAccount} className="bg-red-600 p-4 rounded-xl mb-3">
               <Text className="text-white text-center font-bold">Confirm Deletion</Text>
             </Pressable>
             <Pressable
-              onPress={() => setShowDeleteModal(false)}
+              onPress={() => {
+                setShowDeleteModal(false);
+                setDeleteText('');
+              }}
               className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
             >
               <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>

@@ -336,6 +336,8 @@ model Customer {
   id                     Int                     @id @default(autoincrement())
   name                   String
   phoneNumber            String                  @unique
+  preferredPaymentMethod PreferredPaymentMethod?
+  preferredPaymentBank   String?
   email                  String?
   address                String?
   pinCode                String?
@@ -365,6 +367,7 @@ model Customer {
   @@index([city])
   @@index([tags])
   @@index([isActive])
+  @@index([preferredPaymentMethod])
   @@index([phoneNumber, isActive])
 }
 
@@ -456,6 +459,8 @@ model DiscountRequest {
 model Lead {
   id               Int             @id @default(autoincrement())
   customerId       Int
+  preferredPaymentMethod PreferredPaymentMethod?
+  preferredPaymentBank String?
   brand            String?
   model            String?
   color            String?
@@ -485,6 +490,7 @@ model Lead {
   @@index([inventoryId])
   @@index([inventoryType])
   @@index([phoneVariantId])
+  @@index([preferredPaymentMethod])
   @@index([isActive])
 }
 
@@ -843,6 +849,16 @@ enum PaymentMethod {
   CARD
   UPI
   CASH
+}
+
+enum PreferredPaymentMethod {
+  CREDIT_CARD
+  DEBIT_CARD
+  UPI
+  CASH
+  NET_BANKING
+  EMI
+  OTHER
 }
 
 enum PurchaseStatus {

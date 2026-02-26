@@ -8,7 +8,7 @@ import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
-import { CustomerFormData, CustomerRole } from '@/types/customer.types';
+import { CustomerFormData, CustomerRole, PreferredPaymentMethod } from '@/types/customer.types';
 
 interface AddCustomerModalProps {
   isDark: boolean;
@@ -16,6 +16,16 @@ interface AddCustomerModalProps {
   onClose: () => void;
   onCustomerAdded: (customerId: string) => void;
 }
+
+const preferredPaymentMethods: PreferredPaymentMethod[] = [
+  'CREDIT_CARD',
+  'DEBIT_CARD',
+  'UPI',
+  'CASH',
+  'NET_BANKING',
+  'EMI',
+  'OTHER',
+];
 
 export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onClose, onCustomerAdded, visible }) => {
   const [formData, setFormData] = useState<CustomerFormData>({
@@ -28,6 +38,8 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
     phoneNumber: '',
     pinCode: '',
     role: CustomerRole.CUSTOMER,
+    preferredPaymentMethod: undefined,
+    preferredPaymentBank: '',
     state: '',
     aadharCardNumber: '',
     panCardNumber: '',
@@ -146,6 +158,12 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
       fd.append('email', formData.email || '');
       fd.append('phoneNumber', formData.phoneNumber);
       fd.append('role', formData.role || CustomerRole.CUSTOMER);
+      if (formData.preferredPaymentMethod) {
+        fd.append('preferredPaymentMethod', formData.preferredPaymentMethod);
+      }
+      if (formData.preferredPaymentBank) {
+        fd.append('preferredPaymentBank', formData.preferredPaymentBank);
+      }
       fd.append('address', formData.address || '');
       fd.append('city', formData.city);
       fd.append('district', formData.district || '');
@@ -171,7 +189,7 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
         } as any);
       });
 
-      const response = await api.post('/customers', fd, {
+      const response = await api.post('/customers/add', fd, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'multipart/form-data',
@@ -180,7 +198,12 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
 
       notifySuccess('Customer Added', 'Customer created successfully');
 
-      onCustomerAdded(response.data.customer.id.toString());
+      const createdCustomerId = response.data?.data?.id || response.data?.customer?.id || response.data?.id;
+      if (!createdCustomerId) {
+        throw new Error('Customer ID missing in response');
+      }
+
+      onCustomerAdded(String(createdCustomerId));
 
       setFormData({
         address: '',
@@ -192,6 +215,8 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
         phoneNumber: '',
         pinCode: '',
         role: CustomerRole.CUSTOMER,
+        preferredPaymentMethod: undefined,
+        preferredPaymentBank: '',
         state: '',
         aadharCardNumber: '',
         panCardNumber: '',
@@ -244,6 +269,8 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
                     phoneNumber: '',
                     pinCode: '',
                     role: CustomerRole.CUSTOMER,
+                    preferredPaymentMethod: undefined,
+                    preferredPaymentBank: '',
                     state: '',
                     aadharCardNumber: '',
                     panCardNumber: '',
@@ -260,7 +287,7 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
             </View>
 
             <View className="items-center">
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Add Old Phone Customer</Text>
+              <Text className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Add Customer</Text>
               <Text className="text-base font-medium text-gray-600 dark:text-gray-400 mb-6">
                 Enter the details of the customer
               </Text>
@@ -323,6 +350,50 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
                   </Pressable>
                 ))}
               </View>
+
+              <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-2">
+                Preferred Payment Method (Optional)
+              </Text>
+              <View className="flex-row flex-wrap gap-2 mb-5">
+                {preferredPaymentMethods.map(method => (
+                  <Pressable
+                    key={method}
+                    className={`px-3 py-2 border rounded-xl mb-2 mr-2 ${
+                      formData.preferredPaymentMethod === method
+                        ? 'bg-blue-100 dark:bg-blue-900 border-blue-500 dark:border-blue-700'
+                        : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
+                    }`}
+                    onPress={() => handleInputChange('preferredPaymentMethod', method)}
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        formData.preferredPaymentMethod === method
+                          ? 'text-blue-800 dark:text-blue-200'
+                          : 'text-gray-700 dark:text-gray-300'
+                      }`}
+                    >
+                      {method}
+                    </Text>
+                  </Pressable>
+                ))}
+                {!!formData.preferredPaymentMethod && (
+                  <Pressable
+                    className="px-3 py-2 border rounded-xl mb-2 bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600"
+                    onPress={() => handleInputChange('preferredPaymentMethod', '')}
+                  >
+                    <Text className="text-xs font-semibold text-gray-700 dark:text-gray-300">Clear</Text>
+                  </Pressable>
+                )}
+              </View>
+
+              {['CREDIT_CARD', 'DEBIT_CARD', 'NET_BANKING'].includes(formData.preferredPaymentMethod || '') && (
+                <InputField
+                  placeholder="Preferred Bank Name (Optional)"
+                  value={formData.preferredPaymentBank || ''}
+                  onChangeText={value => handleInputChange('preferredPaymentBank', value)}
+                  className="mt-2"
+                />
+              )}
 
               <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-6">Address Information</Text>
               <InputField

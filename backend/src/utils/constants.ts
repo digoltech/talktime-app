@@ -4,6 +4,16 @@ export const PaymentMethod = {
   CASH: 'CASH',
 } as const;
 
+export const PreferredPaymentMethod = {
+  CREDIT_CARD: 'CREDIT_CARD',
+  DEBIT_CARD: 'DEBIT_CARD',
+  UPI: 'UPI',
+  CASH: 'CASH',
+  NET_BANKING: 'NET_BANKING',
+  EMI: 'EMI',
+  OTHER: 'OTHER',
+} as const;
+
 export const CardType = {
   VISA: 'VISA',
   MASTERCARD: 'MASTERCARD',

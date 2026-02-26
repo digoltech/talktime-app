@@ -98,13 +98,13 @@ export default function FollowUpsScreen() {
         </View>
       )}
 
-      <ScrollView horizontal className="px-4 mb-3" showsHorizontalScrollIndicator={false}>
-        <View className="flex-row">
+      <ScrollView className="px-4 mb-3" showsHorizontalScrollIndicator={false}>
+        <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
           {tabs.map(t => (
             <Pressable
               key={t.id}
               onPress={() => setBucket(t.id as Bucket)}
-              className={`mr-2 px-3 py-2 rounded-lg ${bucket === t.id ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+              className={`mr-2 px-4 py-4 rounded-lg ${bucket === t.id ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
             >
               <Text
                 className={`${bucket === t.id ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}

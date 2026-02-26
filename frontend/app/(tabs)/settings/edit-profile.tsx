@@ -15,6 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useColorScheme } from 'nativewind';
 import { useRouter } from 'expo-router';import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommonHeader } from '@/components/common/CommonHeader';
 
 import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
@@ -241,6 +242,7 @@ export default function EditProfileScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 48 }}
         >
+          <CommonHeader title="Edit Profile" description="Update your account details" showBackButton />
           {/* ── Avatar section ─────────────────────────────────── */}
           <View className="items-center pt-8 pb-6 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
             <View className="relative">
@@ -404,5 +406,7 @@ export default function EditProfileScreen() {
     </SafeAreaView>
   );
 }
+
+
 
 

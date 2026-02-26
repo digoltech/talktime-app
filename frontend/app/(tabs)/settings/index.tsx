@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Platform, Text, View, ScrollView, Pressable } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { CommonHeader } from '@/components/common/CommonHeader';
 
 const Settings = () => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -62,11 +63,7 @@ const Settings = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 100 }}
       >
-        {/* Header */}
-        <View className="px-6 pt-8 pb-6">
-          <Text className="text-3xl font-bold text-gray-900 dark:text-white">Settings</Text>
-          <Text className="text-gray-500 dark:text-gray-400 text-base mt-2">Customize your app experience</Text>
-        </View>
+        <CommonHeader title="Settings" description="Customize your app experience" />
 
         {/* Preferences Section */}
         <View className="mx-4 mb-6">

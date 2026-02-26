@@ -1,11 +1,12 @@
 import { useState, useCallback } from 'react';
-import { View, Text, ActivityIndicator, ScrollView, Image, RefreshControl, Pressable } from 'react-native';
-import { Stack, useRouter, useFocusEffect } from 'expo-router';
+import { View, Text, ScrollView, Image, RefreshControl } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/users.service';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { notifyError } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { CommonHeader } from '@/components/common/CommonHeader';
 // Define the User Interface based on your API response
 interface UserProfile {
   id: number;
@@ -96,17 +97,12 @@ export default function ProfileScreen() {
       className="flex-1 bg-gray-50 dark:bg-gray-950"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#8B5CF6" />}
     >
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable
-              onPress={() => router.push('/(tabs)/settings/edit-profile')}
-              className="mr-2 w-9 h-9 rounded-full bg-violet-100 dark:bg-violet-900/50 items-center justify-center"
-            >
-              <FontAwesome name="pencil" size={16} color="#7C3AED" />
-            </Pressable>
-          ),
-        }}
+      <CommonHeader
+        title="My Profile"
+        description="View and edit your profile information"
+        showBackButton
+        rightActionIcon="pencil"
+        onRightActionPress={() => router.push('/(tabs)/settings/edit-profile')}
       />
       {/* Header Card */}
       <View className="bg-white dark:bg-gray-900 pb-8 pt-6 mb-6 rounded-b-3xl shadow-sm border-b border-gray-100 dark:border-gray-800 items-center">

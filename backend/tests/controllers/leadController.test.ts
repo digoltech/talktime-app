@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Lead Controller Tests
+import { jest } from '@jest/globals';
 import * as leadController from '../../src/controllers/leadController';
 import { prismaMock } from '../setup';
 import {
@@ -10,21 +11,21 @@ import {
 } from '../utils/testHelpers';
 
 // Mock lead service
-jest.mock('../../src/services/crm/leadService', () => ({
-  createLeadService: jest.fn().mockResolvedValue({
+jest.mock('../src/services/crm/leadService', () => ({
+  createLeadService: jest.fn<any>().mockResolvedValue({
     id: 1,
     customerId: 1,
     status: 'NEW',
   }),
-  listLeadsService: jest.fn().mockResolvedValue({
+  listLeadsService: jest.fn<any>().mockResolvedValue({
     leads: [{ id: 1, status: 'NEW' }],
     total: 1,
   }),
 }));
 
 // Mock follow-up service  
-jest.mock('../../src/services/crm/followUpService', () => ({
-  createAutoFollowUp: jest.fn().mockResolvedValue({ id: 1 }),
+jest.mock('../src/services/crm/followUpService', () => ({
+  createAutoFollowUp: jest.fn<any>().mockResolvedValue({ id: 1 }),
 }));
 
 describe('LeadController', () => {
@@ -35,6 +36,25 @@ describe('LeadController', () => {
           customerId: 1,
           inventoryType: 'NEW_PHONE',
           inventoryId: 1,
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...sampleUser(),
+        storeId: 1,
+      } as any);
+
+      await leadController.createLead(req as any, res as any);
+
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it('should create lead with preferred payment method', async () => {
+      const req = createAuthenticatedRequest(1, 'STAFF', 1, {
+        body: {
+          customerId: 1,
+          preferredPaymentMethod: 'CREDIT_CARD',
         },
       });
       const res = createMockResponse();
@@ -63,6 +83,17 @@ describe('LeadController', () => {
     it('should return paginated leads', async () => {
       const req = createMockRequest({
         query: { page: '1', limit: '15' },
+      });
+      const res = createMockResponse();
+
+      await leadController.listLeads(req as any, res as any);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should pass preferred payment method filter', async () => {
+      const req = createMockRequest({
+        query: { preferredPaymentMethod: 'DEBIT_CARD' },
       });
       const res = createMockResponse();
 

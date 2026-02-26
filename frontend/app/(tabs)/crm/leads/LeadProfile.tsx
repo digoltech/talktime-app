@@ -87,7 +87,7 @@ export default function LeadProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Lead Profile" description="Update lead status and follow-up" />
+      <CommonHeader title="Lead Profile" description="Update lead status and follow-up" showBackButton />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />
@@ -118,6 +118,12 @@ export default function LeadProfileScreen() {
               <Text className="text-sm text-gray-600 dark:text-gray-300 mt-3">
                 {[lead.brand, lead.model, lead.color].filter(Boolean).join(' • ') || 'General inquiry'}
               </Text>
+              {!!lead.preferredPaymentMethod && (
+                <Text className="text-sm text-violet-700 dark:text-violet-300 mt-1">
+                  Preferred Payment: {lead.preferredPaymentMethod}
+                  {!!lead.preferredPaymentBank ? ` (${lead.preferredPaymentBank})` : ''}
+                </Text>
+              )}
               <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">
                 Lead ID #{lead.id} • Updated {new Date(lead.updatedAt).toLocaleString()}
               </Text>

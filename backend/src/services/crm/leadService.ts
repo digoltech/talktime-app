@@ -1,5 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { Prisma } from '@prisma/client';
+
 import { prisma } from '../../configs/database';
-import { InventoryType, NotificationType } from '../../utils/constants';
+import { InventoryType, NotificationType, PreferredPaymentMethod } from '../../utils/constants';
 
 // interface CreateLeadInput {
 //   customerId: number;
@@ -68,6 +71,8 @@ interface CreateLeadInput {
   inventoryType?: keyof typeof InventoryType;
   inventoryId?: number;
   phoneVariantId?: number;
+  preferredPaymentMethod?: (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
+  preferredPaymentBank?: string;
   brand?: string;
   model?: string;
   color?: string;
@@ -76,22 +81,53 @@ interface CreateLeadInput {
   createdById: number;
 }
 
+const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return (
+      error.code === 'P2022' &&
+      (String(error.message).includes('preferredPaymentMethod') ||
+        String(error.message).includes('preferredPaymentBank'))
+    );
+  }
+  return false;
+};
+
 export async function createLeadService(data: CreateLeadInput) {
   return prisma.$transaction(async (tx) => {
+    let customer: { preferredPaymentMethod?: string | null; preferredPaymentBank?: string | null } | null = null;
+    try {
+      customer = await tx.customer.findUnique({
+        where: { id: data.customerId },
+        select: { preferredPaymentMethod: true, preferredPaymentBank: true } as any,
+      });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+    }
+
     // 1. Create lead
-    const lead = await tx.lead.create({
-      data: {
-        customerId: data.customerId,
-        inventoryType: data.inventoryType,
-        inventoryId: data.inventoryId,
-        phoneVariantId: data.phoneVariantId,
-        brand: data.brand,
-        model: data.model,
-        color: data.color,
-        nextFollowUp: data.nextFollowUp ? new Date(data.nextFollowUp) : undefined,
-        status: 'PENDING',
-      },
-    });
+    const createData: any = {
+      customerId: data.customerId,
+      inventoryType: data.inventoryType,
+      inventoryId: data.inventoryId,
+      phoneVariantId: data.phoneVariantId,
+      preferredPaymentMethod: data.preferredPaymentMethod ?? customer?.preferredPaymentMethod ?? undefined,
+      preferredPaymentBank: data.preferredPaymentBank ?? customer?.preferredPaymentBank ?? undefined,
+      brand: data.brand,
+      model: data.model,
+      color: data.color,
+      nextFollowUp: data.nextFollowUp ? new Date(data.nextFollowUp) : undefined,
+      status: 'PENDING',
+    };
+
+    let lead;
+    try {
+      lead = await tx.lead.create({ data: createData });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      delete createData.preferredPaymentMethod;
+      delete createData.preferredPaymentBank;
+      lead = await tx.lead.create({ data: createData });
+    }
 
     // 2. Log activity
     await tx.customerActivity.create({
@@ -140,21 +176,23 @@ interface ListLeadQuery {
   page: number;
   limit: number;
   status?: string;
+  preferredPaymentMethod?: (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
   storeId?: number;
   followUpDue?: boolean;
   search?: string;
 }
 
 export async function listLeadsService(query: ListLeadQuery) {
-  const { page, limit, status, storeId, followUpDue, search } = query;
+  const { page, limit, status, preferredPaymentMethod, storeId, followUpDue, search } = query;
   const skip = (page - 1) * limit;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const where: any = {};
 
   if (status) {
     where.status = status;
   }
+  if (preferredPaymentMethod) where.preferredPaymentMethod = preferredPaymentMethod;
 
   if (storeId) {
     where.customer = {
@@ -188,32 +226,65 @@ export async function listLeadsService(query: ListLeadQuery) {
     ];
   }
 
-  const [leads, total] = await Promise.all([
-    prisma.lead.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: {
-        createdAt: 'desc',
-      },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            phoneNumber: true,
-            city: true,
+  let leads;
+  let total;
+  try {
+    [leads, total] = await Promise.all([
+      prisma.lead.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: {
+          createdAt: 'desc',
+        },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phoneNumber: true,
+              city: true,
+            },
+          },
+          followUps: {
+            where: { status: 'PENDING' },
+            orderBy: { followUpDate: 'asc' },
+            take: 1,
           },
         },
-        followUps: {
-          where: { status: 'PENDING' },
-          orderBy: { followUpDate: 'asc' },
-          take: 1,
+      }),
+      prisma.lead.count({ where }),
+    ]);
+  } catch (error) {
+    if (!isPreferredPaymentColumnMissing(error)) throw error;
+    delete where.preferredPaymentMethod;
+    [leads, total] = await Promise.all([
+      prisma.lead.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: {
+          createdAt: 'desc',
         },
-      },
-    }),
-    prisma.lead.count({ where }),
-  ]);
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phoneNumber: true,
+              city: true,
+            },
+          },
+          followUps: {
+            where: { status: 'PENDING' },
+            orderBy: { followUpDate: 'asc' },
+            take: 1,
+          },
+        },
+      }),
+      prisma.lead.count({ where }),
+    ]);
+  }
 
   return {
     leads,

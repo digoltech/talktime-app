@@ -35,6 +35,12 @@ export function LeadCard({ item, onPress }: Props) {
       <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
         {[item.brand, item.model, item.color].filter(Boolean).join(' • ') || 'General inquiry'}
       </Text>
+      {!!item.preferredPaymentMethod && (
+        <Text className="text-xs text-violet-700 dark:text-violet-300 mt-1">
+          Preferred Payment: {item.preferredPaymentMethod}
+          {!!item.preferredPaymentBank ? ` (${item.preferredPaymentBank})` : ''}
+        </Text>
+      )}
       <View className="flex-row items-center justify-end mt-2">
         <MaterialIcons name="chevron-right" size={18} color="#9CA3AF" />
       </View>

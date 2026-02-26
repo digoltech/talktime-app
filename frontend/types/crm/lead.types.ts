@@ -13,12 +13,23 @@ export type InventoryType =
   | 'CABLE'
   | 'OTHER_INVENTORY';
 
+export type PreferredPaymentMethod =
+  | 'CREDIT_CARD'
+  | 'DEBIT_CARD'
+  | 'UPI'
+  | 'CASH'
+  | 'NET_BANKING'
+  | 'EMI'
+  | 'OTHER';
+
 export type Lead = {
   id: number;
   customerId: number;
   inventoryType?: InventoryType;
   inventoryId?: number;
   phoneVariantId?: number;
+  preferredPaymentMethod?: PreferredPaymentMethod | null;
+  preferredPaymentBank?: string | null;
   brand?: string;
   model?: string;
   color?: string;
@@ -40,6 +51,8 @@ export type CreateLeadInput = {
   inventoryType?: InventoryType;
   inventoryId?: number;
   phoneVariantId?: number;
+  preferredPaymentMethod?: PreferredPaymentMethod;
+  preferredPaymentBank?: string;
   brand?: string;
   model?: string;
   color?: string;

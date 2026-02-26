@@ -10,8 +10,10 @@ import {
   resendForgotPasswordOtp,
   resetPassword,
   refreshToken,
+  changePassword,
   logout,
 } from '../controllers/authController';
+import { authenticate } from '../middlewares/auth';
 import { authRateLimiter } from '../middlewares/rateLimiter';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
@@ -24,6 +26,7 @@ import {
   resendForgotPasswordOtpBodySchema,
   resetPasswordBodySchema,
   refreshTokenBodySchema,
+  changePasswordBodySchema,
 } from '../schemas/authSchema';
 
 const router = Router();
@@ -67,6 +70,12 @@ router.post(
 router.post('/reset-password', validateRequest({ body: resetPasswordBodySchema }), resetPassword);
 
 router.post('/refresh-token', validateRequest({ body: refreshTokenBodySchema }), refreshToken);
+router.post(
+  '/change-password',
+  authenticate,
+  validateRequest({ body: changePasswordBodySchema }),
+  changePassword
+);
 
 router.post('/logout', logout);
 

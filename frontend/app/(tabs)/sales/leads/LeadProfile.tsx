@@ -74,6 +74,12 @@ export default function LeadProfileScreen() {
               <Text className="text-sm text-gray-600 dark:text-gray-300 mt-2">
                 {[lead.brand, lead.model, lead.color].filter(Boolean).join(' • ')}
               </Text>
+              {!!lead.preferredPaymentMethod && (
+                <Text className="text-sm text-violet-700 dark:text-violet-300 mt-1">
+                  Preferred Payment: {lead.preferredPaymentMethod}
+                  {!!lead.preferredPaymentBank ? ` (${lead.preferredPaymentBank})` : ''}
+                </Text>
+              )}
             </View>
 
             <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Status</Text>
