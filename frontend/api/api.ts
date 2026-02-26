@@ -13,7 +13,7 @@ api.interceptors.response.use(
   response => {
     if (__DEV__) {
       console.log(
-        `API RESPONSE:\n` +
+          `API RESPONSE:\n` +
           `URL: ${response.config.url ?? 'unknown'}\n` +
           `Method: ${response.config.method ?? 'unknown'}\n` +
           `Status: ${response.status}\n`,
