@@ -90,3 +90,11 @@ export const getCustomersQuerySchema = z.object({
   state: z.string().max(50, 'State is too long').optional(),
   country: z.string().max(50, 'Country is too long').optional(),
 });
+
+export const exportCustomersSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().max(100, 'Search term is too long').optional(),
+  role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).optional(),
+  city: z.string().max(50, 'City is too long').optional(),
+  state: z.string().max(50, 'State is too long').optional(),
+});

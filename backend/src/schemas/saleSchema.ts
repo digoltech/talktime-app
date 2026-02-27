@@ -123,3 +123,19 @@ export const getSalesQuerySchema = z.object({
   model: z.string().max(100, 'Model name is too long').optional(),
   brandModel: z.string().max(100, 'Brand/model search term is too long').optional(),
 });
+
+export const exportSalesSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]).optional(),
+  inventoryType: z
+    .enum([InventoryType.NEW_PHONE, InventoryType.OLD_PHONE, InventoryType.OTHER_INVENTORY])
+    .optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  status: z.enum([SaleStatus.COMPLETED, SaleStatus.PENDING, SaleStatus.CANCELLED]).optional(),
+  customerName: z.string().max(100).optional(),
+  phoneNumber: z.string().max(20).optional(),
+  search: z.string().max(100).optional(),
+  storeId: z.number().int().positive().optional(),
+  employeeId: z.number().int().positive().optional(),
+});

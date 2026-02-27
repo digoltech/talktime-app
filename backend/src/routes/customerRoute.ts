@@ -4,6 +4,7 @@ import {
   createCustomer,
   updateCustomer,
   deleteCustomer,
+  exportCustomers,
   getCustomerById,
   getCustomers,
 } from '../controllers/customerController';
@@ -14,6 +15,7 @@ import {
   createCustomerBodySchema,
   updateCustomerBodySchema,
   customerParamsSchema,
+  exportCustomersSchema,
   getCustomersQuerySchema,
 } from '../schemas/customerSchema';
 
@@ -26,6 +28,13 @@ router.get(
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ query: getCustomersQuerySchema }),
   getCustomers
+);
+
+router.post(
+  '/export',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportCustomersSchema }),
+  exportCustomers
 );
 
 router.post(

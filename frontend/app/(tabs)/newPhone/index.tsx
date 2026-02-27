@@ -1,10 +1,11 @@
+import { debounce } from 'lodash';
 import { useRouter } from 'expo-router';
-import { useState, useEffect, useCallback } from 'react';
+import { useColorScheme } from 'nativewind';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Image } from 'react-native';
-import { useColorScheme } from 'nativewind';
-import { debounce } from 'lodash';
+import { useState, useEffect, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { notifyError } from '@/lib/toast';
 import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
@@ -13,8 +14,8 @@ import { NewPhone } from '@/types/newPhone.types';
 import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -59,7 +60,8 @@ export default function NewPhoneIndex() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
+  const isAdmin = role === 'ADMIN';
 
   const fetchPhones = async (resetPage: boolean = false) => {
     try {
@@ -200,6 +202,25 @@ export default function NewPhoneIndex() {
                 accessibilityLabel="Open filter options"
               />
             </View>
+            {isAdmin && (
+              <View className="mx-6 mb-6">
+                <AdminExportModal
+                  buttonLabel="Export New Phones"
+                  endpoint="/newPhones/export"
+                  filters={{
+                    ...(filters.availability ? { availability: filters.availability } : {}),
+                    ...(filters.baseColor ? { baseColor: filters.baseColor } : {}),
+                    ...(filters.baseRam ? { baseRam: filters.baseRam } : {}),
+                    ...(filters.baseStorage ? { baseStorage: filters.baseStorage } : {}),
+                    ...(filters.brand ? { brand: filters.brand } : {}),
+                    ...(filters.model ? { model: filters.model } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                  }}
+                  title="Export New Phones"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

@@ -18,6 +18,7 @@ import {
   getPhonesByBrand,
   getAllVariantsByPhoneId,
   getLiveStatus,
+  exportNewPhones,
 } from '../controllers/newPhoneController';
 import {
   permanentDeleteNewPhone,
@@ -34,6 +35,7 @@ import {
   getLowStockAlertsQuerySchema,
   getBrandCountQuerySchema,
   getPhonesByBrandParamsSchema,
+  exportNewPhonesSchema,
 } from '../schemas/newPhoneSchema';
 
 const router = express.Router();
@@ -63,6 +65,12 @@ router.get(
 );
 
 router.get('/live-status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLiveStatus);
+router.post(
+  '/export',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportNewPhonesSchema }),
+  exportNewPhones
+);
 
 router.post(
   '/add',

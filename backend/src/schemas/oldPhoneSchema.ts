@@ -137,3 +137,17 @@ export const getTotalPurchasesByDateRangeQuerySchema = z.object({
 export const getPurchaseStatusCountsQuerySchema = z.object({
   storeId: z.string().regex(/^\d+$/, 'Store ID must be a valid integer').optional(),
 });
+
+export const exportOldPhonesSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().max(100, 'Search term is too long').optional(),
+  brand: z.string().max(50, 'Brand is too long').optional(),
+  model: z.string().max(50, 'Model is too long').optional(),
+  color: z.string().max(50, 'Color is too long').optional(),
+  storage: z.string().max(20, 'Storage is too long').optional(),
+  ram: z.string().max(20, 'RAM is too long').optional(),
+  storeId: z.number().int().positive().optional(),
+  purchaseStatus: z.string().optional(),
+  isPurchased: z.enum(['true', 'false']).optional(),
+  condition: z.string().max(50, 'Condition is too long').optional(),
+});

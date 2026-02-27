@@ -11,6 +11,7 @@ import {
   paginatedResponse,
 } from '../utils/apiResponse';
 import { CustomerRole } from '../utils/constants';
+import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 
 const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
@@ -462,6 +463,106 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       },
       'Customers retrieved successfully'
     );
+  } catch (error) {
+    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const exportCustomers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { city, role, search, state, format } = req.body as {
+      city?: string;
+      format: 'csv' | 'xlsx' | 'json';
+      role?: string;
+      search?: string;
+      state?: string;
+    };
+
+    const where: Prisma.CustomerWhereInput = {};
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { phoneNumber: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { email: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { pinCode: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { district: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { city: { contains: search, mode: Prisma.QueryMode.insensitive } },
+      ];
+    }
+    if (role && (role === CustomerRole.CUSTOMER || role === CustomerRole.DEALER)) {
+      where.role = { equals: role };
+    }
+    if (city) {
+      where.city = { contains: city, mode: Prisma.QueryMode.insensitive };
+    }
+    if (state) {
+      where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
+    }
+
+    let customers;
+    try {
+      customers = await prisma.customer.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          state: true,
+          country: true,
+          role: true,
+          preferredPaymentMethod: true,
+          preferredPaymentBank: true,
+          createdAt: true,
+        } as any,
+      });
+    } catch (error) {
+      if (!isPreferredPaymentColumnMissing(error)) throw error;
+      customers = await prisma.customer.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          email: true,
+          address: true,
+          pinCode: true,
+          district: true,
+          city: true,
+          state: true,
+          country: true,
+          role: true,
+          createdAt: true,
+        },
+      });
+    }
+
+    const rows = customers.map((item) => ({
+      address: item.address ?? '',
+      city: item.city ?? '',
+      country: item.country ?? '',
+      createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : '',
+      customerId: item.id,
+      district: item.district ?? '',
+      email: item.email ?? '',
+      name: item.name,
+      phoneNumber: item.phoneNumber,
+      pinCode: item.pinCode ?? '',
+      preferredPaymentBank: (item as any).preferredPaymentBank ?? '',
+      preferredPaymentMethod: (item as any).preferredPaymentMethod ?? '',
+      role: item.role,
+      state: item.state ?? '',
+    }));
+
+    const payload = buildExportPayload(rows, format, 'customers-export');
+    successResponse(res, payload, 'Customers exported successfully');
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }

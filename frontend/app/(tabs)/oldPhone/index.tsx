@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
-import { useState, useEffect, useCallback } from 'react';
-import { FontAwesome } from '@expo/vector-icons';
-import { View, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
 import { debounce } from 'lodash';
+import { useRouter } from 'expo-router';
+import { View, Text } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { FontAwesome } from '@expo/vector-icons';
+import { useState, useEffect, useCallback } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { notifyError } from '@/lib/toast';
 import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
@@ -14,21 +15,22 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
+  ram: string;
   brand: string;
   model: string;
+  color: string;
   search: string;
   storeId: string;
-  color: string;
   storage: string;
-  ram: string;
-  purchaseStatus: string;
-  isPurchased: string;
-  condition: string;
-  [key: string]: string;
   isActive: string;
+  condition: string;
+  isPurchased: string;
+  [key: string]: string;
+  purchaseStatus: string;
 }
 
 const filterConfig = [
@@ -39,21 +41,21 @@ const filterConfig = [
   {
     key: 'purchaseStatus',
     label: 'Purchase Status',
-    type: 'select' as const,
     options: [
       { label: 'Pending', value: 'PENDING' },
       { label: 'Approved', value: 'APPROVED' },
       { label: 'Rejected', value: 'REJECTED' },
     ],
+    type: 'select' as const,
   },
   {
     key: 'isPurchased',
     label: 'Purchased',
-    type: 'select' as const,
     options: [
       { label: 'Yes', value: 'true' },
       { label: 'No', value: 'false' },
     ],
+    type: 'select' as const,
   },
   { key: 'ram', label: 'RAM', type: 'text' as const },
   { key: 'storage', label: 'Storage', type: 'text' as const },
@@ -61,11 +63,11 @@ const filterConfig = [
   {
     key: 'isActive',
     label: 'Active Status',
-    type: 'select' as const,
     options: [
       { label: 'Active', value: 'true' },
       { label: 'Inactive', value: 'false' },
     ],
+    type: 'select' as const,
   },
 ];
 
@@ -76,23 +78,24 @@ export default function OldPhoneIndex() {
   const [totalPages, setTotalPages] = useState(1);
   const [filters, setFilters] = useState<FilterState>({
     brand: '',
-    model: '',
-    search: '',
-    storeId: '',
     color: '',
-    storage: '',
-    ram: '',
-    purchaseStatus: '',
-    isPurchased: '',
     condition: '',
     isActive: '',
+    isPurchased: '',
+    model: '',
+    purchaseStatus: '',
+    ram: '',
+    search: '',
+    storage: '',
+    storeId: '',
   });
   const [searchInput, setSearchInput] = useState('');
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
+  const isAdmin = role === 'ADMIN';
 
   const fetchPhones = async (resetPage: boolean = false) => {
     try {
@@ -154,16 +157,16 @@ export default function OldPhoneIndex() {
   const clearFilters = () => {
     setFilters({
       brand: '',
-      model: '',
-      search: '',
-      storeId: '',
       color: '',
-      storage: '',
-      ram: '',
-      purchaseStatus: '',
-      isPurchased: '',
       condition: '',
       isActive: '',
+      isPurchased: '',
+      model: '',
+      purchaseStatus: '',
+      ram: '',
+      search: '',
+      storage: '',
+      storeId: '',
     });
     setSearchInput('');
     setFilterModalVisible(false);
@@ -255,16 +258,37 @@ export default function OldPhoneIndex() {
                 accessibilityLabel="Open filter options"
               />
             </View>
+            {isAdmin && (
+              <View className="mx-6 mb-6">
+                <AdminExportModal
+                  buttonLabel="Export Old Phones"
+                  endpoint="/oldPhones/export"
+                  filters={{
+                    ...(filters.brand ? { brand: filters.brand } : {}),
+                    ...(filters.color ? { color: filters.color } : {}),
+                    ...(filters.condition ? { condition: filters.condition } : {}),
+                    ...(filters.isPurchased ? { isPurchased: filters.isPurchased } : {}),
+                    ...(filters.model ? { model: filters.model } : {}),
+                    ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
+                    ...(filters.ram ? { ram: filters.ram } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.storage ? { storage: filters.storage } : {}),
+                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                  }}
+                  title="Export Old Phones"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}
               isDark={isDark}
               filterDisplay={{
+                isActive: value => (value === 'true' ? 'Active' : 'Inactive'),
                 isPurchased: value => (value === 'true' ? 'Purchased' : 'Not Purchased'),
                 purchaseStatus: value => value,
                 ram: value => `${value} RAM`,
                 storage: value => `${value} Storage`,
-                isActive: value => (value === 'true' ? 'Active' : 'Inactive'),
               }}
               onFilterRemove={key => handleFilterChange(key, '')}
             />

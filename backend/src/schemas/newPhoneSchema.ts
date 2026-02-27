@@ -253,3 +253,15 @@ export const getPhonesByBrandQuerySchema = z.object({
   storeId: z.string().regex(/^\d+$/, 'Store ID must be a valid integer').optional(),
   availability: z.enum(['true', 'false']).optional(),
 });
+
+export const exportNewPhonesSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().max(100, 'Search term is too long').optional(),
+  brand: z.string().max(50, 'Brand is too long').optional(),
+  model: z.string().max(50, 'Model is too long').optional(),
+  baseColor: z.string().max(50, 'Base Color is too long').optional(),
+  storeId: z.number().int().positive().optional(),
+  availability: z.enum(['true', 'false']).optional(),
+  baseRam: z.string().max(20, 'Base RAM is too long').optional(),
+  baseStorage: z.string().max(20, 'Base Storage is too long').optional(),
+});

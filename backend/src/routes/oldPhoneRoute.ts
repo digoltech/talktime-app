@@ -17,6 +17,8 @@ import {
   getOldPhoneById,
   getLiveStatus,
   getOldPhonesByBrand,
+  exportOldPhones,
+  exportPurchasedOldPhones,
 } from '../controllers/oldPhoneController';
 import { permanentDeleteOldPhone } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
@@ -33,6 +35,7 @@ import {
   deleteOldPhoneParamsSchema,
   getAllOldPhonesQuerySchema,
   getOldPhoneByIdParamsSchema,
+  exportOldPhonesSchema,
 } from '../schemas/oldPhoneSchema';
 
 const router = express.Router();
@@ -62,6 +65,18 @@ router.get(
 );
 
 router.get('/live-status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLiveStatus);
+router.post(
+  '/export',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportOldPhonesSchema }),
+  exportOldPhones
+);
+router.post(
+  '/export-purchased',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportOldPhonesSchema }),
+  exportPurchasedOldPhones
+);
 
 router.post(
   '/add',

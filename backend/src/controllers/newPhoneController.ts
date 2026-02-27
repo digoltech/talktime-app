@@ -3,6 +3,7 @@ import { Prisma, InventoryType } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 
 export const addNewPhone = async (req: Request, res: Response): Promise<void> => {
@@ -665,6 +666,91 @@ export const getAllNewPhone = async (req: Request, res: Response): Promise<void>
       limit: limitNumber,
       totalPages: Math.ceil(total / limitNumber),
     });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};
+
+export const exportNewPhones = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { availability, baseColor, baseRam, baseStorage, brand, format, model, search, storeId } =
+      req.body as {
+        availability?: string;
+        baseColor?: string;
+        baseRam?: string;
+        baseStorage?: string;
+        brand?: string;
+        format: 'csv' | 'xlsx' | 'json';
+        model?: string;
+        search?: string;
+        storeId?: number;
+      };
+
+    const where: Prisma.NewPhoneWhereInput = {
+      isActive: true,
+    };
+
+    if (search) {
+      const keywords = search.trim().split(/\s+/);
+      where.AND = keywords.map((word) => ({
+        OR: [
+          { brand: { contains: word, mode: 'insensitive' } },
+          { model: { contains: word, mode: 'insensitive' } },
+          { baseColor: { contains: word, mode: 'insensitive' } },
+          { variants: { some: { color: { contains: word, mode: 'insensitive' } } } },
+          { variants: { some: { storage: { contains: word, mode: 'insensitive' } } } },
+          { variants: { some: { ram: { contains: word, mode: 'insensitive' } } } },
+        ],
+      }));
+    }
+    if (brand) where.brand = { contains: brand, mode: Prisma.QueryMode.insensitive };
+    if (model) where.model = { contains: model, mode: Prisma.QueryMode.insensitive };
+    if (baseColor) where.baseColor = { contains: baseColor, mode: Prisma.QueryMode.insensitive };
+    if (baseStorage) where.baseStorage = { contains: baseStorage, mode: Prisma.QueryMode.insensitive };
+    if (baseRam) where.baseRam = { contains: baseRam, mode: Prisma.QueryMode.insensitive };
+    if (storeId) where.storeId = Number(storeId);
+    if (availability !== undefined && availability !== '') where.availability = availability === 'true';
+
+    const newPhones = await prisma.newPhone.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        brand: true,
+        model: true,
+        baseRam: true,
+        baseStorage: true,
+        baseColor: true,
+        basePrice: true,
+        totalStock: true,
+        availability: true,
+        store: { select: { id: true, name: true } },
+        addedBy: { select: { id: true, name: true } },
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const rows = newPhones.map((item) => ({
+      addedById: item.addedBy?.id ?? '',
+      addedByName: item.addedBy?.name ?? '',
+      availability: item.availability,
+      baseColor: item.baseColor,
+      basePrice: item.basePrice,
+      baseRam: item.baseRam,
+      baseStorage: item.baseStorage,
+      brand: item.brand,
+      createdAt: new Date(item.createdAt).toISOString(),
+      model: item.model,
+      phoneId: item.id,
+      storeId: item.store?.id ?? '',
+      storeName: item.store?.name ?? '',
+      totalStock: item.totalStock,
+      updatedAt: new Date(item.updatedAt).toISOString(),
+    }));
+
+    const payload = buildExportPayload(rows, format, 'new-phones-export');
+    res.status(200).json({ message: 'New phones exported successfully', data: payload });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }

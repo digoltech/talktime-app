@@ -8,6 +8,7 @@ import { prisma } from '../configs/database';
 import { createAdminTask, resolveTaskByRelatedEntity } from '../services/adminTaskService';
 import { logActivity } from '../services/auditService';
 import { NotificationType } from '../utils/constants';
+import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 import { notify } from '../workers/notifications/notificationFactory';
 
@@ -664,6 +665,129 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }
+};
+
+export const exportOldPhones = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      brand,
+      color,
+      condition,
+      format,
+      isPurchased,
+      model,
+      purchaseStatus,
+      ram,
+      search,
+      storage,
+      storeId,
+    } = req.body as {
+      brand?: string;
+      color?: string;
+      condition?: string;
+      format: 'csv' | 'xlsx' | 'json';
+      isPurchased?: string;
+      model?: string;
+      purchaseStatus?: string;
+      ram?: string;
+      search?: string;
+      storage?: string;
+      storeId?: number;
+    };
+
+    const where: Prisma.OldPhoneWhereInput = { isActive: true };
+
+    if (search) {
+      const keywords = search.trim().split(/\s+/);
+      where.AND = keywords.map((word) => ({
+        OR: [
+          { brand: { contains: word, mode: 'insensitive' } },
+          { model: { contains: word, mode: 'insensitive' } },
+          { color: { contains: word, mode: 'insensitive' } },
+          { storage: { contains: word, mode: 'insensitive' } },
+          { ram: { contains: word, mode: 'insensitive' } },
+          { imei: { contains: word, mode: 'insensitive' } },
+          { condition: { contains: word, mode: 'insensitive' } },
+        ],
+      }));
+    }
+    if (brand) where.brand = { contains: brand, mode: Prisma.QueryMode.insensitive };
+    if (model) where.model = { contains: model, mode: Prisma.QueryMode.insensitive };
+    if (color) where.color = { contains: color, mode: Prisma.QueryMode.insensitive };
+    if (storage) where.storage = { contains: storage, mode: Prisma.QueryMode.insensitive };
+    if (ram) where.ram = { contains: ram, mode: Prisma.QueryMode.insensitive };
+    if (storeId) where.storeId = Number(storeId);
+    if (isPurchased !== undefined && isPurchased !== '') where.isPurchased = isPurchased === 'true';
+    if (condition) where.condition = { contains: condition, mode: Prisma.QueryMode.insensitive };
+
+    if (purchaseStatus && purchaseStatus.trim().length > 0) {
+      const requested = purchaseStatus
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter((s): s is keyof typeof PurchaseStatus => s in PurchaseStatus)
+        .map((s) => PurchaseStatus[s]);
+      if (requested.length > 0) {
+        where.purchaseStatus = { in: requested };
+      }
+    }
+
+    const oldPhones = await prisma.oldPhone.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        imei: true,
+        brand: true,
+        model: true,
+        color: true,
+        storage: true,
+        ram: true,
+        condition: true,
+        purchaseStatus: true,
+        isPurchased: true,
+        finalPurchasePrice: true,
+        basePrice: true,
+        createdAt: true,
+        updatedAt: true,
+        store: { select: { id: true, name: true } },
+        customer: { select: { id: true, name: true } },
+      },
+    });
+
+    const rows = oldPhones.map((item) => ({
+      basePrice: item.basePrice ?? '',
+      brand: item.brand,
+      color: item.color ?? '',
+      condition: item.condition ?? '',
+      createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : '',
+      customerId: item.customer?.id ?? '',
+      customerName: item.customer?.name ?? '',
+      finalPurchasePrice: item.finalPurchasePrice ?? '',
+      imei: item.imei ?? '',
+      isPurchased: item.isPurchased,
+      model: item.model,
+      oldPhoneId: item.id,
+      purchaseStatus: item.purchaseStatus,
+      ram: item.ram ?? '',
+      storage: item.storage ?? '',
+      storeId: item.store?.id ?? '',
+      storeName: item.store?.name ?? '',
+      updatedAt: item.updatedAt ? new Date(item.updatedAt).toISOString() : '',
+    }));
+
+    const payload = buildExportPayload(rows, format, 'old-phones-export');
+    res.status(200).json({ message: 'Old phones exported successfully', data: payload });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};
+
+export const exportPurchasedOldPhones = async (req: Request, res: Response): Promise<void> => {
+  req.body = {
+    ...req.body,
+    isPurchased: 'true',
+  };
+  await exportOldPhones(req, res);
 };
 
 export const getOldPhoneById = async (req: Request, res: Response): Promise<void> => {

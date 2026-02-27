@@ -15,10 +15,11 @@ import {
   createOtherInventorySale,
   bulkAddOtherInventorySales,
   getOtherInventorySales,
+  exportSales,
 } from '../controllers/saleController';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
-import { updateSaleBodySchema, saleParamsSchema, getSalesQuerySchema } from '../schemas/saleSchema';
+import { updateSaleBodySchema, saleParamsSchema, getSalesQuerySchema, exportSalesSchema } from '../schemas/saleSchema';
 
 const router = express.Router();
 
@@ -30,6 +31,12 @@ router.get(
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ query: getSalesQuerySchema }),
   getAllSales
+);
+router.post(
+  '/export',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportSalesSchema }),
+  exportSales
 );
 
 // ==================== OLD PHONE SALES ====================

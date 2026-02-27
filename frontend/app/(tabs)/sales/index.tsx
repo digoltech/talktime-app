@@ -1,10 +1,10 @@
 // screens/sales/index.tsx (your SalesIndex)
 import { debounce } from 'lodash';
 import { useRouter } from 'expo-router';
-import { Pressable, View, Text } from 'react-native';
 import { useColorScheme } from 'nativewind';
-import { useState, useEffect, useCallback } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Pressable, View, Text } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyError } from '@/lib/toast';
@@ -12,14 +12,15 @@ import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
+import leadsService from '@/services/crm/leads.service';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { CommonHeader } from '@/components/common/CommonHeader';
-import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { PaginationControls } from '@/components/common/PaginationControls';
-import leadsService from '@/services/crm/leads.service';
 import followUpsService from '@/services/crm/followUps.service';
+import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import notificationsService from '@/services/crm/notifications.service';
+import { PaginationControls } from '@/components/common/PaginationControls';
 import { InventoryType, PaymentMethod, SaleStatus } from '@/types/sale.types';
 
 export type UISale = {
@@ -139,6 +140,7 @@ export default function SalesIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const isEmployee = role === 'EMPLOYEE';
+  const isAdmin = role === 'ADMIN';
 
   const fetchSales = useCallback(async () => {
     if (!accessToken) return;
@@ -274,7 +276,9 @@ export default function SalesIndex() {
                   </View>
                   <View className="flex-1 mr-2 bg-gray-100 dark:bg-gray-800 rounded-xl p-3">
                     <Text className="text-xs text-gray-500 dark:text-gray-400">Pending Follow-ups</Text>
-                    <Text className="text-xl font-bold text-gray-900 dark:text-white">{employeeCrm.pendingFollowUps}</Text>
+                    <Text className="text-xl font-bold text-gray-900 dark:text-white">
+                      {employeeCrm.pendingFollowUps}
+                    </Text>
                   </View>
                   <View className="flex-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-3">
                     <Text className="text-xs text-gray-500 dark:text-gray-400">Unread Alerts</Text>
@@ -344,6 +348,22 @@ export default function SalesIndex() {
               onPress={() => setFilterModalVisible(true)}
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
+            {isAdmin && (
+              <View className="mb-4 mx-4">
+                <AdminExportModal
+                  buttonLabel="Export Sales"
+                  endpoint="/sales/export"
+                  filters={{
+                    ...(filters.inventoryType ? { inventoryType: filters.inventoryType } : {}),
+                    ...(filters.paymentMethod ? { paymentMethod: filters.paymentMethod } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.status ? { status: filters.status } : {}),
+                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                  }}
+                  title="Export Sales"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

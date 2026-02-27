@@ -11,6 +11,7 @@ import type { Request, Response } from 'express';
 import { prisma } from '../configs/database';
 import { handleCRMEvent, CRMEvent } from '../services/crm/crmEventService';
 import { InventoryType, PaymentMethod, SaleStatus } from '../utils/constants';
+import { buildExportPayload } from '../utils/exportFile';
 
 type InventoryModel = NewPhone | OldPhone | OtherInventory | PhoneVariant;
 
@@ -1624,6 +1625,119 @@ export const getAllSales = async (req: Request, res: Response): Promise<void> =>
       limit: limitNumber,
       totalPages,
     });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};
+
+export const exportSales = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      customerName,
+      employeeId,
+      endDate,
+      format,
+      inventoryType,
+      paymentMethod,
+      phoneNumber,
+      search,
+      startDate,
+      status,
+      storeId,
+    } = req.body as {
+      customerName?: string;
+      employeeId?: number;
+      endDate?: string;
+      format: 'csv' | 'xlsx' | 'json';
+      inventoryType?: string;
+      paymentMethod?: string;
+      phoneNumber?: string;
+      search?: string;
+      startDate?: string;
+      status?: string;
+      storeId?: number;
+    };
+
+    const where: Prisma.SaleWhereInput = { isActive: true };
+
+    if (startDate || endDate) {
+      const createdAt: Prisma.DateTimeFilter = {};
+      if (startDate) createdAt.gte = new Date(`${startDate}T00:00:00.000`);
+      if (endDate) createdAt.lte = new Date(`${endDate}T23:59:59.999`);
+      where.createdAt = createdAt;
+    }
+    if (inventoryType && Object.values(InventoryType).includes(inventoryType as any)) {
+      where.inventoryType = inventoryType as any;
+    }
+    if (paymentMethod && Object.values(PaymentMethod).includes(paymentMethod as any)) {
+      where.paymentMethod = paymentMethod as any;
+    }
+    if (status && Object.values(SaleStatus).includes(status as any)) {
+      where.status = status as any;
+    }
+    if (storeId) {
+      where.storeId = Number(storeId);
+    }
+    if (employeeId) {
+      where.employeeId = Number(employeeId);
+    }
+
+    if (customerName || phoneNumber) {
+      where.customer = {
+        ...(customerName ? { name: { contains: customerName, mode: 'insensitive' } } : {}),
+        ...(phoneNumber ? { phoneNumber: { contains: phoneNumber, mode: 'insensitive' } } : {}),
+      };
+    } else if (search) {
+      where.customer = {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { phoneNumber: { contains: search, mode: 'insensitive' } },
+        ],
+      };
+    }
+
+    const sales = await prisma.sale.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        createdAt: true,
+        updatedAt: true,
+        paymentMethod: true,
+        totalPrice: true,
+        quantity: true,
+        status: true,
+        inventoryType: true,
+        inventoryId: true,
+        phoneVariantId: true,
+        customer: { select: { id: true, name: true, phoneNumber: true } },
+        store: { select: { id: true, name: true } },
+        employee: { select: { id: true, name: true } },
+      },
+    });
+
+    const rows = sales.map((item) => ({
+      createdAt: new Date(item.createdAt).toISOString(),
+      customerId: item.customer?.id ?? '',
+      customerName: item.customer?.name ?? '',
+      customerPhone: item.customer?.phoneNumber ?? '',
+      employeeId: item.employee?.id ?? '',
+      employeeName: item.employee?.name ?? '',
+      inventoryId: item.inventoryId ?? '',
+      inventoryType: item.inventoryType ?? '',
+      paymentMethod: item.paymentMethod,
+      phoneVariantId: item.phoneVariantId ?? '',
+      quantity: item.quantity,
+      saleId: item.id,
+      status: item.status,
+      storeId: item.store?.id ?? '',
+      storeName: item.store?.name ?? '',
+      totalPrice: item.totalPrice,
+      updatedAt: new Date(item.updatedAt).toISOString(),
+    }));
+
+    const payload = buildExportPayload(rows, format, 'sales-export');
+    res.status(200).json({ message: 'Sales exported successfully', data: payload });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }

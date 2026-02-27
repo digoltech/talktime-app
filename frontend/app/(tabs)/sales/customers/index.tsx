@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
+import { Alert, View } from 'react-native';
 import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import { Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
@@ -14,6 +15,7 @@ import { CustomerItem } from '@/components/sale/CustomerItem';
 import { Customer, CustomerRole } from '@/types/customer.types';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -53,7 +55,8 @@ export default function CustomerIndex() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
+  const isAdmin = role === 'ADMIN';
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -139,6 +142,21 @@ export default function CustomerIndex() {
               onPress={() => setFilterModalVisible(true)}
               style={{ marginBottom: 24, marginHorizontal: 24 }}
             />
+            {isAdmin && (
+              <View className="mb-4 mx-4">
+                <AdminExportModal
+                  buttonLabel="Export Customers"
+                  endpoint="/customers/export"
+                  filters={{
+                    ...(filters.city ? { city: filters.city } : {}),
+                    ...(filters.role ? { role: filters.role } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.state ? { state: filters.state } : {}),
+                  }}
+                  title="Export Customers"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}
@@ -162,9 +180,9 @@ export default function CustomerIndex() {
         visible={filterModalVisible}
         filters={{
           city: filters.city || '',
-          state: filters.state || '',
-          search: filters.search || '',
           role: filters.role || '',
+          search: filters.search || '',
+          state: filters.state || '',
         }}
         filterConfig={filterConfig}
         handleFilterChange={handleFilterChange}
