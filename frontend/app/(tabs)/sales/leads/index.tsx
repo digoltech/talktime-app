@@ -11,6 +11,8 @@ import { LeadCard } from '@/components/crm/LeadCard';
 import leadsService from '@/services/crm/leads.service';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { LeadExportModal } from '@/components/crm/LeadExportModal';
+import { LeadImportModal } from '@/components/crm/LeadImportModal';
 
 export default function LeadsScreen() {
   const router = useRouter();
@@ -47,6 +49,8 @@ export default function LeadsScreen() {
         >
           <Text className="text-white font-semibold">Add Lead</Text>
         </Pressable>
+        <LeadImportModal onImported={load} />
+        <LeadExportModal />
       </View>
 
       {loading ? (

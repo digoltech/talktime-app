@@ -1,8 +1,10 @@
+import { InventoryType as PrismaInventoryType } from '@prisma/client';
 import type { Request, Response } from 'express';
+import XLSX from 'xlsx';
 
 import { prisma } from '../configs/database';
 import { createAutoFollowUp } from '../services/crm/followUpService';
-import { createLeadService, listLeadsService } from '../services/crm/leadService';
+import { createLeadService, listLeadsForExportService, listLeadsService } from '../services/crm/leadService';
 import {
   successResponse,
   createdResponse,
@@ -11,6 +13,164 @@ import {
   badRequestResponse,
   unauthorizedResponse,
 } from '../utils/apiResponse';
+import { PreferredPaymentMethod } from '../utils/constants';
+
+interface LeadImportRow {
+  customerId?: number;
+  customerPhone?: string;
+  phoneNumber?: string;
+  phone?: string;
+  customerName?: string;
+  name?: string;
+  brand?: string;
+  model?: string;
+  color?: string;
+  inventoryType?: string;
+  inventoryId?: number;
+  phoneVariantId?: number;
+  nextFollowUp?: string;
+  preferredPaymentMethod?: string;
+  preferredPaymentBank?: string;
+}
+
+type PreferredPaymentMethodValue =
+  (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
+type LeadExportFormat = 'csv' | 'xlsx' | 'json';
+
+type LeadImportRecord = LeadImportRow & Record<string, unknown>;
+
+interface LeadExportEntity {
+  id: number;
+  status: string;
+  inventoryType?: string | null;
+  inventoryId?: number | null;
+  phoneVariantId?: number | null;
+  brand?: string | null;
+  model?: string | null;
+  color?: string | null;
+  preferredPaymentMethod?: string | null;
+  preferredPaymentBank?: string | null;
+  nextFollowUp?: Date | string | null;
+  createdAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+  customer?: {
+    id?: number | null;
+    name?: string | null;
+    phoneNumber?: string | null;
+    city?: string | null;
+  } | null;
+  followUps?: { storeId?: number | null }[] | null;
+}
+
+const allowedInventoryTypes = new Set<string>(Object.values(PrismaInventoryType));
+const allowedPreferredPaymentMethods = new Set<string>(Object.values(PreferredPaymentMethod));
+
+const normalizePhone = (value: unknown): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  const cleaned = String(value).replace(/[^\d]/g, '');
+  if (!cleaned) return undefined;
+  if (cleaned.length > 10) return cleaned.slice(-10);
+  return cleaned;
+};
+
+const toOptionalNumber = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === '') return undefined;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return undefined;
+  return num;
+};
+
+const toOptionalString = (value: unknown): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  const s = String(value).trim();
+  return s ? s : undefined;
+};
+
+const normalizePreferredPaymentMethod = (value: unknown): PreferredPaymentMethodValue | undefined => {
+  const s = toOptionalString(value);
+  if (!s) return undefined;
+  const normalized = s.toUpperCase().replace(/[\s-]+/g, '_');
+  return allowedPreferredPaymentMethods.has(normalized)
+    ? (normalized as PreferredPaymentMethodValue)
+    : undefined;
+};
+
+const normalizeInventoryType = (value: unknown): PrismaInventoryType | undefined => {
+  const s = toOptionalString(value);
+  if (!s) return undefined;
+  const normalized = s.toUpperCase().replace(/[\s-]+/g, '_');
+  return allowedInventoryTypes.has(normalized) ? (normalized as PrismaInventoryType) : undefined;
+};
+
+const parseLeadImportRows = (fileName: string, contentBase64: string): LeadImportRecord[] => {
+  const lower = fileName.toLowerCase();
+  const buffer = Buffer.from(contentBase64, 'base64');
+
+  if (lower.endsWith('.json')) {
+    const parsed = JSON.parse(buffer.toString('utf8'));
+    if (Array.isArray(parsed)) return parsed as LeadImportRecord[];
+    if (parsed && Array.isArray(parsed.leads)) return parsed.leads as LeadImportRecord[];
+    throw new Error('JSON must be an array or { leads: [] }');
+  }
+
+  if (lower.endsWith('.csv') || lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+    const workbook = XLSX.read(buffer, { type: 'buffer' });
+    const firstSheet = workbook.SheetNames[0];
+    if (!firstSheet) return [];
+    const sheet = workbook.Sheets[firstSheet];
+    const rows = XLSX.utils.sheet_to_json<LeadImportRecord>(sheet, { defval: '' });
+    return rows;
+  }
+
+  throw new Error('Unsupported file type. Use CSV, XLSX, XLS, or JSON');
+};
+
+const formatLeadRowsForExport = (leads: LeadExportEntity[]) =>
+  leads.map(lead => ({
+    leadId: lead.id,
+    status: lead.status,
+    inventoryType: lead.inventoryType ?? '',
+    inventoryId: lead.inventoryId ?? '',
+    phoneVariantId: lead.phoneVariantId ?? '',
+    brand: lead.brand ?? '',
+    model: lead.model ?? '',
+    color: lead.color ?? '',
+    customerId: lead.customer?.id ?? '',
+    customerName: lead.customer?.name ?? '',
+    customerPhone: lead.customer?.phoneNumber ?? '',
+    customerCity: lead.customer?.city ?? '',
+    preferredPaymentMethod: lead.preferredPaymentMethod ?? '',
+    preferredPaymentBank: lead.preferredPaymentBank ?? '',
+    nextFollowUp: lead.nextFollowUp ? new Date(lead.nextFollowUp).toISOString() : '',
+    followUpStoreIds: Array.isArray(lead.followUps)
+      ? lead.followUps.map(f => f.storeId).filter(Boolean).join(',')
+      : '',
+    createdAt: lead.createdAt ? new Date(lead.createdAt).toISOString() : '',
+    updatedAt: lead.updatedAt ? new Date(lead.updatedAt).toISOString() : '',
+  }));
+
+const buildExportFile = (rows: Record<string, unknown>[], format: LeadExportFormat) => {
+  if (format === 'json') {
+    const buffer = Buffer.from(JSON.stringify(rows, null, 2), 'utf8');
+    return { content: buffer, extension: 'json', mimeType: 'application/json' };
+  }
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Leads');
+
+  if (format === 'csv') {
+    const content = XLSX.write(workbook, { type: 'buffer', bookType: 'csv' });
+    return { content, extension: 'csv', mimeType: 'text/csv' };
+  }
+
+  const content = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  return {
+    content,
+    extension: 'xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  };
+};
 
 export const createLead = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -50,28 +210,216 @@ export const createLead = async (req: Request, res: Response): Promise<void> => 
       followUpDate,
       note: 'Auto follow-up after lead creation',
     });
-  } catch(error){
-    errorResponse(res, 'Failed to create lead', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to create lead', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const importLeads = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId, isActive: true },
+    });
+
+    if (!user || !user.storeId) {
+      badRequestResponse(res, 'Invalid user or store not assigned');
+      return;
+    }
+
+    const { contentBase64, fileName } = req.body as { fileName: string; contentBase64: string };
+    const rows = parseLeadImportRows(fileName, contentBase64);
+
+    if (!rows.length) {
+      badRequestResponse(res, 'No rows found in import file');
+      return;
+    }
+
+    let created = 0;
+    let failed = 0;
+    const errors: { index: number; message: string }[] = [];
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+
+      try {
+        const customerIdFromFile = toOptionalNumber(row.customerId);
+        let customerId = customerIdFromFile;
+
+        if (!customerId) {
+          const phone = normalizePhone(row.customerPhone || row.phoneNumber || row.phone);
+
+          if (!phone) {
+            throw new Error('Missing customerId or customer phone');
+          }
+
+          const existingCustomer = await prisma.customer.findUnique({
+            where: { phoneNumber: phone },
+            select: { id: true },
+          });
+
+          if (existingCustomer) {
+            customerId = existingCustomer.id;
+          } else {
+            const customerName =
+              toOptionalString(row.customerName || row.name) ||
+              `Imported Customer ${phone}`;
+
+            const customer = await prisma.customer.create({
+              data: {
+                name: customerName,
+                phoneNumber: phone,
+              },
+              select: { id: true },
+            });
+            customerId = customer.id;
+          }
+        }
+
+        if (!customerId) {
+          throw new Error('Could not resolve customer');
+        }
+
+        const nextFollowUpString = toOptionalString(row.nextFollowUp);
+        if (nextFollowUpString) {
+          const parsedDate = new Date(nextFollowUpString);
+          if (Number.isNaN(parsedDate.getTime())) {
+            throw new Error('Invalid nextFollowUp date');
+          }
+        }
+
+        await createLeadService({
+          customerId,
+          storeId: user.storeId,
+          createdById: userId,
+          brand: toOptionalString(row.brand),
+          model: toOptionalString(row.model),
+          color: toOptionalString(row.color),
+          inventoryType: normalizeInventoryType(row.inventoryType),
+          inventoryId: toOptionalNumber(row.inventoryId),
+          phoneVariantId: toOptionalNumber(row.phoneVariantId),
+          nextFollowUp: nextFollowUpString,
+          preferredPaymentMethod: normalizePreferredPaymentMethod(row.preferredPaymentMethod),
+          preferredPaymentBank: toOptionalString(row.preferredPaymentBank),
+        });
+
+        created += 1;
+      } catch (error) {
+        failed += 1;
+        errors.push({
+          index: i + 1,
+          message: error instanceof Error ? error.message : 'Unknown import error',
+        });
+      }
+    }
+
+    successResponse(
+      res,
+      {
+        totalRows: rows.length,
+        created,
+        failed,
+        errors: errors.slice(0, 100),
+      },
+      'Lead import completed'
+    );
+  } catch (error) {
+    errorResponse(res, 'Failed to import leads', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
 export const listLeads = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { page = '1', limit = '15', status, preferredPaymentMethod, storeId, followUpDue, search } = req.query;
+    const {
+      page = '1',
+      limit = '15',
+      status,
+      preferredPaymentMethod,
+      storeId,
+      followUpDue,
+      search,
+      inventoryType,
+      dateFrom,
+      dateTo,
+    } = req.query;
 
     const result = await listLeadsService({
       page: Number(page),
       limit: Number(limit),
       status: status as string,
-      preferredPaymentMethod: preferredPaymentMethod as any,
+      preferredPaymentMethod: preferredPaymentMethod as PreferredPaymentMethodValue | undefined,
       storeId: storeId ? Number(storeId) : undefined,
       followUpDue: followUpDue === 'true',
       search: search as string,
+      inventoryType: inventoryType as PrismaInventoryType | undefined,
+      dateFrom: dateFrom as string | undefined,
+      dateTo: dateTo as string | undefined,
     });
 
     successResponse(res, result, 'Leads retrieved successfully');
-  } catch(error){
-    errorResponse(res, 'Failed to fetch leads', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to fetch leads', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const exportLeads = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      format,
+      status,
+      inventoryType,
+      storeId,
+      preferredPaymentMethod,
+      followUpDue,
+      search,
+      dateFrom,
+      dateTo,
+    } = req.body as {
+      format: LeadExportFormat;
+      status?: string;
+      inventoryType?: PrismaInventoryType;
+      storeId?: number;
+      preferredPaymentMethod?: PreferredPaymentMethodValue;
+      followUpDue?: boolean;
+      search?: string;
+      dateFrom?: string;
+      dateTo?: string;
+    };
+
+    const leads = await listLeadsForExportService({
+      status,
+      inventoryType,
+      storeId,
+      preferredPaymentMethod,
+      followUpDue,
+      search,
+      dateFrom,
+      dateTo,
+    });
+
+    const rows = formatLeadRowsForExport(leads);
+    const exportedAt = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+    const file = buildExportFile(rows, format);
+    const fileName = `leads-export-${exportedAt}.${file.extension}`;
+
+    successResponse(
+      res,
+      {
+        fileName,
+        mimeType: file.mimeType,
+        contentBase64: file.content.toString('base64'),
+        totalRows: rows.length,
+      },
+      'Leads exported successfully'
+    );
+  } catch (error) {
+    errorResponse(res, 'Failed to export leads', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -98,8 +446,8 @@ export const getLeadById = async (req: Request, res: Response): Promise<void> =>
     }
 
     successResponse(res, lead, 'Lead retrieved successfully');
-  } catch(error){
-    errorResponse(res, 'Failed to fetch lead', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to fetch lead', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -169,8 +517,8 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
     }
 
     successResponse(res, lead, 'Lead status updated');
-  } catch(error){
-    errorResponse(res, 'Failed to update lead status', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to update lead status', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -185,6 +533,21 @@ export const updateLeadFollowUp = async (req: Request, res: Response): Promise<v
       return;
     }
 
+    const user = await prisma.user.findUnique({
+      where: { id: userId, isActive: true },
+      select: { storeId: true },
+    });
+    if (!user?.storeId) {
+      badRequestResponse(res, 'Invalid user or store not assigned');
+      return;
+    }
+
+    const nextDate = new Date(followUpDate);
+    if (Number.isNaN(nextDate.getTime())) {
+      badRequestResponse(res, 'Invalid follow-up date');
+      return;
+    }
+
     const lead = await prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) {
       notFoundResponse(res, 'Lead not found');
@@ -194,7 +557,7 @@ export const updateLeadFollowUp = async (req: Request, res: Response): Promise<v
     await prisma.$transaction([
       prisma.lead.update({
         where: { id: leadId },
-        data: { nextFollowUp: new Date(followUpDate) },
+        data: { nextFollowUp: nextDate },
       }),
       prisma.followUp.create({
         data: {
@@ -202,17 +565,17 @@ export const updateLeadFollowUp = async (req: Request, res: Response): Promise<v
           leadId,
           createdById: userId,
           assignedToId: userId,
-          followUpDate: new Date(followUpDate),
+          followUpDate: nextDate,
           status: 'PENDING',
           note,
-          storeId: 1, // derive from user if needed
+          storeId: user.storeId,
         },
       }),
     ]);
 
     successResponse(res, null, 'Follow-up scheduled successfully');
-  } catch(error){
-    errorResponse(res, 'Failed to update follow-up', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to update follow-up', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -224,7 +587,7 @@ export const deleteLead = async (req: Request, res: Response): Promise<void> => 
       where: { id: leadId },
     });
     successResponse(res, { id: leadId }, 'Lead deleted successfully');
-  } catch(error){
-    errorResponse(res, 'Failed to delete lead', 500, 'INTERNAL_ERROR', error as Error) ;
+  } catch (error) {
+    errorResponse(res, 'Failed to delete lead', 500, 'INTERNAL_ERROR', error as Error);
   }
 };

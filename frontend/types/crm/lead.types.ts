@@ -13,14 +13,7 @@ export type InventoryType =
   | 'CABLE'
   | 'OTHER_INVENTORY';
 
-export type PreferredPaymentMethod =
-  | 'CREDIT_CARD'
-  | 'DEBIT_CARD'
-  | 'UPI'
-  | 'CASH'
-  | 'NET_BANKING'
-  | 'EMI'
-  | 'OTHER';
+export type PreferredPaymentMethod = 'CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER';
 
 export type Lead = {
   id: number;
@@ -58,4 +51,17 @@ export type CreateLeadInput = {
   color?: string;
   note?: string;
   nextFollowUp?: string;
+};
+
+export type LeadExportFormat = 'csv' | 'xlsx' | 'json';
+
+export type LeadExportFilters = {
+  status?: string;
+  inventoryType?: InventoryType;
+  storeId?: number;
+  preferredPaymentMethod?: PreferredPaymentMethod;
+  followUpDue?: boolean;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 };

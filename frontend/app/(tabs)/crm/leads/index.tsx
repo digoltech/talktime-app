@@ -7,9 +7,11 @@ import type { Lead } from '@/types/crm/lead.types';
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import { LeadCard } from '@/components/crm/LeadCard';
-import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import leadsService from '@/services/crm/leads.service';
+import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { LeadExportModal } from '@/components/crm/LeadExportModal';
+import { LeadImportModal } from '@/components/crm/LeadImportModal';
 
 export default function LeadsScreen() {
   const router = useRouter();
@@ -37,7 +39,6 @@ export default function LeadsScreen() {
 
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-
       <View className="px-4 pb-3 flex-row">
         <Pressable
           className="bg-violet-600 px-4 py-3 rounded-lg"
@@ -45,6 +46,8 @@ export default function LeadsScreen() {
         >
           <Text className="text-white font-semibold">Add Lead</Text>
         </Pressable>
+        <LeadImportModal onImported={load} />
+        <LeadExportModal />
       </View>
 
       {loading ? (

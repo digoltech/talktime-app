@@ -94,7 +94,10 @@ const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
 
 export async function createLeadService(data: CreateLeadInput) {
   return prisma.$transaction(async (tx) => {
-    let customer: { preferredPaymentMethod?: string | null; preferredPaymentBank?: string | null } | null = null;
+    let customer: {
+      preferredPaymentMethod?: string | null;
+      preferredPaymentBank?: string | null;
+    } | null = null;
     try {
       customer = await tx.customer.findUnique({
         where: { id: data.customerId },
@@ -110,8 +113,10 @@ export async function createLeadService(data: CreateLeadInput) {
       inventoryType: data.inventoryType,
       inventoryId: data.inventoryId,
       phoneVariantId: data.phoneVariantId,
-      preferredPaymentMethod: data.preferredPaymentMethod ?? customer?.preferredPaymentMethod ?? undefined,
-      preferredPaymentBank: data.preferredPaymentBank ?? customer?.preferredPaymentBank ?? undefined,
+      preferredPaymentMethod:
+        data.preferredPaymentMethod ?? customer?.preferredPaymentMethod ?? undefined,
+      preferredPaymentBank:
+        data.preferredPaymentBank ?? customer?.preferredPaymentBank ?? undefined,
       brand: data.brand,
       model: data.model,
       color: data.color,
@@ -173,42 +178,48 @@ export async function createLeadService(data: CreateLeadInput) {
 }
 
 interface ListLeadQuery {
-  page: number;
-  limit: number;
   status?: string;
   preferredPaymentMethod?: (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
   storeId?: number;
   followUpDue?: boolean;
   search?: string;
+  inventoryType?: keyof typeof InventoryType;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
-export async function listLeadsService(query: ListLeadQuery) {
-  const { page, limit, status, preferredPaymentMethod, storeId, followUpDue, search } = query;
-  const skip = (page - 1) * limit;
+interface ListLeadsPaginatedQuery extends ListLeadQuery {
+  page: number;
+  limit: number;
+}
 
-   
+const buildLeadWhere = (query: ListLeadQuery) => {
+  const { status, preferredPaymentMethod, storeId, followUpDue, search, inventoryType, dateFrom, dateTo } =
+    query;
   const where: any = {};
 
   if (status) {
     where.status = status;
   }
-  if (preferredPaymentMethod) where.preferredPaymentMethod = preferredPaymentMethod;
-
+  if (preferredPaymentMethod) {
+    where.preferredPaymentMethod = preferredPaymentMethod;
+  }
+  if (inventoryType) {
+    where.inventoryType = inventoryType;
+  }
   if (storeId) {
-    where.customer = {
-      ...where.customer,
-      sales: {
-        some: { storeId },
+    where.followUps = {
+      some: {
+        storeId,
+        isActive: true,
       },
     };
   }
-
   if (followUpDue) {
     where.nextFollowUp = {
       lte: new Date(),
     };
   }
-
   if (search) {
     where.OR = [
       { brand: { contains: search, mode: 'insensitive' } },
@@ -225,6 +236,20 @@ export async function listLeadsService(query: ListLeadQuery) {
       },
     ];
   }
+  if (dateFrom || dateTo) {
+    where.createdAt = {
+      ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
+      ...(dateTo ? { lte: new Date(dateTo) } : {}),
+    };
+  }
+
+  return where;
+};
+
+export async function listLeadsService(query: ListLeadsPaginatedQuery) {
+  const { page, limit } = query;
+  const skip = (page - 1) * limit;
+  const where = buildLeadWhere(query);
 
   let leads;
   let total;
@@ -293,4 +318,55 @@ export async function listLeadsService(query: ListLeadQuery) {
     limit,
     totalPages: Math.ceil(total / limit),
   };
+}
+
+export async function listLeadsForExportService(query: ListLeadQuery) {
+  const where = buildLeadWhere(query);
+  let leads;
+
+  try {
+    leads = await prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            city: true,
+          },
+        },
+        followUps: {
+          where: { isActive: true },
+          select: { id: true, storeId: true, followUpDate: true, status: true },
+          orderBy: { followUpDate: 'desc' },
+        },
+      },
+    });
+  } catch (error) {
+    if (!isPreferredPaymentColumnMissing(error)) throw error;
+    delete where.preferredPaymentMethod;
+    leads = await prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            city: true,
+          },
+        },
+        followUps: {
+          where: { isActive: true },
+          select: { id: true, storeId: true, followUpDate: true, status: true },
+          orderBy: { followUpDate: 'desc' },
+        },
+      },
+    });
+  }
+
+  return leads;
 }

@@ -30,6 +30,7 @@ export type CreateCampaignInput = {
 };
 
 export type CampaignFilter = {
+  audienceType?: 'ALL' | 'EXISTING_CUSTOMERS' | 'NEW_LEADS';
   cities?: string[];
   states?: string[];
   pinCodes?: string[];

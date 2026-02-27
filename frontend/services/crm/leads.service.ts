@@ -1,5 +1,5 @@
 import type { RequestOptions } from '@/services/core/types';
-import type { CreateLeadInput } from '@/types/crm/lead.types';
+import type { CreateLeadInput, LeadExportFilters, LeadExportFormat } from '@/types/crm/lead.types';
 
 import { createCrudService } from '@/services/core/request';
 
@@ -12,10 +12,20 @@ const leadsService = {
       ...(options || {}),
       context: { action: 'Create lead failed', endpoint: '/leads/add' },
     }),
+  exportBulk: <TResponse = any>(payload: { format: LeadExportFormat } & LeadExportFilters, options?: RequestOptions) =>
+    crud.post<TResponse>('/leads/export', payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Export leads failed', endpoint: '/leads/export' },
+    }),
   getById: <TResponse = any>(id: number | string, options?: RequestOptions) =>
     crud.get<TResponse>(`/leads/${id}`, undefined, {
       ...(options || {}),
       context: { action: 'Load lead failed', endpoint: `/leads/${id}` },
+    }),
+  importBulk: <TResponse = any>(payload: { fileName: string; contentBase64: string }, options?: RequestOptions) =>
+    crud.post<TResponse>('/leads/import', payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Import leads failed', endpoint: '/leads/import' },
     }),
   list: <TResponse = any>(params?: Record<string, unknown>, options?: RequestOptions) =>
     crud.get<TResponse>(

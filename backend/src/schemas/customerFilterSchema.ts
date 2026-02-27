@@ -11,6 +11,7 @@ export const preferredPaymentMethodEnum = z.enum([
   'EMI',
   'OTHER',
 ]);
+export const audienceTypeEnum = z.enum(['ALL', 'EXISTING_CUSTOMERS', 'NEW_LEADS']);
 
 // Inventory types for purchase filters
 export const inventoryTypeEnum = z.enum([
@@ -36,6 +37,7 @@ export const customerFilterSchema = z.object({
   districts: z.array(z.string()).optional(),
 
   // Customer attributes
+  audienceType: audienceTypeEnum.optional(),
   customerRoles: z.array(customerRoleEnum).optional(),
   preferredPaymentMethods: z.array(preferredPaymentMethodEnum).optional(),
   tags: z.array(z.string()).optional(),
@@ -43,8 +45,16 @@ export const customerFilterSchema = z.object({
 
   // Purchase behavior
   hasPurchased: z.boolean().optional(),
-  purchasedAfter: z.string().datetime().optional().transform((val) => val ? new Date(val) : undefined),
-  purchasedBefore: z.string().datetime().optional().transform((val) => val ? new Date(val) : undefined),
+  purchasedAfter: z
+    .string()
+    .datetime()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
+  purchasedBefore: z
+    .string()
+    .datetime()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
   minTotalSpent: z.number().positive().optional(),
   maxTotalSpent: z.number().positive().optional(),
   purchasedBrands: z.array(z.string()).optional(),
@@ -53,8 +63,16 @@ export const customerFilterSchema = z.object({
   maxPurchaseCount: z.number().int().min(0).optional(),
 
   // Engagement
-  lastInteractionAfter: z.string().datetime().optional().transform((val) => val ? new Date(val) : undefined),
-  lastInteractionBefore: z.string().datetime().optional().transform((val) => val ? new Date(val) : undefined),
+  lastInteractionAfter: z
+    .string()
+    .datetime()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
+  lastInteractionBefore: z
+    .string()
+    .datetime()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
   hasLead: z.boolean().optional(),
   leadStatuses: z.array(z.string()).optional(),
   hasFollowUp: z.boolean().optional(),

@@ -15,8 +15,17 @@ export interface CustomerFilter {
   districts?: string[];
 
   // Customer attributes
+  audienceType?: 'ALL' | 'EXISTING_CUSTOMERS' | 'NEW_LEADS';
   customerRoles?: ('CUSTOMER' | 'DEALER')[];
-  preferredPaymentMethods?: ('CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER')[];
+  preferredPaymentMethods?: (
+    | 'CREDIT_CARD'
+    | 'DEBIT_CARD'
+    | 'UPI'
+    | 'CASH'
+    | 'NET_BANKING'
+    | 'EMI'
+    | 'OTHER'
+  )[];
   tags?: string[];
   hasEmail?: boolean;
 
@@ -27,7 +36,19 @@ export interface CustomerFilter {
   minTotalSpent?: number;
   maxTotalSpent?: number;
   purchasedBrands?: string[];
-  purchasedCategories?: ('NEW_PHONE' | 'OLD_PHONE' | 'AIRBUDS' | 'CHARGER' | 'CASE' | 'SCREEN_PROTECTOR' | 'HEADPHONES' | 'SPEAKER' | 'POWER_BANK' | 'CABLE' | 'OTHER_INVENTORY')[];
+  purchasedCategories?: (
+    | 'NEW_PHONE'
+    | 'OLD_PHONE'
+    | 'AIRBUDS'
+    | 'CHARGER'
+    | 'CASE'
+    | 'SCREEN_PROTECTOR'
+    | 'HEADPHONES'
+    | 'SPEAKER'
+    | 'POWER_BANK'
+    | 'CABLE'
+    | 'OTHER_INVENTORY'
+  )[];
   minPurchaseCount?: number;
   maxPurchaseCount?: number;
 
@@ -58,7 +79,15 @@ export interface FilteredCustomer {
   city: string | null;
   state: string | null;
   role: string;
-  preferredPaymentMethod?: 'CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER' | null;
+  preferredPaymentMethod?:
+    | 'CREDIT_CARD'
+    | 'DEBIT_CARD'
+    | 'UPI'
+    | 'CASH'
+    | 'NET_BANKING'
+    | 'EMI'
+    | 'OTHER'
+    | null;
   tags: string[];
   lastInteraction: Date | null;
   totalPurchases?: number;
@@ -97,6 +126,18 @@ function buildWhereClause(filter: CustomerFilter): Prisma.CustomerWhereInput {
   }
 
   // Customer attributes
+  if (filter.audienceType === 'EXISTING_CUSTOMERS') {
+    where.sales = { some: { isActive: true } };
+  }
+  if (filter.audienceType === 'NEW_LEADS') {
+    const existingAnd = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    where.AND = [
+      ...existingAnd,
+      { leads: { some: { isActive: true } } },
+      { sales: { none: { isActive: true } } },
+    ];
+  }
+
   if (filter.customerRoles && filter.customerRoles.length > 0) {
     where.role = { in: filter.customerRoles };
   }
@@ -245,10 +286,10 @@ async function filterWithPurchaseAggregation(
   };
 
   if (filter.purchasedAfter) {
-    salesWhere.createdAt = { ...salesWhere.createdAt as object, gte: filter.purchasedAfter };
+    salesWhere.createdAt = { ...(salesWhere.createdAt as object), gte: filter.purchasedAfter };
   }
   if (filter.purchasedBefore) {
-    salesWhere.createdAt = { ...salesWhere.createdAt as object, lte: filter.purchasedBefore };
+    salesWhere.createdAt = { ...(salesWhere.createdAt as object), lte: filter.purchasedBefore };
   }
   if (filter.purchasedCategories && filter.purchasedCategories.length > 0) {
     salesWhere.inventoryType = { in: filter.purchasedCategories };
@@ -371,41 +412,47 @@ export async function getFilterOptions(): Promise<{
   leadStatuses: string[];
   preferredPaymentMethods: string[];
 }> {
-  const [citiesResult, statesResult, districtsResult, tagsResult, leadStatusesResult, preferredPaymentMethodsResult] =
-    await Promise.all([
-      prisma.customer.findMany({
-        where: { city: { not: null }, isActive: true },
-        select: { city: true },
-        distinct: ['city'],
-        take: 100,
-      }),
-      prisma.customer.findMany({
-        where: { state: { not: null }, isActive: true },
-        select: { state: true },
-        distinct: ['state'],
-        take: 50,
-      }),
-      prisma.customer.findMany({
-        where: { district: { not: null }, isActive: true },
-        select: { district: true },
-        distinct: ['district'],
-        take: 100,
-      }),
-      prisma.customer.findMany({
-        where: { isActive: true, tags: { isEmpty: false } },
-        select: { tags: true },
-        take: 100,
-      }),
-      prisma.lead.findMany({
-        select: { status: true },
-        distinct: ['status'],
-      }),
-      prisma.customer.findMany({
-        where: { preferredPaymentMethod: { not: null }, isActive: true },
-        select: { preferredPaymentMethod: true },
-        distinct: ['preferredPaymentMethod'],
-      }),
-    ]);
+  const [
+    citiesResult,
+    statesResult,
+    districtsResult,
+    tagsResult,
+    leadStatusesResult,
+    preferredPaymentMethodsResult,
+  ] = await Promise.all([
+    prisma.customer.findMany({
+      where: { city: { not: null }, isActive: true },
+      select: { city: true },
+      distinct: ['city'],
+      take: 100,
+    }),
+    prisma.customer.findMany({
+      where: { state: { not: null }, isActive: true },
+      select: { state: true },
+      distinct: ['state'],
+      take: 50,
+    }),
+    prisma.customer.findMany({
+      where: { district: { not: null }, isActive: true },
+      select: { district: true },
+      distinct: ['district'],
+      take: 100,
+    }),
+    prisma.customer.findMany({
+      where: { isActive: true, tags: { isEmpty: false } },
+      select: { tags: true },
+      take: 100,
+    }),
+    prisma.lead.findMany({
+      select: { status: true },
+      distinct: ['status'],
+    }),
+    prisma.customer.findMany({
+      where: { preferredPaymentMethod: { not: null }, isActive: true },
+      select: { preferredPaymentMethod: true },
+      distinct: ['preferredPaymentMethod'],
+    }),
+  ]);
 
   // Flatten and dedupe tags
   const allTags = new Set<string>();
@@ -416,9 +463,18 @@ export async function getFilterOptions(): Promise<{
   }
 
   return {
-    cities: citiesResult.map((c) => c.city!).filter(Boolean).sort(),
-    states: statesResult.map((s) => s.state!).filter(Boolean).sort(),
-    districts: districtsResult.map((d) => d.district!).filter(Boolean).sort(),
+    cities: citiesResult
+      .map((c) => c.city!)
+      .filter(Boolean)
+      .sort(),
+    states: statesResult
+      .map((s) => s.state!)
+      .filter(Boolean)
+      .sort(),
+    districts: districtsResult
+      .map((d) => d.district!)
+      .filter(Boolean)
+      .sort(),
     tags: Array.from(allTags).sort(),
     leadStatuses: leadStatusesResult.map((l) => l.status).sort(),
     preferredPaymentMethods: preferredPaymentMethodsResult
