@@ -1,7 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
@@ -9,7 +8,6 @@ import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import campaignsService from '@/services/crm/campaigns.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
@@ -112,8 +110,7 @@ export default function CampaignProfileScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Campaign Profile" description="Manage recipients and delivery" showBackButton />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />
@@ -206,6 +203,6 @@ export default function CampaignProfileScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

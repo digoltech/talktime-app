@@ -1,12 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import templatesService from '@/services/crm/templates.service';
 
 export default function AddTemplateScreen() {
@@ -56,8 +54,7 @@ export default function AddTemplateScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Create Template" description="Create WhatsApp template draft" showBackButton />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
           <View className="flex-row items-center mb-2">
@@ -113,6 +110,6 @@ export default function AddTemplateScreen() {
           <Text className="text-center text-white font-semibold">{saving ? 'Creating...' : 'Create Template'}</Text>
         </Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

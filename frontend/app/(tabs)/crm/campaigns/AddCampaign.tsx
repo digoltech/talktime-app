@@ -1,7 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { CampaignFilter } from '@/types/crm/campaign.types';
@@ -9,7 +8,6 @@ import type { CampaignFilter } from '@/types/crm/campaign.types';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import campaignsService from '@/services/crm/campaigns.service';
 
 export default function AddCampaignScreen() {
@@ -60,8 +58,7 @@ export default function AddCampaignScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Create Campaign" description="Draft and target recipients" showBackButton />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
           <View className="flex-row items-center mb-2">
@@ -112,6 +109,6 @@ export default function AddCampaignScreen() {
           <Text className="text-center text-white font-semibold">{creating ? 'Creating...' : 'Create Campaign'}</Text>
         </Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

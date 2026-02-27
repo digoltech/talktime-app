@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
@@ -10,7 +9,6 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import { TemplateCard } from '@/components/crm/TemplateCard';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import templatesService from '@/services/crm/templates.service';
 
@@ -83,8 +81,7 @@ export default function TemplatesScreen() {
   if (!allowed) return <Redirect href={'/(tabs)/crm' as any} />;
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Templates" description="Manage message templates" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <View className="px-4 pb-3">
         <Pressable
           className="bg-violet-600 px-4 py-3 rounded-lg"
@@ -129,6 +126,6 @@ export default function TemplatesScreen() {
           )}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </View>
   );
 }

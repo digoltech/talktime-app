@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { Campaign } from '@/types/crm/campaign.types';
@@ -9,7 +8,6 @@ import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import { CampaignCard } from '@/components/crm/CampaignCard';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import campaignsService from '@/services/crm/campaigns.service';
 
@@ -42,8 +40,7 @@ export default function CampaignsScreen() {
   if (!allowed) return <Redirect href={'/(tabs)/crm' as any} />;
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Campaigns" description="Manage CRM campaigns" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <View className="px-4 pb-3">
         <Pressable
           className="bg-violet-600 px-4 py-3 rounded-lg"
@@ -77,6 +74,6 @@ export default function CampaignsScreen() {
           )}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </View>
   );
 }

@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { Lead } from '@/types/crm/lead.types';
@@ -10,7 +9,6 @@ import { useAuth } from '@/context/AuthContext';
 import { LeadCard } from '@/components/crm/LeadCard';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import leadsService from '@/services/crm/leads.service';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 export default function LeadsScreen() {
@@ -38,8 +36,7 @@ export default function LeadsScreen() {
   }, [accessToken]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Leads" description="Track and manage sales leads" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
 
       <View className="px-4 pb-3 flex-row">
         <Pressable
@@ -75,6 +72,6 @@ export default function LeadsScreen() {
           )}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </View>
   );
 }

@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { StoreSelector } from '@/components/common/StoreSelector';
 
 type FilterParams = {
@@ -59,8 +57,7 @@ export default function CRMDashboardFiltersPage() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="CRM Filters" description="Store, date, brand and status filters" showBackButton />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {role === 'ADMIN' && (
           <View className="mb-4">
@@ -157,6 +154,6 @@ export default function CRMDashboardFiltersPage() {
           </Pressable>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

@@ -65,18 +65,6 @@ const StoreProfile = () => {
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }} className="px-5" showsVerticalScrollIndicator={false}>
-        <View className="py-6 bg-gray-50 dark:bg-gray-950 shadow-md">
-          <View className="flex-row items-center justify-between px-4">
-            <View className="flex-1 items-center">
-              <Text className="text-3xl font-extrabold text-gray-900 dark:text-white">
-                {storeData.name || 'Store Profile'}
-              </Text>
-              <Text className="text-gray-500 dark:text-gray-400 text-sm mt-1">Store details</Text>
-            </View>
-            <View className="w-12 h-12" />
-          </View>
-        </View>
-
         <View className=" bg-gray-50 dark:bg-gray-950 flex-row items-center justify-between px-4 mt-4 mb-2">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {id}</Text>
           <View

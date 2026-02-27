@@ -1,14 +1,12 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import templatesService from '@/services/crm/templates.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
@@ -105,8 +103,7 @@ export default function TemplateProfileScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Template Profile" description="Preview and approval workflow" showBackButton />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />
@@ -190,6 +187,6 @@ export default function TemplateProfileScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

@@ -24,7 +24,7 @@ export function CommonHeader({
   const router = useRouter();
 
   return (
-    <View className="mt-2 px-6 pt-6 pb-4">
+    <View className="flex-row items-center justify-between mb-0 mt-2 px-6 pt-6 pb-4">
       {showBackButton && (
         <View className="mb-4">
           <Pressable
@@ -35,7 +35,7 @@ export function CommonHeader({
           </Pressable>
         </View>
       )}
-      <View className="flex-row items-center justify-between mb-0">
+      <View className="flex-row items-center justify-center mb-0">
         <View className="flex-1">
           <Text className="text-3xl font-bold text-gray-900 dark:text-white">{title}</Text>
           {!!description && <Text className="text-base text-gray-500 dark:text-gray-400 mt-2">{description}</Text>}

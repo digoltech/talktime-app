@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { InAppNotification } from '@/types/crm/notification.types';
@@ -7,7 +6,6 @@ import type { InAppNotification } from '@/types/crm/notification.types';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import notificationsService from '@/services/crm/notifications.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
@@ -56,8 +54,7 @@ export default function SalesNotificationsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Notifications" description="CRM reminders and updates" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <View className="px-4 pb-3">
         <Pressable onPress={markAll} className="bg-violet-600 rounded-lg py-3">
           <Text className="text-center text-white font-semibold">Mark All Read</Text>
@@ -88,6 +85,6 @@ export default function SalesNotificationsScreen() {
           ))
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

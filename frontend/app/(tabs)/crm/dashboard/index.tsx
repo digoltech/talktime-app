@@ -1,12 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMemo, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import campaignsService from '@/services/crm/campaigns.service';
 import followUpsService from '@/services/crm/followUps.service';
 import templatesService from '@/services/crm/templates.service';
@@ -159,16 +157,7 @@ export default function CRMDashboardPage() {
   ]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader
-        title="CRM Dashboard"
-        description={
-          isManager && effectiveStoreId
-            ? `Store #${effectiveStoreId} CRM`
-            : 'Global CRM overview'
-        }
-      />
-
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
           <View className="flex-row items-center justify-between">
@@ -277,6 +266,6 @@ export default function CRMDashboardPage() {
           ))}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

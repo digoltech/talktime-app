@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, Text, View } from 'react-native';
 
 import type { Activity } from '@/types/crm/activity.types';
 
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import activitiesService from '@/services/crm/activities.service';
 import { ActivityTimeline } from '@/components/crm/ActivityTimeline';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
@@ -36,8 +34,7 @@ export default function ActivitiesScreen() {
   }, [accessToken]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="CRM Activities" description="Recent CRM activity timeline" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />
@@ -51,6 +48,6 @@ export default function ActivitiesScreen() {
           <ActivityTimeline activities={activities} />
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

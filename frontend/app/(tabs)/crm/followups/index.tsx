@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { FollowUp, FollowUpSummary } from '@/types/crm/followup.types';
@@ -8,7 +7,6 @@ import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { FollowUpCard } from '@/components/crm/FollowUpCard';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import followUpsService from '@/services/crm/followUps.service';
 
@@ -87,8 +85,7 @@ export default function FollowUpsScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Follow-ups" description="Manage follow-up queues" />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
 
       {summary && (
         <View className="px-4 pb-2">
@@ -156,6 +153,6 @@ export default function FollowUpsScreen() {
           )}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </View>
   );
 }

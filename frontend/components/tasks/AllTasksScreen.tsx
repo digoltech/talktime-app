@@ -135,7 +135,6 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title={title} description="Store tasks for admin and manager" showBackButton />
       <ScrollView
         className="px-4"
         contentContainerStyle={{ paddingBottom: 120 }}

@@ -10,7 +10,7 @@ export default function CRMLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
+      <Stack.Screen name="index"  />
       <Stack.Screen name="dashboard" />
       <Stack.Screen name="leads" />
       <Stack.Screen name="followups" />
