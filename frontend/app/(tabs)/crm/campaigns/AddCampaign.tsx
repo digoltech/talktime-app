@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { CampaignFilter } from '@/types/crm/campaign.types';
+import type { CampaignFilter, CampaignSegmentRecommendation } from '@/types/crm/campaign.types';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
+import crmIntelligenceService from '@/services/crm/intelligence.service';
 
 export default function AddCampaignScreen() {
   const router = useRouter();
@@ -18,6 +19,8 @@ export default function AddCampaignScreen() {
   const [creating, setCreating] = useState(false);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [errors, setErrors] = useState<{ message?: string; title?: string }>({});
+  const [recommendedSegments, setRecommendedSegments] = useState<CampaignSegmentRecommendation[]>([]);
+  const [selectedPreset, setSelectedPreset] = useState<CampaignFilter | null>(null);
 
   const validate = () => {
     const next: { message?: string; title?: string } = {};
@@ -54,6 +57,20 @@ export default function AddCampaignScreen() {
       notifySuccess('Preview generated');
     } catch (error) {
       notifyError(error, { title: 'Failed to preview filter' });
+    }
+  };
+
+  const loadRecommendations = async () => {
+    if (!accessToken) return;
+    try {
+      const res = await crmIntelligenceService.previewCampaignRecommendations<any>(
+        { campaignContext: { message, title } },
+        { accessToken },
+      );
+      setRecommendedSegments((res.data?.data?.topSegments || []) as CampaignSegmentRecommendation[]);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to load recommendations' });
+      setRecommendedSegments([]);
     }
   };
 
@@ -97,11 +114,42 @@ export default function AddCampaignScreen() {
 
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
           <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Recipient Targeting</Text>
-          <FilterBuilder onApply={previewFilter} />
+          <FilterBuilder onApply={previewFilter} selectedPreset={selectedPreset} />
           {previewCount !== null && (
             <View className="mt-3 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700">
               <Text className="text-sm text-gray-700 dark:text-gray-200">Estimated recipients: {previewCount}</Text>
             </View>
+          )}
+        </View>
+
+        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Recommended Segments</Text>
+            <Pressable onPress={loadRecommendations}>
+              <Text className="text-xs font-semibold text-violet-600">Refresh</Text>
+            </Pressable>
+          </View>
+          {recommendedSegments.length === 0 ? (
+            <Text className="text-xs text-gray-500 dark:text-gray-400">
+              Load recommendations to get top 3 targeting suggestions.
+            </Text>
+          ) : (
+            recommendedSegments.map(segment => (
+              <Pressable
+                key={segment.segmentName}
+                onPress={() => {
+                  setSelectedPreset(segment.criteria);
+                  previewFilter(segment.criteria);
+                }}
+                className="mb-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
+              >
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white">{segment.segmentName}</Text>
+                <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Reach {segment.estimatedReach} • Conv {segment.recentConversionRate}% • Confidence {segment.confidence}%
+                </Text>
+                <Text className="text-xs text-gray-600 dark:text-gray-300 mt-1">{segment.recommendedUseCase}</Text>
+              </Pressable>
+            ))
           )}
         </View>
 

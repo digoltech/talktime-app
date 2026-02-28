@@ -2,6 +2,7 @@ import cron, { ScheduledTask } from 'node-cron';
 
 import { processMissedFollowUps } from './followUpCron';
 import { processScheduledNotifications } from './notificationCron';
+import { runNightlyLeadScoreBackfill } from '../services/crm/leadScoringService';
 
 let tasks: ScheduledTask[] = [];
 
@@ -19,5 +20,10 @@ export function startCrons() {
   // Every 10 minutes → missed follow-ups
   tasks.push(cron.schedule('*/10 * * * *', async () => {
     await processMissedFollowUps();
+  }));
+
+  // Daily at 01:30 server time -> recompute stale lead scores
+  tasks.push(cron.schedule('30 1 * * *', async () => {
+    await runNightlyLeadScoreBackfill(500);
   }));
 }

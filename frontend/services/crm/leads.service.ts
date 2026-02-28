@@ -22,6 +22,11 @@ const leadsService = {
       ...(options || {}),
       context: { action: 'Load lead failed', endpoint: `/leads/${id}` },
     }),
+  getIntelligence: <TResponse = any>(id: number | string, options?: RequestOptions) =>
+    crud.get<TResponse>(`/leads/${id}/intelligence`, undefined, {
+      ...(options || {}),
+      context: { action: 'Load lead intelligence failed', endpoint: `/leads/${id}/intelligence` },
+    }),
   importBulk: <TResponse = any>(payload: { fileName: string; contentBase64: string }, options?: RequestOptions) =>
     crud.post<TResponse>('/leads/import', payload, undefined, {
       ...(options || {}),
@@ -40,6 +45,38 @@ const leadsService = {
     crud.delete<TResponse>(`/leads/${id}`, undefined, {
       ...(options || {}),
       context: { action: 'Delete lead failed', endpoint: `/leads/${id}` },
+    }),
+  recomputeScore: <TResponse = any>(id: number | string, options?: RequestOptions) =>
+    crud.post<TResponse>(`/leads/${id}/recompute-score`, {}, undefined, {
+      ...(options || {}),
+      context: { action: 'Recompute lead score failed', endpoint: `/leads/${id}/recompute-score` },
+    }),
+  recomputeScoresBatch: <TResponse = any>(
+    payload: { storeId?: number; status?: string; dateFrom?: string; dateTo?: string; limit?: number },
+    options?: RequestOptions,
+  ) =>
+    crud.post<TResponse>('/leads/recompute-scores', payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Batch lead score recompute failed', endpoint: '/leads/recompute-scores' },
+    }),
+  recommendationAct: <TResponse = any>(
+    leadId: number | string,
+    recommendationId: number | string,
+    payload: {
+      action: 'CREATE_TASK' | 'DISMISS';
+      assigneeId?: number;
+      dueDate?: string;
+      note?: string;
+      storeId?: number;
+    },
+    options?: RequestOptions,
+  ) =>
+    crud.post<TResponse>(`/leads/${leadId}/recommendations/${recommendationId}/act`, payload, undefined, {
+      ...(options || {}),
+      context: {
+        action: 'Recommendation action failed',
+        endpoint: `/leads/${leadId}/recommendations/${recommendationId}/act`,
+      },
     }),
   updateFollowUp: <TResponse = any>(
     id: number | string,

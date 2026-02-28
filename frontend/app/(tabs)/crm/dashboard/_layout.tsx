@@ -23,6 +23,7 @@ export default function CRMDashboardLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'CRM Dashboard' }} />
       <Stack.Screen name="filters" options={{ title: 'CRM Filters' }} />
+      <Stack.Screen name="rules" options={{ title: 'CRM Rules' }} />
     </Stack>
   );
 }

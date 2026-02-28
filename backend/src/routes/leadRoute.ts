@@ -1,10 +1,14 @@
 import express from 'express';
 
 import {
+  actOnRecommendationEndpoint,
   createLead,
   exportLeads,
+  getLeadIntelligenceEndpoint,
   importLeads,
   listLeads,
+  recomputeLeadScoreEndpoint,
+  recomputeLeadScoresBatchEndpoint,
   updateLeadStatus,
   getLeadById,
   updateLeadFollowUp,
@@ -13,7 +17,13 @@ import {
 import { permanentDeleteLead } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
-import { createLeadSchema, exportLeadsSchema, importLeadsSchema } from '../schemas/leadSchema';
+import {
+  actOnRecommendationSchema,
+  createLeadSchema,
+  exportLeadsSchema,
+  importLeadsSchema,
+  recomputeLeadScoresBatchSchema,
+} from '../schemas/leadSchema';
 
 const router = express.Router();
 
@@ -37,8 +47,22 @@ router.post(
   validateRequest({ body: exportLeadsSchema }),
   exportLeads
 );
+router.post(
+  '/recompute-scores',
+  authorize(['ADMIN', 'STORE_MANAGER']),
+  validateRequest({ body: recomputeLeadScoresBatchSchema }),
+  recomputeLeadScoresBatchEndpoint
+);
 
 router.get('/', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), listLeads);
+router.post('/:id/recompute-score', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), recomputeLeadScoreEndpoint);
+router.get('/:id/intelligence', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLeadIntelligenceEndpoint);
+router.post(
+  '/:id/recommendations/:recId/act',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: actOnRecommendationSchema }),
+  actOnRecommendationEndpoint
+);
 router.patch('/:id/status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), updateLeadStatus);
 router.patch(
   '/:id/followup',

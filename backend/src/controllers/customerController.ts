@@ -13,6 +13,7 @@ import {
 import { CustomerRole } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
+import { recomputeScoresForCustomer } from '../services/crm/leadScoringService';
 
 const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -214,6 +215,10 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
     }
 
     successResponse(res, { customer: updatedCustomer, updatedFields }, 'Customer updated successfully');
+
+    if (updatedFields.preferredPaymentMethod || updatedFields.preferredPaymentBank) {
+      await recomputeScoresForCustomer(Number(id)).catch(() => null);
+    }
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error) ;
   }

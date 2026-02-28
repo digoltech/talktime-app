@@ -6,6 +6,12 @@ import { prisma } from '../configs/database';
 import { createAutoFollowUp } from '../services/crm/followUpService';
 import { createLeadService, listLeadsForExportService, listLeadsService } from '../services/crm/leadService';
 import {
+  getLeadIntelligence,
+  recomputeLeadScore,
+  recomputeLeadScoresBatch,
+} from '../services/crm/leadScoringService';
+import { actOnLeadRecommendation } from '../services/crm/recommendationService';
+import {
   successResponse,
   createdResponse,
   notFoundResponse,
@@ -210,6 +216,9 @@ export const createLead = async (req: Request, res: Response): Promise<void> => 
       followUpDate,
       note: 'Auto follow-up after lead creation',
     });
+
+    // Event-driven intelligence recompute
+    await recomputeLeadScore(lead.id).catch(() => null);
   } catch (error) {
     errorResponse(res, 'Failed to create lead', 500, 'INTERNAL_ERROR', error as Error);
   }
@@ -516,6 +525,9 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
       });
     }
 
+    // Event-driven intelligence recompute
+    await recomputeLeadScore(lead.id).catch(() => null);
+
     successResponse(res, lead, 'Lead status updated');
   } catch (error) {
     errorResponse(res, 'Failed to update lead status', 500, 'INTERNAL_ERROR', error as Error);
@@ -573,6 +585,9 @@ export const updateLeadFollowUp = async (req: Request, res: Response): Promise<v
       }),
     ]);
 
+    // Event-driven intelligence recompute
+    await recomputeLeadScore(leadId).catch(() => null);
+
     successResponse(res, null, 'Follow-up scheduled successfully');
   } catch (error) {
     errorResponse(res, 'Failed to update follow-up', 500, 'INTERNAL_ERROR', error as Error);
@@ -589,5 +604,83 @@ export const deleteLead = async (req: Request, res: Response): Promise<void> => 
     successResponse(res, { id: leadId }, 'Lead deleted successfully');
   } catch (error) {
     errorResponse(res, 'Failed to delete lead', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const recomputeLeadScoreEndpoint = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const leadId = Number(req.params.id);
+    const result = await recomputeLeadScore(leadId);
+    successResponse(res, { leadId, ...result }, 'Lead score recomputed');
+  } catch (error) {
+    if ((error as Error).message === 'Lead not found') {
+      notFoundResponse(res, 'Lead not found');
+      return;
+    }
+    errorResponse(res, 'Failed to recompute lead score', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const getLeadIntelligenceEndpoint = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const leadId = Number(req.params.id);
+    const data = await getLeadIntelligence(leadId);
+    successResponse(res, data, 'Lead intelligence retrieved');
+  } catch (error) {
+    if ((error as Error).message === 'Lead not found') {
+      notFoundResponse(res, 'Lead not found');
+      return;
+    }
+    errorResponse(res, 'Failed to retrieve lead intelligence', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const recomputeLeadScoresBatchEndpoint = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const result = await recomputeLeadScoresBatch({
+      dateFrom: req.body.dateFrom ? new Date(req.body.dateFrom) : undefined,
+      dateTo: req.body.dateTo ? new Date(req.body.dateTo) : undefined,
+      limit: req.body.limit ? Number(req.body.limit) : undefined,
+      status: req.body.status,
+      storeId: req.body.storeId ? Number(req.body.storeId) : undefined,
+    });
+    successResponse(res, result, 'Lead scores batch recomputed');
+  } catch (error) {
+    errorResponse(res, 'Failed to recompute lead scores', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const actOnRecommendationEndpoint = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const leadId = Number(req.params.id);
+    const recommendationId = Number(req.params.recId);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const result = await actOnLeadRecommendation({
+      action: req.body.action,
+      actedById: userId,
+      assigneeId: req.body.assigneeId ? Number(req.body.assigneeId) : undefined,
+      dueDate: req.body.dueDate ? new Date(req.body.dueDate) : undefined,
+      leadId,
+      note: req.body.note,
+      recommendationId,
+      storeId: req.user?.storeId || req.body.storeId,
+    });
+    successResponse(res, result, 'Recommendation action completed');
+  } catch (error) {
+    if ((error as Error).message === 'Recommendation not found') {
+      notFoundResponse(res, 'Recommendation not found');
+      return;
+    }
+    if ((error as Error).message === 'Store is required to create task') {
+      badRequestResponse(res, 'Store is required to create task');
+      return;
+    }
+    errorResponse(res, 'Failed to act on recommendation', 500, 'INTERNAL_ERROR', error as Error);
   }
 };

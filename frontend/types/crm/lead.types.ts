@@ -27,6 +27,8 @@ export type Lead = {
   model?: string;
   color?: string;
   status: LeadStatus | string;
+  leadScore?: number | null;
+  scoreUpdatedAt?: string | null;
   nextFollowUp?: string;
   createdAt: string;
   updatedAt: string;
@@ -37,6 +39,52 @@ export type Lead = {
     city?: string | null;
   };
   followUps?: { id: number; followUpDate: string; status: string; note?: string | null }[];
+};
+
+export type LeadRecommendationAction =
+  | 'CALL_NOW'
+  | 'SEND_OFFER'
+  | 'SCHEDULE_VISIT'
+  | 'PRICE_DROP_ALERT'
+  | 'NURTURE';
+
+export type LeadRecommendationPriority = 'LOW' | 'MEDIUM' | 'HIGH';
+export type LeadRecommendationStatus = 'OPEN' | 'ACTED' | 'DISMISSED' | 'EXPIRED';
+
+export type LeadRecommendation = {
+  id: number;
+  leadId: number;
+  recommendedAction: LeadRecommendationAction;
+  priority: LeadRecommendationPriority;
+  confidence: number;
+  status: LeadRecommendationStatus;
+  payload?: Record<string, unknown> | null;
+  generatedAt: string;
+  actedAt?: string | null;
+};
+
+export type LeadScoreSnapshot = {
+  id: number;
+  leadId: number;
+  score: number;
+  reasonCodes: string[];
+  reasonBreakdown: {
+    reasons?: { code: string; delta: number; description: string }[];
+    [key: string]: unknown;
+  };
+  computedAt: string;
+};
+
+export type LeadIntelligence = {
+  lead: {
+    id: number;
+    leadScore?: number | null;
+    scoreUpdatedAt?: string | null;
+    status: string;
+  };
+  snapshots: LeadScoreSnapshot[];
+  recommendations: LeadRecommendation[];
+  latestRecommendation?: LeadRecommendation | null;
 };
 
 export type CreateLeadInput = {

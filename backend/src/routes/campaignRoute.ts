@@ -13,6 +13,7 @@ import {
   getFilterOptions,
   sendCampaignViaWhatsApp,
 } from '../controllers/campaignController';
+import { campaignRecommendationPreview } from '../controllers/crmIntelligenceController';
 import { permanentDeleteCampaign } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
@@ -27,6 +28,7 @@ import {
   customerFilterSchema,
   addFilterToCampaignSchema,
 } from '../schemas/customerFilterSchema';
+import { campaignRecommendationPreviewSchema } from '../schemas/crmIntelligenceSchema';
 
 const router = Router();
 
@@ -42,6 +44,11 @@ router.post(
   '/preview-filter',
   validateRequest({ body: customerFilterSchema }),
   previewFilter
+);
+router.post(
+  '/recommendations/preview',
+  validateRequest({ body: campaignRecommendationPreviewSchema }),
+  campaignRecommendationPreview
 );
 
 // Get filter options (cities, states, tags, etc.)

@@ -18,6 +18,7 @@ export default function LeadsScreen() {
   const { accessToken } = useAuth();
   const [loading, setLoading] = useState(true);
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [scoreBand, setScoreBand] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
 
   const load = async () => {
     if (!accessToken) return;
@@ -37,9 +38,19 @@ export default function LeadsScreen() {
     load();
   }, [accessToken]);
 
+  const filteredLeads = leads
+    .filter(lead => {
+      const score = lead.leadScore ?? 0;
+      if (scoreBand === 'HIGH') return score >= 75;
+      if (scoreBand === 'MEDIUM') return score >= 55 && score < 75;
+      if (scoreBand === 'LOW') return score < 55;
+      return true;
+    })
+    .sort((a, b) => (b.leadScore ?? 0) - (a.leadScore ?? 0));
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="px-4 pb-3 flex-row">
+      <View className="mt-3 px-4 pb-3 flex-row">
         <Pressable
           className="bg-violet-600 px-4 py-3 rounded-lg"
           onPress={() => router.push('/(tabs)/crm/leads/AddLead' as any)}
@@ -49,14 +60,27 @@ export default function LeadsScreen() {
         <LeadImportModal onImported={load} />
         <LeadExportModal />
       </View>
+        <View className="flex-row items-start justify-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-3 mx-4 mb-4">
+          {(['ALL', 'HIGH', 'MEDIUM', 'LOW'] as const).map(band => (
+            <Pressable
+              key={band}
+              onPress={() => setScoreBand(band)}
+              className={`mr-2 px-3 py-2 rounded-lg border ${scoreBand === band ? 'bg-violet-600 border-violet-600' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700'}`}
+            >
+              <Text className={`text-xs font-semibold ${scoreBand === band ? 'text-white' : 'text-gray-700 dark:text-gray-200'}`}>
+                {band}
+              </Text>
+            </Pressable>
+          ))}
+        </View>      
 
       {loading ? (
         <View className="px-4">
-          <ListSkeleton rows={6} />
+          <ListSkeleton rows={4} />
         </View>
       ) : (
-        <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-          {leads.length === 0 ? (
+        <ScrollView className="px-4">
+          {filteredLeads.length === 0 ? (
             <CrmEmptyState
               icon="person-search"
               title="No Leads Yet"
@@ -65,7 +89,7 @@ export default function LeadsScreen() {
               onAction={() => router.push('/(tabs)/crm/leads/AddLead' as any)}
             />
           ) : (
-            leads.map(item => (
+            filteredLeads.map(item => (
               <LeadCard
                 key={item.id}
                 item={item}

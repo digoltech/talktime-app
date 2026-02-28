@@ -53,3 +53,19 @@ export const exportLeadsSchema = z.object({
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
 });
+
+export const recomputeLeadScoresBatchSchema = z.object({
+  storeId: z.number().int().positive().optional(),
+  status: z.string().optional(),
+  dateFrom: z.string().datetime().optional(),
+  dateTo: z.string().datetime().optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
+});
+
+export const actOnRecommendationSchema = z.object({
+  action: z.enum(['CREATE_TASK', 'DISMISS']),
+  note: z.string().max(500).optional(),
+  dueDate: z.string().datetime().optional(),
+  assigneeId: z.number().int().positive().optional(),
+  storeId: z.number().int().positive().optional(),
+});

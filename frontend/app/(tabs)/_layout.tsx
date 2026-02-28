@@ -255,7 +255,7 @@ function TabLayout() {
         <Tabs.Screen
           name="customers"
           options={{
-            href: isEmployee ? ('/(tabs)/customers' as any) : null,
+            href: isEmployee ? null : ('/(tabs)/customers' as any),
             tabBarIcon: ({ color, focused }) => <TabBarIcon name="people" color={color} focused={focused} />,
             title: 'Customers',
           }}
@@ -305,11 +305,11 @@ function TabLayout() {
         <Tabs.Screen
           name="crm"
           options={{
-            href: isAdmin || isManager ? ('/(tabs)/crm' as any) : null,
+            href: '/(tabs)/crm' as any,
             tabBarIcon: ({ color, focused }) => <TabBarIcon name="track-changes" color={color} focused={focused} />,
             title: 'CRM',
           }}
-          redirect={isEmployee}
+          redirect={false}
         />
 
         <Tabs.Screen

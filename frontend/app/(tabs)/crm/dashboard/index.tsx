@@ -9,6 +9,7 @@ import campaignsService from '@/services/crm/campaigns.service';
 import followUpsService from '@/services/crm/followUps.service';
 import templatesService from '@/services/crm/templates.service';
 import notificationsService from '@/services/crm/notifications.service';
+import crmIntelligenceService from '@/services/crm/intelligence.service';
 
 type DashboardFilters = {
   brand?: string;
@@ -40,24 +41,27 @@ export default function CRMDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [managerFocus, setManagerFocus] = useState<Metric[]>([]);
+  const [funnel, setFunnel] = useState<any>(null);
   const isManager = role === 'STORE_MANAGER';
   const isAdmin = role === 'ADMIN';
 
   const effectiveStoreId = isManager ? storeId || '' : params.storeId || '';
 
   const modules = useMemo<ModuleItem[]>(
-    () => [
-      { icon: 'person-search', route: '/(tabs)/crm/leads', title: 'Leads' },
-      { icon: 'event-note', route: '/(tabs)/crm/followups', title: 'Follow-ups' },
-      { icon: 'record-voice-over', route: '/(tabs)/crm/campaigns', title: 'Campaigns' },
-      { icon: 'article', route: '/(tabs)/crm/templates', title: 'Templates' },
-      { icon: 'timeline', route: '/(tabs)/crm/activities', title: 'Activities' },
-      { icon: 'notifications', route: '/(tabs)/crm/notifications', title: 'Notifications' },
-      { icon: 'groups', route: '/(tabs)/customers', title: 'Customers' },
-      { icon: 'local-offer', route: '/(tabs)/crm/campaigns/AddCampaign', title: 'Offer Alerts' },
-      { icon: 'tune', route: '/(tabs)/crm/dashboard/filters', title: 'Filters' },
-    ],
-    [],
+    () =>
+      [
+        { icon: 'person-search', route: '/(tabs)/crm/leads', title: 'Leads' },
+        { icon: 'event-note', route: '/(tabs)/crm/followups', title: 'Follow-ups' },
+        { icon: 'record-voice-over', route: '/(tabs)/crm/campaigns', title: 'Campaigns' },
+        { icon: 'article', route: '/(tabs)/crm/templates', title: 'Templates' },
+        { icon: 'timeline', route: '/(tabs)/crm/activities', title: 'Activities' },
+        { icon: 'notifications', route: '/(tabs)/crm/notifications', title: 'Notifications' },
+        { icon: 'groups', route: '/(tabs)/customers', title: 'Customers' },
+        { icon: 'local-offer', route: '/(tabs)/crm/campaigns/AddCampaign', title: 'Offer Alerts' },
+        { icon: 'tune', route: '/(tabs)/crm/dashboard/filters', title: 'Filters' },
+        (isAdmin || isManager) ? { icon: 'rule', route: '/(tabs)/crm/dashboard/rules', title: 'Rules' } : null,
+      ].filter(Boolean) as ModuleItem[],
+    [isAdmin, isManager],
   );
 
   const activeFilters = useMemo(
@@ -84,7 +88,7 @@ export default function CRMDashboardPage() {
         if (params.leadStatus) leadsParams.status = params.leadStatus;
         if (params.search) leadsParams.search = params.search;
 
-        const [leadsRes, followSummaryRes, campaignsRes, templatesRes, unreadRes, todayRes, overdueRes, missedRes] =
+        const [leadsRes, followSummaryRes, campaignsRes, templatesRes, unreadRes, todayRes, overdueRes, missedRes, funnelRes] =
           await Promise.all([
             leadsService.list<any>(leadsParams, { accessToken }),
             followUpsService.summary<any>({ accessToken }),
@@ -94,6 +98,14 @@ export default function CRMDashboardPage() {
             followUpsService.today<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
             followUpsService.overdue<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
             followUpsService.missed<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
+            crmIntelligenceService.getFunnel<any>(
+              {
+                ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
+                ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
+                ...(params.dateTo ? { dateTo: params.dateTo } : {}),
+              },
+              { accessToken },
+            ).catch(() => ({ data: { data: null } })),
           ]);
 
         const leads = ((leadsRes.data?.data?.leads || []) as any[]).filter(l => {
@@ -136,9 +148,11 @@ export default function CRMDashboardPage() {
           { icon: 'report-gmailerrorred', label: 'Missed', value: missed },
           { icon: 'check-circle-outline', label: 'Completed', value: completed },
         ]);
+        setFunnel(funnelRes.data?.data || null);
       } catch {
         setMetrics([]);
         setManagerFocus([]);
+        setFunnel(null);
       } finally {
         setLoading(false);
       }
@@ -159,7 +173,7 @@ export default function CRMDashboardPage() {
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
+        <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 my-4">
           <View className="flex-row items-center justify-between">
             <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300">
               {isAdmin ? 'Admin Scope' : 'Store Scope'}
@@ -247,6 +261,28 @@ export default function CRMDashboardPage() {
                 </View>
               ))}
             </View>
+          </View>
+        )}
+
+        {funnel && (
+          <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
+            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Lead Funnel</Text>
+            <View className="flex-row flex-wrap justify-between">
+              {[
+                { label: 'Pending', value: funnel.stageCounts?.PENDING || 0 },
+                { label: 'Interested', value: funnel.stageCounts?.INTERESTED || 0 },
+                { label: 'Negotiation', value: funnel.stageCounts?.NEGOTIATION || 0 },
+                { label: 'Won', value: funnel.stageCounts?.WON || 0 },
+              ].map(item => (
+                <View key={item.label} className="w-[48%] mb-3 bg-gray-100 dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700">
+                  <Text className="text-xs text-gray-500 dark:text-gray-400">{item.label}</Text>
+                  <Text className="text-2xl font-bold text-gray-900 dark:text-white">{item.value}</Text>
+                </View>
+              ))}
+            </View>
+            <Text className="text-xs text-gray-500 dark:text-gray-400">
+              Win rate: {funnel.stagePercentages?.WON_FROM_TOTAL || 0}% • Drop pending→interested: {funnel.dropOff?.pendingToInterestedDrop || 0}
+            </Text>
           </View>
         )}
 

@@ -4,6 +4,7 @@ import express, { type Express, type Request, type Response } from 'express';
 
 import { connectToDatabase, prisma } from './configs/database';
 import { envConfig } from './configs/env';
+import { startCrons, stopCrons } from './cron';
 import { errorHandler } from './middlewares/errorHandler';
 import { applyMiddleware } from './middlewares/index';
 import { notFound } from './middlewares/notFound';
@@ -32,6 +33,7 @@ const initializeApp = async () => {
       // eslint-disable-next-line no-console
       console.log(`🚀 Server is running on port http://localhost:${PORT}`);
     });
+    startCrons();
   } catch (error) {
     console.error('❌ Error initializing app:', error);
     process.exit(1);
@@ -43,6 +45,7 @@ const gracefulShutdown = async (signal: string) => {
 
   server?.close(async () => {
     console.info('📪 HTTP server closed');
+    stopCrons();
 
     try {
       // Disconnect from database

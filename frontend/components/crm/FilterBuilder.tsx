@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import type { CampaignFilter } from '@/types/crm/campaign.types';
@@ -6,6 +6,7 @@ import type { CampaignFilter } from '@/types/crm/campaign.types';
 type Props = {
   onApply: (filter: CampaignFilter) => void;
   loading?: boolean;
+  selectedPreset?: CampaignFilter | null;
 };
 
 const splitCSV = (value: string) =>
@@ -14,7 +15,7 @@ const splitCSV = (value: string) =>
     .map(v => v.trim())
     .filter(Boolean);
 
-export function FilterBuilder({ loading, onApply }: Props) {
+export function FilterBuilder({ loading, onApply, selectedPreset }: Props) {
   const [cities, setCities] = useState('');
   const [states, setStates] = useState('');
   const [tags, setTags] = useState('');
@@ -29,6 +30,14 @@ export function FilterBuilder({ loading, onApply }: Props) {
     }),
     [audienceType, cities, states, tags],
   );
+
+  useEffect(() => {
+    if (!selectedPreset) return;
+    setAudienceType(selectedPreset.audienceType || 'ALL');
+    setCities((selectedPreset.cities || []).join(', '));
+    setStates((selectedPreset.states || []).join(', '));
+    setTags((selectedPreset.tags || []).join(', '));
+  }, [selectedPreset]);
 
   return (
     <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800">

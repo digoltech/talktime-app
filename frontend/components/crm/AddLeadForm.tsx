@@ -156,7 +156,7 @@ export function AddLeadForm({ onSuccessNavigate }: Props) {
 
   return (
     <View>
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 my-4">
         <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Lead Source</Text>
         <Text className="text-xs text-gray-500 dark:text-gray-400">
           Select existing customer or add new customer, then pick the mobile they are interested in.

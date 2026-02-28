@@ -54,6 +54,8 @@ model Store {
   whatsappPhoneNumberId String?
   auditLogs             AuditLog[]
   campaigns             Campaign[]
+  campaignRecommendations CampaignRecommendation[]
+  crmRuleConfigs       CRMRuleConfig[]
   campaignRecipients    CampaignRecipient[]
   discountRequests      DiscountRequest[]
   followUps             FollowUp[]
@@ -112,6 +114,8 @@ model User {
   sales                  Sale[]
   scheduledNotifications ScheduledNotification[]
   assignedTasks          Task[]                  @relation("AssignedTasks")
+  actedLeadRecommendations LeadRecommendation[]
+  createdCRMRuleConfigs  CRMRuleConfig[]
   createdTasks           Task[]                  @relation("CreatedTasks")
   admin                  User?                   @relation("AdminEmployees", fields: [adminId], references: [id])
   employees              User[]                  @relation("AdminEmployees")
@@ -475,9 +479,12 @@ model Lead {
   otherInventoryId Int?
   phoneVariantId   Int?
   leadScore        Int?            @default(0)
+  scoreUpdatedAt   DateTime?
   nextFollowUp     DateTime?
   isActive         Boolean         @default(true)
   followUps        FollowUp[]
+  scoreSnapshots   LeadScoreSnapshot[]
+  recommendations  LeadRecommendation[]
   customer         Customer        @relation(fields: [customerId], references: [id])
   NewPhone         NewPhone?       @relation(fields: [newPhoneId], references: [id])
   OtherInventory   OtherInventory? @relation(fields: [otherInventoryId], references: [id])
@@ -492,6 +499,68 @@ model Lead {
   @@index([phoneVariantId])
   @@index([preferredPaymentMethod])
   @@index([isActive])
+  @@index([leadScore])
+  @@index([scoreUpdatedAt])
+}
+
+model LeadScoreSnapshot {
+  id              Int      @id @default(autoincrement())
+  leadId           Int
+  score            Int
+  reasonCodes      String[]
+  reasonBreakdown  Json
+  computedAt       DateTime @default(now())
+  lead             Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, computedAt])
+  @@index([score])
+}
+
+model CRMRuleConfig {
+  id         Int                @id @default(autoincrement())
+  scopeType  CRMRuleScopeType
+  storeId    Int?
+  isActive   Boolean            @default(true)
+  version    Int                @default(1)
+  weights    Json
+  thresholds Json
+  createdById Int
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  createdBy  User               @relation(fields: [createdById], references: [id])
+  store      Store?             @relation(fields: [storeId], references: [id])
+
+  @@index([scopeType, storeId, isActive])
+}
+
+model LeadRecommendation {
+  id                 Int                         @id @default(autoincrement())
+  leadId             Int
+  recommendedAction  LeadRecommendedAction
+  priority           LeadRecommendationPriority  @default(MEDIUM)
+  confidence         Int                         @default(50)
+  payload            Json?
+  status             LeadRecommendationStatus    @default(OPEN)
+  generatedAt        DateTime                    @default(now())
+  actedAt            DateTime?
+  actedById          Int?
+  lead               Lead                        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  actedBy            User?                       @relation(fields: [actedById], references: [id])
+
+  @@index([leadId, status])
+  @@index([generatedAt])
+}
+
+model CampaignRecommendation {
+  id               Int      @id @default(autoincrement())
+  storeId          Int?
+  campaignContext  Json?
+  topSegments      Json
+  generatedAt      DateTime @default(now())
+  expiresAt        DateTime?
+  store            Store?   @relation(fields: [storeId], references: [id])
+
+  @@index([storeId, generatedAt])
 }
 
 model FollowUp {
@@ -859,6 +928,32 @@ enum PreferredPaymentMethod {
   NET_BANKING
   EMI
   OTHER
+}
+
+enum CRMRuleScopeType {
+  GLOBAL
+  STORE
+}
+
+enum LeadRecommendedAction {
+  CALL_NOW
+  SEND_OFFER
+  SCHEDULE_VISIT
+  PRICE_DROP_ALERT
+  NURTURE
+}
+
+enum LeadRecommendationPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum LeadRecommendationStatus {
+  OPEN
+  ACTED
+  DISMISSED
+  EXPIRED
 }
 
 enum PurchaseStatus {

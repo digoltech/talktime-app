@@ -9,6 +9,11 @@ type Props = {
 };
 
 export function LeadCard({ item, onPress }: Props) {
+  const score = typeof item.leadScore === 'number' ? item.leadScore : 0;
+  const scoreBand = score >= 75 ? 'High' : score >= 55 ? 'Medium' : 'Low';
+  const scoreBg = score >= 75 ? 'bg-emerald-100 dark:bg-emerald-900/30' : score >= 55 ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-gray-200 dark:bg-gray-800';
+  const scoreColor = score >= 75 ? 'text-emerald-700 dark:text-emerald-300' : score >= 55 ? 'text-amber-700 dark:text-amber-300' : 'text-gray-700 dark:text-gray-300';
+
   return (
     <Pressable
       onPress={onPress}
@@ -35,6 +40,11 @@ export function LeadCard({ item, onPress }: Props) {
       <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
         {[item.brand, item.model, item.color].filter(Boolean).join(' • ') || 'General inquiry'}
       </Text>
+      <View className="flex-row items-center mt-2">
+        <Text className={`text-[11px] px-2 py-1 rounded-full ${scoreBg} ${scoreColor}`}>
+          Score {score} ({scoreBand})
+        </Text>
+      </View>
       {!!item.preferredPaymentMethod && (
         <Text className="text-xs text-violet-700 dark:text-violet-300 mt-1">
           Preferred Payment: {item.preferredPaymentMethod}

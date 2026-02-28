@@ -36,6 +36,7 @@ export type CampaignFilter = {
   pinCodes?: string[];
   districts?: string[];
   customerRoles?: ('CUSTOMER' | 'DEALER')[];
+  preferredPaymentMethods?: ('CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER')[];
   tags?: string[];
   hasEmail?: boolean;
   hasPurchased?: boolean;
@@ -57,4 +58,13 @@ export type CampaignFilter = {
   storeIds?: number[];
   limit?: number;
   offset?: number;
+};
+
+export type CampaignSegmentRecommendation = {
+  segmentName: string;
+  criteria: CampaignFilter;
+  estimatedReach: number;
+  recentConversionRate: number;
+  confidence: number;
+  recommendedUseCase: string;
 };

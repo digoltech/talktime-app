@@ -19,6 +19,7 @@ export default function LeadsScreen() {
   const { accessToken } = useAuth();
   const [loading, setLoading] = useState(true);
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [scoreBand, setScoreBand] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
 
   const load = async () => {
     if (!accessToken) return;
@@ -38,6 +39,16 @@ export default function LeadsScreen() {
     load();
   }, [accessToken]);
 
+  const filteredLeads = leads
+    .filter(lead => {
+      const score = lead.leadScore ?? 0;
+      if (scoreBand === 'HIGH') return score >= 75;
+      if (scoreBand === 'MEDIUM') return score >= 55 && score < 75;
+      if (scoreBand === 'LOW') return score < 55;
+      return true;
+    })
+    .sort((a, b) => (b.leadScore ?? 0) - (a.leadScore ?? 0));
+
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <CommonHeader title="Leads" description="Track and manage sales leads" />
@@ -53,16 +64,32 @@ export default function LeadsScreen() {
         <LeadExportModal />
       </View>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 pb-2">
+        <View className="flex-row">
+          {(['ALL', 'HIGH', 'MEDIUM', 'LOW'] as const).map(band => (
+            <Pressable
+              key={band}
+              onPress={() => setScoreBand(band)}
+              className={`mr-2 px-3 py-2 rounded-lg border ${scoreBand === band ? 'bg-violet-600 border-violet-600' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700'}`}
+            >
+              <Text className={`text-xs font-semibold ${scoreBand === band ? 'text-white' : 'text-gray-700 dark:text-gray-200'}`}>
+                {band}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+
       {loading ? (
         <View className="px-4">
           <ListSkeleton rows={6} />
         </View>
       ) : (
         <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-          {leads.length === 0 ? (
+          {filteredLeads.length === 0 ? (
             <Text className="text-gray-600 dark:text-gray-300">No leads found.</Text>
           ) : (
-            leads.map(item => (
+            filteredLeads.map(item => (
               <LeadCard
                 key={item.id}
                 item={item}

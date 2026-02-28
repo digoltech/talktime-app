@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function CRMLayout() {
   const { role } = useAuth();
-  const allowed = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const allowed = role === 'ADMIN' || role === 'STORE_MANAGER' || role === 'EMPLOYEE';
 
   if (!allowed) return <Redirect href="/(tabs)/sales" />;
 
