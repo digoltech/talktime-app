@@ -13,8 +13,9 @@ import { formatDate, sanitize } from '@/lib/helper';
 import { Button } from '@/components/ui/Button';
 
 const AddUser = () => {
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const router = useRouter();
+  const isStoreManager = role === 'STORE_MANAGER';
   const [form, setForm] = useState<UserForm>({
     address: '',
     city: '',
@@ -41,6 +42,10 @@ const AddUser = () => {
       setError('Name, Email, and Phone Number are required');
       return;
     }
+    if (isStoreManager && !storeId) {
+      setError('Your account is not assigned to a store');
+      return;
+    }
     setLoading(true);
     try {
       Keyboard.dismiss();
@@ -50,8 +55,12 @@ const AddUser = () => {
         name: form.name,
         email: form.email,
         phoneNumber: form.phoneNumber,
-        role: form.role,
-        storeId: typeof form.storeId === 'number' ? form.storeId : undefined,
+        role: isStoreManager ? 'EMPLOYEE' : form.role,
+        storeId: isStoreManager
+          ? storeId ?? undefined
+          : form.storeId
+            ? Number(form.storeId)
+            : undefined,
 
         address: form.address,
         city: form.city,
@@ -61,11 +70,11 @@ const AddUser = () => {
         dateOfBirth: formatDate(form.dateOfBirth),
 
         aadharNumber: form.aadharNumber,
-        panNumber: form.panCardNumber,
+        panCardNumber: form.panCardNumber,
         profilePicture: form.profilePicture,
         panCardImage: form.panCardImage,
 
-        aadharCardImage: (form.aadharImage || [])
+        aadharImage: (form.aadharImage || [])
           .map(s => s.trim())
           .filter(Boolean)
           .slice(0, 2),
@@ -89,8 +98,8 @@ const AddUser = () => {
     }
   };
 
-  const handleSelectStore = (storeId: string) => {
-    setForm({ ...form, storeId });
+  const handleSelectStore = (selectedStoreId: string) => {
+    setForm({ ...form, storeId: selectedStoreId });
   };
 
   return (
@@ -133,31 +142,45 @@ const AddUser = () => {
 
             {/* Role & Store */}
             <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-6">Role & Assignment</Text>
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
-              By default, the user will be an employee*
-            </Text>
-            <View className="flex-col gap-4 mb-5">
-              {['EMPLOYEE', 'ADMIN', 'STORE_MANAGER'].map(role => (
-                <Pressable
-                  key={role}
-                  className={`flex-1 p-3 border-2 rounded-xl ${
-                    form.role === role
-                      ? 'bg-primary border-primary mx-3'
-                      : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 ml-3 mr-3'
-                  }`}
-                  onPress={() => setForm({ ...form, role: role as 'ADMIN' | 'EMPLOYEE' | 'STORE_MANAGER' })}
-                >
-                  <Text
-                    className={`text-center font-semibold ${
-                      form.role === role ? 'text-white' : 'text-gray-700 dark:text-gray-300'
-                    }`}
-                  >
-                    {role.replace('_', ' ')}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <StoreSelector onSelectStore={handleSelectStore} selectedStoreId={form.storeId || undefined} />
+            {isStoreManager ? (
+              <View className="mb-5">
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">
+                  Store managers can only create employees in their assigned store.
+                </Text>
+                <Text className="text-base text-gray-700 dark:text-gray-300">Role: EMPLOYEE</Text>
+                <Text className="text-base text-gray-700 dark:text-gray-300 mt-2">
+                  Store: {storeId ? `ID ${storeId}` : 'Not assigned'}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
+                  By default, the user will be an employee*
+                </Text>
+                <View className="flex-col gap-4 mb-5">
+                  {['EMPLOYEE', 'ADMIN', 'STORE_MANAGER'].map(role => (
+                    <Pressable
+                      key={role}
+                      className={`flex-1 p-3 border-2 rounded-xl ${
+                        form.role === role
+                          ? 'bg-primary border-primary mx-3'
+                          : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 ml-3 mr-3'
+                      }`}
+                      onPress={() => setForm({ ...form, role: role as 'ADMIN' | 'EMPLOYEE' | 'STORE_MANAGER' })}
+                    >
+                      <Text
+                        className={`text-center font-semibold ${
+                          form.role === role ? 'text-white' : 'text-gray-700 dark:text-gray-300'
+                        }`}
+                      >
+                        {role.replace('_', ' ')}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <StoreSelector onSelectStore={handleSelectStore} selectedStoreId={form.storeId || undefined} />
+              </>
+            )}
 
             <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-4 mt-6">
               AADHAR Card Information

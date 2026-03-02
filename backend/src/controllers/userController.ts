@@ -8,6 +8,9 @@ import { buildExportPayload } from '../utils/exportFile';
 import { NotificationType } from '../utils/constants';
 import { notify } from '../workers/notifications/notificationFactory';
 
+const canStoreManagerAccessUser = (requestUser: Request['user'], targetStoreId: number | null | undefined) =>
+  requestUser?.role !== 'STORE_MANAGER' || requestUser.storeId === targetStoreId;
+
 export const addUser = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
@@ -27,6 +30,15 @@ export const addUser = async (req: Request, res: Response): Promise<void> => {
       profilePicture,
       dateOfBirth,
     } = req.body;
+    const isStoreManager = req.user?.role === 'STORE_MANAGER';
+    const assignedStoreId = isStoreManager ? req.user?.storeId : storeId;
+    const targetRole = isStoreManager ? 'EMPLOYEE' : role;
+
+    if (isStoreManager && assignedStoreId == null) {
+      res.status(403).json({ message: 'Store manager must be assigned to a store to add users' });
+      return;
+    }
+
     const existingUser = await prisma.user.findFirst({
       where: {
         OR: [{ email }, { phoneNumber }],
@@ -38,8 +50,8 @@ export const addUser = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    if (storeId) {
-      const store = await prisma.store.findUnique({ where: { id: storeId } });
+    if (assignedStoreId) {
+      const store = await prisma.store.findUnique({ where: { id: assignedStoreId } });
       if (!store) {
         res.status(400).json({ message: 'Invalid store ID' });
         return;
@@ -55,8 +67,8 @@ export const addUser = async (req: Request, res: Response): Promise<void> => {
         email,
         phoneNumber,
         password: hashedPassword,
-        role,
-        storeId: storeId || undefined,
+        role: targetRole,
+        storeId: assignedStoreId || undefined,
         isActive: true,
         otpVerified: true,
         address: address || undefined,
@@ -116,6 +128,11 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    if (!canStoreManagerAccessUser(req.user, user.storeId)) {
+      res.status(403).json({ message: 'Store managers can only manage users in their assigned store' });
+      return;
+    }
+
     if (email || phoneNumber) {
       const existingUser = await prisma.user.findFirst({
         where: {
@@ -129,7 +146,7 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
       }
     }
 
-    if (storeId !== undefined) {
+    if (storeId !== undefined && req.user?.role !== 'STORE_MANAGER') {
       if (storeId !== null) {
         const store = await prisma.store.findUnique({ where: { id: storeId } });
         if (!store) {
@@ -145,8 +162,9 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
         name: name || undefined,
         email: email || undefined,
         phoneNumber: phoneNumber || undefined,
-        role: role || undefined,
-        storeId: storeId !== undefined ? storeId : undefined,
+        role: req.user?.role === 'STORE_MANAGER' ? undefined : role || undefined,
+        storeId:
+          req.user?.role === 'STORE_MANAGER' ? undefined : storeId !== undefined ? storeId : undefined,
         address: address || undefined,
         city: city || undefined,
         state: state || undefined,
@@ -157,7 +175,7 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
         aadharImage: aadharImage || undefined,
         panCardNumber: panCardNumber || undefined,
         panCardImage: panCardImage || undefined,
-        isActive: isActive || undefined,
+        isActive: isActive !== undefined ? isActive : undefined,
       },
     });
 
@@ -192,6 +210,11 @@ export const deleteUser = async (req: Request, res: Response): Promise<void> => 
     const user = await prisma.user.findUnique({ where: { id: Number(id) } });
     if (!user) {
       res.status(404).json({ message: 'User not found' });
+      return;
+    }
+
+    if (!canStoreManagerAccessUser(req.user, user.storeId)) {
+      res.status(403).json({ message: 'Store managers can only deactivate users in their assigned store' });
       return;
     }
 
@@ -373,6 +396,11 @@ export const updateMyProfile = async (req: Request, res: Response): Promise<void
 
 export const getAllUsers = async (req: Request, res: Response): Promise<void> => {
   try {
+    if (req.user?.role === 'STORE_MANAGER') {
+      res.status(403).json({ message: 'Store managers cannot access the global users list' });
+      return;
+    }
+
     const {
       page = 1,
       limit = 10,
@@ -506,12 +534,22 @@ export const getUserById = async (req: Request, res: Response): Promise<void> =>
         address: true,
         city: true,
         state: true,
+        pinCode: true,
+        aadharNumber: true,
+        aadharImage: true,
+        panCardNumber: true,
+        panCardImage: true,
         lastLogin: true,
       },
     });
 
     if (!user) {
       res.status(404).json({ message: 'User not found' });
+      return;
+    }
+
+    if (!canStoreManagerAccessUser(req.user, user.storeId)) {
+      res.status(403).json({ message: 'Store managers can only view users in their assigned store' });
       return;
     }
 
@@ -697,22 +735,30 @@ export const exportUsers = async (req: Request, res: Response): Promise<void> =>
 export const getUsersByStoreId = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const { page = 1, limit = 10, search } = req.query as {
+      page?: number;
+      limit?: number;
+      search?: string;
+    };
+    const requestedStoreId = Number(id);
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+    const skip = (pageNumber - 1) * limitNumber;
+
+    if (
+      req.user?.role === 'STORE_MANAGER' &&
+      req.user.storeId !== null &&
+      req.user.storeId !== requestedStoreId
+    ) {
+      res.status(403).json({ message: 'Store managers can only view users in their assigned store' });
+      return;
+    }
 
     const store = await prisma.store.findUnique({
-      where: { id: Number(id) },
+      where: { id: requestedStoreId },
       select: {
         id: true,
         name: true,
-        users: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phoneNumber: true,
-            role: true,
-            isActive: true,
-          },
-        },
       },
     });
 
@@ -721,11 +767,50 @@ export const getUsersByStoreId = async (req: Request, res: Response): Promise<vo
       return;
     }
 
+    const where: Prisma.UserWhereInput = {
+      storeId: requestedStoreId,
+      ...(search && {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { email: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { phoneNumber: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+        ],
+      }),
+    };
+
+    const [users, totalUsers] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phoneNumber: true,
+          role: true,
+          isActive: true,
+          storeId: true,
+        },
+        skip,
+        take: limitNumber,
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+      prisma.user.count({ where }),
+    ]);
+
     res.status(200).json({
       message: 'Users retrieved successfully',
+      pagination: {
+        currentPage: pageNumber,
+        totalPages: Math.ceil(totalUsers / limitNumber),
+        totalUsers,
+        limit: limitNumber,
+      },
+      store,
       storeName: store.name,
-      totalUsers: store.users?.length,
-      users: store.users,
+      totalUsers,
+      users,
     });
     return;
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   errorResponse,
   conflictResponse,
   badRequestResponse,
+  forbiddenResponse,
   paginatedResponse,
   unauthorizedResponse,
 } from '../utils/apiResponse';
@@ -49,9 +50,19 @@ export const addStore = async (req: Request, res: Response): Promise<void> => {
 export const updateStore = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const requestedStoreId = Number(id);
     const { name, address, city, pinCode, state, googleMapsLink, whatsappLink } = req.body;
 
-    const store = await prisma.store.findUnique({ where: { id: Number(id) } });
+    if (
+      req.user?.role === 'STORE_MANAGER' &&
+      req.user.storeId !== null &&
+      req.user.storeId !== requestedStoreId
+    ) {
+      forbiddenResponse(res, 'Store managers can only update their assigned store');
+      return;
+    }
+
+    const store = await prisma.store.findUnique({ where: { id: requestedStoreId } });
     if (!store) {
       notFoundResponse(res, 'Store not found');
       return;
@@ -61,7 +72,7 @@ export const updateStore = async (req: Request, res: Response): Promise<void> =>
       const existingStore = await prisma.store.findFirst({
         where: {
           name,
-          NOT: { id: Number(id) },
+          NOT: { id: requestedStoreId },
         },
       });
       if (existingStore) {
@@ -71,7 +82,7 @@ export const updateStore = async (req: Request, res: Response): Promise<void> =>
     }
 
     const updatedStore = await prisma.store.update({
-      where: { id: Number(id) },
+      where: { id: requestedStoreId },
       data: {
         name: name || undefined,
         address: address || undefined,
@@ -230,9 +241,19 @@ export const getAllStores = async (req: Request, res: Response): Promise<void> =
 export const getStoreById = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const requestedStoreId = Number(id);
+
+    if (
+      req.user?.role === 'STORE_MANAGER' &&
+      req.user.storeId !== null &&
+      req.user.storeId !== requestedStoreId
+    ) {
+      forbiddenResponse(res, 'Store managers can only view their assigned store');
+      return;
+    }
 
     const store = await prisma.store.findUnique({
-      where: { id: Number(id) },
+      where: { id: requestedStoreId },
       select: {
         id: true,
         name: true,

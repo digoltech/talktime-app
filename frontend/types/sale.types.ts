@@ -2,11 +2,8 @@
 
 // --- Domain enums (kept as-is where possible) ---
 export enum InventoryType {
-  // If you only sell old phones right now, keep this minimal:
   OLD_PHONE = 'OLD_PHONE',
-  // Add more when your backend supports them:
-  // NEW_PHONE = 'NEW_PHONE',
-  // OTHER_INVENTORY = 'OTHER_INVENTORY',
+  NEW_PHONE = 'NEW_PHONE',
 }
 
 export enum PaymentMethod {
@@ -33,11 +30,15 @@ export interface CardDetails {
 
 // --- Discounts (kept compatible with your API) ---
 export interface Discount {
+  requestId?: number;
+  linkedDiscountId?: number;
   store?: any;
   createdAt?: string;
   employee?: any;
   originalPrice?: number;
   requestedPrice?: number;
+  modifiedPrice?: number;
+  phoneVariantId?: number;
   status: string;
   id: number;
   shopDiscount?: number;
@@ -86,6 +87,7 @@ export interface SaleLineItem {
 
   /** Editable sale price per unit (required before submit) */
   unitSalePrice?: number;
+  phoneVariantId?: string | null;
 
   /** Optional meta */
   stock?: number | null;
@@ -131,6 +133,8 @@ export interface BulkSaleItem {
   inventoryId: number;
   inventoryType: InventoryType;
   quantity: number;
+  phoneVariantId?: number;
+  discountId?: number;
 
   /** For OLD_PHONE we still send what we show: final purchase per unit (read-only on UI) */
   unitFinalPurchasePrice: number;

@@ -40,6 +40,16 @@ export const addDiscountRequest = async (req: Request, res: Response): Promise<v
       return;
     }
 
+    if (!(Number(originalPrice) > 0) || !(Number(requestedPrice) > 0)) {
+      res.status(400).json({ message: 'Original price and requested price must be positive' });
+      return;
+    }
+
+    if (Number(requestedPrice) >= Number(originalPrice)) {
+      res.status(400).json({ message: 'Requested price must be lower than original price' });
+      return;
+    }
+
     // Validate inventory based on type
     let inventoryExists = false;
     if (inventoryType === InventoryType.NEW_PHONE) {
@@ -48,6 +58,16 @@ export const addDiscountRequest = async (req: Request, res: Response): Promise<v
     } else if (inventoryType === InventoryType.OLD_PHONE) {
       const oldPhone = await prisma.oldPhone.findUnique({ where: { id: inventoryId } });
       inventoryExists = !!oldPhone;
+      if (
+        oldPhone &&
+        (oldPhone.purchaseStatus !== 'APPROVED' ||
+          !oldPhone.isPurchased ||
+          !oldPhone.finalPurchasePrice ||
+          Number(oldPhone.finalPurchasePrice) <= 0)
+      ) {
+        res.status(400).json({ message: 'Discount requests are only allowed for priced, approved old phones' });
+        return;
+      }
     } else if (inventoryType === InventoryType.OTHER_INVENTORY) {
       const otherInventory = await prisma.otherInventory.findUnique({ where: { id: inventoryId } });
       inventoryExists = !!otherInventory;
@@ -558,9 +578,10 @@ export const getDiscountRequestById = async (req: Request, res: Response): Promi
 
 export const getDiscountByInventoryId = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { inventoryType, inventoryId } = req.query as {
+    const { inventoryType, inventoryId, phoneVariantId } = req.query as {
       inventoryType: string;
       inventoryId: string;
+      phoneVariantId?: string;
     };
 
     if (!inventoryType || !inventoryId) {
@@ -596,6 +617,7 @@ export const getDiscountByInventoryId = async (req: Request, res: Response): Pro
       where: {
         inventoryType: invType,
         inventoryId: Number(inventoryId),
+        ...(phoneVariantId ? { phoneVariantId: Number(phoneVariantId) } : {}),
         status: { in: [DiscountStatus.APPROVED, DiscountStatus.MODIFIED, DiscountStatus.PENDING] },
         isActive: true,
       },
@@ -604,11 +626,13 @@ export const getDiscountByInventoryId = async (req: Request, res: Response): Pro
         id: true,
         inventoryType: true,
         inventoryId: true,
+        discountId: true,
         customerName: true,
         originalPrice: true,
         requestedPrice: true,
         status: true,
         modifiedPrice: true,
+        phoneVariantId: true,
         store: { select: { id: true, name: true } },
         employee: { select: { id: true, name: true } },
         createdAt: true,

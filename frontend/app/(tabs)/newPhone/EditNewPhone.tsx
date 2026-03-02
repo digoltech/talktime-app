@@ -150,6 +150,16 @@ export default function EditNewPhone() {
   const variantStockThresholdRef = useRef<TextInput>(null);
   const variantDiscountIdRef = useRef<TextInput>(null);
 
+  const sanitizeNumericInput = (value: string) => value.replace(/[^0-9]/g, '');
+  const numericRootFields = new Set<keyof FormData>([
+    'basePrice',
+    'baseVariantId',
+    'baseVariantStock',
+    'discountId',
+    'storeId',
+  ]);
+  const numericVariantFields = new Set<keyof Variant>(['discountId', 'price', 'stock', 'stockThreshold']);
+
   useEffect(() => {
     const fetchPhone = async () => {
       try {
@@ -158,6 +168,7 @@ export default function EditNewPhone() {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const phoneData = response.data.newPhone;
+        const baseVariant = phoneData.variants.find((variant: any) => variant.isBase);
         setPhone(phoneData);
         setFormData({
           availability: phoneData.availability,
@@ -166,8 +177,8 @@ export default function EditNewPhone() {
           basePrice: phoneData.basePrice?.toString() || '',
           baseRam: phoneData.baseRam || '',
           baseStorage: phoneData.baseStorage || '',
-          baseVariantId: phoneData.baseVariantId?.toString() || '',
-          baseVariantStock: phoneData.baseVariantStock?.toString() || '',
+          baseVariantId: phoneData.baseVariantId?.toString() || baseVariant?.id?.toString() || '',
+          baseVariantStock: baseVariant?.stock?.toString() || '',
           brand: phoneData.brand || '',
           discount: {
             companyDiscount: phoneData.discount?.companyDiscount?.toString() || '',
@@ -182,7 +193,7 @@ export default function EditNewPhone() {
           spec: {
             battery: phoneData.spec?.battery || '',
             colors: phoneData.spec?.colors || [],
-            companyWarrantyPeriod: phoneData.spec?.companyWarrantyPeriod || '',
+            companyWarrantyPeriod: phoneData.spec?.companyWarrantyPeriod ?? null,
             frontCamera: phoneData.spec?.frontCamera || '',
             gamingPhone: phoneData.spec?.gamingPhone || false,
             os: phoneData.spec?.os || '',
@@ -191,14 +202,14 @@ export default function EditNewPhone() {
             processor: phoneData.spec?.processor || '',
             ram: phoneData.spec?.ram || [],
             rearCamera: phoneData.spec?.rearCamera || '',
-            refreshRate: phoneData.spec?.refreshRate || '',
+            refreshRate: phoneData.spec?.refreshRate ?? null,
             resolution: phoneData.spec?.resolution || '',
             screenSize: phoneData.spec?.screenSize || '',
             screenType: phoneData.spec?.screenType || '',
-            shopWarrantyPeriod: phoneData.spec?.shopWarrantyPeriod || '',
+            shopWarrantyPeriod: phoneData.spec?.shopWarrantyPeriod ?? null,
             storage: phoneData.spec?.storage || [],
           },
-          storeId: phoneData.store?.id || '',
+          storeId: phoneData.store?.id?.toString() || '',
           variants: phoneData.variants.map((variant: any) => ({
             color: variant.color || '',
             discountId: variant.discountId?.toString() || '',
@@ -239,7 +250,9 @@ export default function EditNewPhone() {
   }, [accessToken, id]);
 
   const handleInputChange = (key: keyof FormData, value: string | boolean | string[] | { [key: string]: string }) => {
-    setFormData(prev => ({ ...prev, [key]: value }));
+    const nextValue =
+      typeof value === 'string' && numericRootFields.has(key) ? sanitizeNumericInput(value) : value;
+    setFormData(prev => ({ ...prev, [key]: nextValue }));
     setErrors(prev => ({ ...prev, [key]: '' }));
   };
 
@@ -252,7 +265,9 @@ export default function EditNewPhone() {
   };
 
   const handleVariantChange = (key: keyof Variant, value: string | boolean) => {
-    setCurrentVariant(prev => ({ ...prev, [key]: value }));
+    const nextValue =
+      typeof value === 'string' && numericVariantFields.has(key) ? sanitizeNumericInput(value) : value;
+    setCurrentVariant(prev => ({ ...prev, [key]: nextValue }));
   };
 
   const addOrUpdateVariant = () => {
@@ -323,33 +338,49 @@ export default function EditNewPhone() {
 
     try {
       setLoading(true);
-      const baseVariant = {
-        color: formData.baseColor,
-        discountId: null,
-        id: formData.baseVariantId ? Number(formData.baseVariantId) : undefined,
-        isActive: true,
-        isBase: true,
-        price: Number(formData.basePrice),
-        ram: formData.baseRam,
-        stock: Number(formData.baseVariantStock),
-        stockThreshold: 0,
-        storage: formData.baseStorage,
-      };
-      const variants = [
-        baseVariant,
-        ...formData.variants.map(variant => ({
-          color: variant.color,
-          discountId: variant.discountId ? Number(variant.discountId) : null,
-          id: variant.id,
-          isActive: variant.isActive,
-          isBase: variant.isBase,
-          price: Number(variant.price),
-          ram: variant.ram,
-          stock: Number(variant.stock),
-          stockThreshold: Number(variant.stockThreshold),
-          storage: variant.storage,
-        })),
-      ];
+      const resolvedBaseVariantId = formData.baseVariantId ? Number(formData.baseVariantId) : null;
+      const variants = formData.variants.map(variant => ({
+        color: variant.color,
+        discountId: variant.discountId ? Number(variant.discountId) : null,
+        id: variant.id,
+        isActive: variant.isActive,
+        isBase: resolvedBaseVariantId ? variant.id === resolvedBaseVariantId : variant.isBase,
+        price: Number(variant.price),
+        ram: variant.ram,
+        stock: Number(variant.stock),
+        stockThreshold: Number(variant.stockThreshold),
+        storage: variant.storage,
+      }));
+
+      const baseVariantIndex = variants.findIndex(variant =>
+        resolvedBaseVariantId ? variant.id === resolvedBaseVariantId : variant.isBase
+      );
+
+      if (baseVariantIndex >= 0) {
+        variants[baseVariantIndex] = {
+          ...variants[baseVariantIndex],
+          color: formData.baseColor,
+          isBase: true,
+          price: Number(formData.basePrice),
+          ram: formData.baseRam,
+          stock: Number(formData.baseVariantStock),
+          stockThreshold: Number(variants[baseVariantIndex].stockThreshold || 0),
+          storage: formData.baseStorage,
+        };
+      } else {
+        variants.unshift({
+          color: formData.baseColor,
+          discountId: null,
+          id: resolvedBaseVariantId || undefined,
+          isActive: true,
+          isBase: true,
+          price: Number(formData.basePrice),
+          ram: formData.baseRam,
+          stock: Number(formData.baseVariantStock),
+          stockThreshold: 0,
+          storage: formData.baseStorage,
+        });
+      }
 
       const payload = {
         availability: formData.availability,
@@ -358,7 +389,7 @@ export default function EditNewPhone() {
         basePrice: Number(formData.basePrice),
         baseRam: formData.baseRam,
         baseStorage: formData.baseStorage,
-        baseVariantId: formData.baseVariantId ? Number(formData.baseVariantId) : null,
+        baseVariantId: resolvedBaseVariantId,
         brand: formData.brand,
         discountId: formData.discountId ? Number(formData.discountId) : null,
         model: formData.model,
@@ -366,7 +397,7 @@ export default function EditNewPhone() {
         spec: {
           battery: formData.spec.battery || '',
           colors: formData.spec.colors.length > 0 ? formData.spec.colors : [],
-          companyWarrantyPeriod: formData.spec.companyWarrantyPeriod || '0',
+          companyWarrantyPeriod: formData.spec.companyWarrantyPeriod ?? undefined,
           frontCamera: formData.spec.frontCamera || '',
           gamingPhone: formData.spec.gamingPhone,
           os: formData.spec.os || 'ANDROID',
@@ -375,15 +406,15 @@ export default function EditNewPhone() {
           processor: formData.spec.processor || '',
           ram: formData.spec.ram.length > 0 ? formData.spec.ram : [],
           rearCamera: formData.spec.rearCamera || '',
-          refreshRate: formData.spec.refreshRate || '',
+          refreshRate: formData.spec.refreshRate ?? undefined,
           resolution: formData.spec.resolution || '',
           screenSize: formData.spec.screenSize || '',
           screenType: formData.spec.screenType || '',
-          shopWarrantyPeriod: formData.spec.shopWarrantyPeriod || '0',
+          shopWarrantyPeriod: formData.spec.shopWarrantyPeriod ?? undefined,
           storage: formData.spec.storage.length > 0 ? formData.spec.storage : [],
         },
         storeId: Number(formData.storeId),
-        variants: variants.length > 0 ? variants : [],
+        variants,
       };
 
       const response = await api.patch(`/newPhones/${id}`, payload, {

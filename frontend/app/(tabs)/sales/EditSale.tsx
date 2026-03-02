@@ -3,7 +3,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { useState, useEffect, useRef } from 'react';
 import { Picker } from '@react-native-picker/picker';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ScrollView, Pressable, View, Text, Modal, TextInput, ActivityIndicator } from 'react-native';
+import { ScrollView, Pressable, View, Text, Modal, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
@@ -16,7 +16,7 @@ import { VariantSelector } from '@/components/sale/VariantSelector';
 import { CustomerSelector } from '@/components/sale/CustomerSelector';
 import { DiscountSelector } from '@/components/sale/DiscountSelector';
 import { InventorySelector } from '@/components/sale/InventorySelector';
-import { Sale, InventoryType, PaymentMethod, SaleStatus } from '@/types/sale.types';
+import { Sale, Discount, InventoryType, PaymentMethod, SaleStatus } from '@/types/sale.types';
 
 interface CardDetails {
   cvv: string;
@@ -43,6 +43,7 @@ const cardTypes = ['VISA', 'MASTERCARD', 'AMEX', 'RUPAY', 'OTHER'];
 
 export default function EditSaleScreen() {
   const [sale, setSale] = useState<Sale | null>(null);
+  const [selectedDiscount, setSelectedDiscount] = useState<Discount | undefined>(undefined);
   const [formData, setFormData] = useState<SaleFormData>({
     cardDetails: null,
     customerId: '',
@@ -109,6 +110,7 @@ export default function EditSaleScreen() {
           quantity: saleData.quantity.toString(),
           upiId: saleData.upiId || '',
         });
+        setSelectedDiscount(saleData.discount || undefined);
         setStatus(saleData.status);
       } catch (error: any) {
         notifyError('Failed to load sale details', { title: 'Error' });
@@ -158,6 +160,7 @@ export default function EditSaleScreen() {
       inventoryType: type,
       phoneVariantId: phoneVariantId || '',
     }));
+    setSelectedDiscount(undefined);
     setErrors(prev => ({ ...prev, inventoryId: '', inventoryType: '', phoneVariantId: '' }));
   };
 
@@ -171,9 +174,6 @@ export default function EditSaleScreen() {
     if (!formData.customerId) newErrors.customerId = 'Customer is required';
     if (!formData.inventoryType) newErrors.inventoryType = 'Inventory type is required';
     if (!formData.inventoryId) newErrors.inventoryId = 'Inventory item is required';
-    if (formData.inventoryType === InventoryType.OLD_PHONE && !formData.phoneVariantId) {
-      newErrors.phoneVariantId = 'Phone variant is required';
-    }
     if (!formData.paymentMethod) newErrors.paymentMethod = 'Payment method is required';
     if (formData.paymentMethod === PaymentMethod.CARD) {
       if (!formData.cardDetails?.cardType) newErrors.cardType = 'Card type is required';
@@ -194,6 +194,9 @@ export default function EditSaleScreen() {
     }
     if (!formData.quantity || Number(formData.quantity) <= 0) {
       newErrors.quantity = 'Quantity must be greater than 0';
+    }
+    if (formData.inventoryType === InventoryType.OLD_PHONE && Number(formData.quantity) !== 1) {
+      newErrors.quantity = 'Old phone quantity must be 1';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -405,10 +408,17 @@ export default function EditSaleScreen() {
           )}
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Discount</Text>
           <DiscountSelector
-            selectedDiscount={undefined}
+            selectedDiscount={selectedDiscount}
             inventoryType={formData.inventoryType}
             inventoryId={formData.inventoryId}
-            onSelect={value => handleInputChange('discountId', value ? String(value.id) : '')}
+            phoneVariantId={formData.phoneVariantId || undefined}
+            onSelect={value => {
+              setSelectedDiscount(value);
+              handleInputChange(
+                'discountId',
+                value ? String(value.linkedDiscountId ?? value.requestId ?? value.id) : '',
+              );
+            }}
             isDark={isDark}
           />
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Quantity</Text>

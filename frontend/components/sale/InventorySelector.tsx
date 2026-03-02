@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Pressable, Modal, FlatList, TextInput } from 'react-native';
 import { notifyError, notifyInfo } from '@/lib/toast';
@@ -25,6 +25,7 @@ interface RawInventoryItem {
   stock?: number;
   totalStock?: number;
   price?: number;
+  basePrice?: number;
   finalPurchasePrice?: number;
   store?: { id?: number; name?: string };
   storeId?: number;
@@ -46,24 +47,36 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
       const endpoint =
         type === InventoryType.OLD_PHONE
           ? '/oldPhones'
-          : type === InventoryType.OLD_PHONE
-          ? '/newPhones'
-          : '/other-inventories';
+          : '/newPhones';
       const res = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { limit: 30, page: 1, search },
+        params:
+          type === InventoryType.OLD_PHONE
+            ? {
+                limit: 30,
+                page: 1,
+                search,
+                purchaseStatus: 'APPROVED',
+                isPurchased: 'true',
+              }
+            : { limit: 30, page: 1, search },
       });
 
       let items: RawInventoryItem[] = [];
       const body = res.data;
       if (Array.isArray(body)) items = body as any;
       else if (body?.oldPhones) items = body.oldPhones;
+      else if (body?.newPhones) items = body.newPhones;
       else if (body?.data) items = body.data;
       else if (body?.results) items = body.results;
       else if (body?.items) items = body.items;
       else throw new Error('Unexpected response structure for inventory list');
 
-      setData(items);
+      setData(
+        type === InventoryType.OLD_PHONE
+          ? items.filter(item => Number(item.finalPurchasePrice || 0) > 0 && item.purchaseStatus === 'APPROVED')
+          : items,
+      );
     } catch (e: any) {
       notifyError(e.message || 'Failed to load inventory' , { title: 'Error' });
       setData([]);
@@ -92,17 +105,18 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
         ? `${it.brand || ''} ${it.model || ''} ${it.color || ''} ${it.storage || ''} ${it.ram || ''}`
             .replace(/\s+/g, ' ')
             .trim()
-        : it.name || 'Unknown';
+        : `${it.brand || ''} ${it.model || ''}`.replace(/\s+/g, ' ').trim() || it.name || 'Unknown';
     const unitFinalPurchasePrice =
       selectedType === InventoryType.OLD_PHONE
         ? Number(it.finalPurchasePrice || 0)
-        : Number((it as any).price || it.finalPurchasePrice || 0);
+        : Number((it as any).basePrice || (it as any).price || it.finalPurchasePrice || 0);
     return {
       id: String(it.id),
       type: selectedType as InventoryType,
       name,
+      phoneVariantId: null,
       unitFinalPurchasePrice,
-      unitSalePrice: undefined,
+      unitSalePrice: selectedType === InventoryType.NEW_PHONE ? unitFinalPurchasePrice : undefined,
       stock: it.stock ?? it.totalStock ?? null,
       storeId: it.store?.id ?? it.storeId ?? null,
       storeName: it.store?.name ?? it.storeName ?? null,
@@ -113,7 +127,7 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
   return (
     <View>
       <View className="flex-row mb-4">
-        {Object.values(InventoryType).map(type => (
+        {[InventoryType.OLD_PHONE, InventoryType.NEW_PHONE].map(type => (
           <Pressable
             key={type}
             className={`flex-1 p-4 border-2 rounded-xl mx-2 ${
@@ -231,7 +245,8 @@ export const InventorySelector = ({ isDark, selectedType, setSelectedType, onAdd
                       </Text>
                     ) : null}
                     <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                      Final Purchase: ₹{line.unitFinalPurchasePrice.toLocaleString()}
+                      {line.type === InventoryType.NEW_PHONE ? 'Base Price' : 'Final Purchase'}: ₹
+                      {line.unitFinalPurchasePrice.toLocaleString()}
                     </Text>
                     <View className="mt-2">
                       <Text

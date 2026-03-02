@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Prisma, InventoryType } from '@prisma/client';
+import { Prisma, InventoryType, TaskPriority } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { createAdminTask } from '../services/adminTaskService';
+import { logActivity } from '../services/auditService';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
+import { notify } from '../workers/notifications/notificationFactory';
 
 export const addNewPhone = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -16,6 +19,7 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
       baseColor,
       basePrice,
       basePhoto,
+      discountId: existingDiscountId,
       storeId,
       phoneLink,
       spec,
@@ -58,6 +62,15 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
 
     let discountId: number | undefined;
 
+    if (existingDiscountId !== undefined && existingDiscountId !== null) {
+      const existingDiscount = await prisma.discount.findUnique({ where: { id: existingDiscountId } });
+      if (!existingDiscount || !existingDiscount.applicableTo.includes(InventoryType.NEW_PHONE)) {
+        res.status(400).json({ message: 'Invalid discount ID' });
+        return;
+      }
+      discountId = existingDiscount.id;
+    }
+
     if (discount) {
       const {
         discountType,
@@ -68,7 +81,13 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
         applicableTo = [InventoryType.NEW_PHONE],
       } = discount;
 
-      if (!discountType || !companyDiscount || !shopDiscount) {
+      if (
+        !discountType ||
+        companyDiscount === undefined ||
+        companyDiscount === null ||
+        shopDiscount === undefined ||
+        shopDiscount === null
+      ) {
         res
           .status(400)
           .json({ message: 'Discount type, company discount, and shop discount are required' });
@@ -255,9 +274,9 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       }
     }
 
-    if (discountId !== null || discountId !== undefined) {
+    if (discountId !== undefined && discountId !== null) {
       const discount = await prisma.discount.findUnique({ where: { id: discountId } });
-      if (!discount) {
+      if (!discount || !discount.applicableTo.includes(InventoryType.NEW_PHONE)) {
         res.status(400).json({ message: 'Invalid discount ID' });
         return;
       }
@@ -286,35 +305,26 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       }
     }
 
-    const variantUpdates = variants
-      ? variants.map((variant: any) => ({
-          where: { id: variant.id },
-          data: {
-            ram: variant.ram ?? undefined,
-            storage: variant.storage ?? undefined,
-            color: variant.color ?? undefined,
-            price: variant.price ?? undefined,
-            stock: variant.stock ?? undefined,
-            stockThreshold: variant.stockThreshold ?? undefined,
-            isBase: variant.isBase ?? undefined,
-            discountId: variant.discountId ?? undefined,
-            isActive: variant.isActive ?? undefined,
-            newPhoneId: phoneId,
-          },
-          create: {
-            ram: variant.ram ?? '',
-            storage: variant.storage ?? '',
-            color: variant.color ?? '',
-            price: variant.price ?? 0,
-            stock: variant.stock ?? 0,
-            stockThreshold: variant.stockThreshold ?? 0,
-            isBase: variant.isBase ?? false,
-            discountId: variant.discountId,
-            isActive: variant.isActive ?? true,
-            newPhoneId: phoneId,
-          },
-        }))
+    const existingVariantIds = variants
+      ? variants
+          .map((variant: any) => (variant.id ? Number(variant.id) : null))
+          .filter((id: number | null): id is number => id !== null)
       : [];
+
+    if (existingVariantIds.length > 0) {
+      const matchedVariants = await prisma.phoneVariant.findMany({
+        where: {
+          id: { in: existingVariantIds },
+          newPhoneId: phoneId,
+        },
+        select: { id: true },
+      });
+
+      if (matchedVariants.length !== existingVariantIds.length) {
+        res.status(400).json({ message: 'One or more variants do not belong to this phone' });
+        return;
+      }
+    }
 
     const originalInput = {
       brand: newPhone.brand,
@@ -332,10 +342,6 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       baseVariantId: newPhone.baseVariantId,
     };
 
-    const updatedTotalStock = variants?.length
-      ? variants.reduce((sum: number, variant: any) => sum + (variant?.stock ?? 0), 0)
-      : undefined;
-
     const newInput: Record<string, any> = {};
     if (brand !== undefined) newInput.brand = brand;
     if (model !== undefined) newInput.model = model;
@@ -345,77 +351,149 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
     if (basePrice !== undefined) newInput.basePrice = basePrice;
     if (basePhoto !== undefined) newInput.basePhoto = basePhoto ?? null;
     if (discountId !== undefined) newInput.discountId = discountId ?? null;
-    if (updatedTotalStock !== undefined) newInput.totalStock = Number(updatedTotalStock);
-    if (availability !== undefined) newInput.availability = availability;
     if (storeId !== undefined) newInput.storeId = storeId;
     if (phoneLink !== undefined) newInput.phoneLink = phoneLink;
     if (baseVariantId !== undefined) newInput.baseVariantId = baseVariantId ?? null;
 
-    const updatedFields = getUpdatedFields(originalInput, newInput);
+    let derivedTotalStock = originalInput.totalStock;
+    let derivedAvailability = availability !== undefined ? availability : originalInput.availability;
+    let resolvedBaseVariantId = baseVariantId !== undefined ? baseVariantId ?? null : originalInput.baseVariantId;
 
-    const updatedNewPhone = await prisma.newPhone.update({
-      where: { id: phoneId },
-      data: {
-        ...newInput,
-        spec: spec
-          ? {
-              upsert: {
-                update: {
-                  ram: spec.ram ?? undefined,
-                  storage: spec.storage ?? undefined,
-                  colors: spec.colors ?? undefined,
-                  photos: spec.photos ?? undefined,
-                  resolution: spec.resolution ?? undefined,
-                  screenType: spec.screenType ?? undefined,
-                  screenSize: spec.screenSize ?? undefined,
-                  refreshRate: spec.refreshRate ?? undefined,
-                  os: spec.os ?? undefined,
-                  osVersion: spec.osVersion ?? undefined,
-                  battery: spec.battery ?? undefined,
-                  processor: spec.processor ?? undefined,
-                  frontCamera: spec.frontCamera ?? undefined,
-                  rearCamera: spec.rearCamera ?? undefined,
-                  gamingPhone: spec.gamingPhone ?? undefined,
-                  companyWarrantyPeriod: spec.companyWarrantyPeriod ?? undefined,
-                  shopWarrantyPeriod: spec.shopWarrantyPeriod ?? undefined,
-                  extraDetails: spec.extraDetails ?? undefined,
+    const updatedNewPhone = await prisma.$transaction(async tx => {
+      const updatedPhone = await tx.newPhone.update({
+        where: { id: phoneId },
+        data: {
+          ...newInput,
+          ...(availability !== undefined ? { availability } : {}),
+          spec: spec
+            ? {
+                upsert: {
+                  update: {
+                    ram: spec.ram ?? undefined,
+                    storage: spec.storage ?? undefined,
+                    colors: spec.colors ?? undefined,
+                    photos: spec.photos ?? undefined,
+                    resolution: spec.resolution ?? undefined,
+                    screenType: spec.screenType ?? undefined,
+                    screenSize: spec.screenSize ?? undefined,
+                    refreshRate: spec.refreshRate ?? undefined,
+                    os: spec.os ?? undefined,
+                    osVersion: spec.osVersion ?? undefined,
+                    battery: spec.battery ?? undefined,
+                    processor: spec.processor ?? undefined,
+                    frontCamera: spec.frontCamera ?? undefined,
+                    rearCamera: spec.rearCamera ?? undefined,
+                    gamingPhone: spec.gamingPhone ?? undefined,
+                    companyWarrantyPeriod: spec.companyWarrantyPeriod ?? undefined,
+                    shopWarrantyPeriod: spec.shopWarrantyPeriod ?? undefined,
+                    extraDetails: spec.extraDetails ?? undefined,
+                  },
+                  create: {
+                    ram: spec.ram || [],
+                    storage: spec.storage || [],
+                    colors: spec.colors || [],
+                    photos: spec.photos || [],
+                    resolution: spec.resolution,
+                    screenType: spec.screenType,
+                    screenSize: spec.screenSize,
+                    refreshRate: spec.refreshRate,
+                    os: spec.os,
+                    osVersion: spec.osVersion,
+                    battery: spec.battery,
+                    processor: spec.processor,
+                    frontCamera: spec.frontCamera,
+                    rearCamera: spec.rearCamera,
+                    gamingPhone: spec.gamingPhone ?? false,
+                    companyWarrantyPeriod: spec.companyWarrantyPeriod,
+                    shopWarrantyPeriod: spec.shopWarrantyPeriod,
+                    extraDetails: spec.extraDetails,
+                  },
                 },
-                create: {
-                  ram: spec.ram || [],
-                  storage: spec.storage || [],
-                  colors: spec.colors || [],
-                  photos: spec.photos || [],
-                  resolution: spec.resolution,
-                  screenType: spec.screenType,
-                  screenSize: spec.screenSize,
-                  refreshRate: spec.refreshRate,
-                  os: spec.os,
-                  osVersion: spec.osVersion,
-                  battery: spec.battery,
-                  processor: spec.processor,
-                  frontCamera: spec.frontCamera,
-                  rearCamera: spec.rearCamera,
-                  gamingPhone: spec.gamingPhone ?? false,
-                  companyWarrantyPeriod: spec.companyWarrantyPeriod,
-                  shopWarrantyPeriod: spec.shopWarrantyPeriod,
-                  extraDetails: spec.extraDetails,
-                },
+              }
+            : undefined,
+        },
+      });
+
+      if (variants?.length) {
+        for (const variant of variants) {
+          const variantData = {
+            ram: variant.ram ?? undefined,
+            storage: variant.storage ?? undefined,
+            color: variant.color ?? undefined,
+            price: variant.price ?? undefined,
+            stock: variant.stock ?? undefined,
+            stockThreshold: variant.stockThreshold ?? undefined,
+            isBase: variant.isBase ?? undefined,
+            discountId: variant.discountId === undefined ? undefined : variant.discountId,
+            isActive: variant.isActive ?? true,
+            newPhoneId: phoneId,
+          };
+
+          if (variant.id) {
+            await tx.phoneVariant.update({
+              where: { id: Number(variant.id) },
+              data: variantData,
+            });
+          } else if (variant.isActive !== false) {
+            await tx.phoneVariant.create({
+              data: {
+                ram: variant.ram ?? '',
+                storage: variant.storage ?? '',
+                color: variant.color ?? '',
+                price: variant.price ?? 0,
+                stock: variant.stock ?? 0,
+                stockThreshold: variant.stockThreshold ?? 0,
+                isBase: variant.isBase ?? false,
+                discountId: variant.discountId === undefined ? undefined : variant.discountId,
+                isActive: true,
+                newPhoneId: phoneId,
               },
-            }
-          : undefined,
-        variants: variantUpdates.length
-          ? {
-              upsert: variantUpdates,
-            }
-          : undefined,
-      },
-      include: {
-        store: { select: { id: true, name: true } },
-        addedBy: { select: { id: true, name: true } },
-        spec: true,
-        variants: true,
-      },
+            });
+          }
+        }
+
+        const activeVariants = await tx.phoneVariant.findMany({
+          where: { newPhoneId: phoneId, isActive: true },
+          select: { id: true, stock: true, isBase: true },
+        });
+
+        derivedTotalStock = activeVariants.reduce((sum, variant) => sum + Number(variant.stock || 0), 0);
+        derivedAvailability = availability !== undefined ? availability : derivedTotalStock > 0;
+
+        if (baseVariantId === undefined) {
+          resolvedBaseVariantId = activeVariants.find(variant => variant.isBase)?.id ?? null;
+        }
+
+        await tx.newPhone.update({
+          where: { id: phoneId },
+          data: {
+            availability: derivedAvailability,
+            baseVariantId: resolvedBaseVariantId,
+            totalStock: derivedTotalStock,
+          },
+        });
+      }
+
+      return tx.newPhone.findUniqueOrThrow({
+        where: { id: updatedPhone.id },
+        include: {
+          store: { select: { id: true, name: true } },
+          addedBy: { select: { id: true, name: true } },
+          spec: true,
+          variants: true,
+        },
+      });
     });
+
+    if (variants?.length) {
+      newInput.totalStock = derivedTotalStock;
+      newInput.availability = derivedAvailability;
+      newInput.baseVariantId = resolvedBaseVariantId;
+    } else if (availability !== undefined) {
+      newInput.availability = availability;
+    }
+
+    const updatedFields = getUpdatedFields(originalInput, newInput);
 
     res.status(200).json({
       message: 'New phone updated successfully',
@@ -770,10 +848,12 @@ export const getNewPhoneById = async (req: Request, res: Response): Promise<void
         baseStorage: true,
         baseColor: true,
         basePrice: true,
+        discountId: true,
         basePhoto: true,
         totalStock: true,
         availability: true,
         phoneLink: true,
+        baseVariantId: true,
         createdAt: true,
         updatedAt: true,
         store: { select: { id: true, name: true } },

@@ -1,9 +1,8 @@
 import { useState, useRef } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
-import { ScrollView, View, Text, TextInput, Pressable, Image } from 'react-native';
+import { ScrollView, View, Text, TextInput, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -65,44 +64,6 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
     return Object.keys(newErrors).length === 0;
   };
 
-  // ---------- Image helpers ----------
-  const pickImage = async (kind: 'aadhar' | 'pan') => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: false, // add one-by-one; repeat to add more
-      quality: 0.9,
-    });
-
-    if (!result.canceled) {
-      const uri = result.assets?.[0]?.uri;
-      if (!uri) return;
-      setFormData(prev => {
-        const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-        const arr = [...prev[key]];
-        if (arr.length >= 3) {
-          notifyInfo('Limit reached', 'You can add up to 3 photos.');
-          return prev;
-        }
-        arr.push(uri);
-        return { ...prev, [key]: arr } as CustomerFormData;
-      });
-    }
-  };
-
-  const removeImage = (kind: 'aadhar' | 'pan', index: number) => {
-    setFormData(prev => {
-      const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-      const arr = [...prev[key]];
-      arr.splice(index, 1);
-      return { ...prev, [key]: arr } as CustomerFormData;
-    });
-  };
-
   const handleSubmit = async () => {
     if (!validateForm()) {
       notifyError('Please fill in all required fields.', { title: 'Validation Error' });
@@ -110,50 +71,31 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
     }
     try {
       setLoading(true);
+      const payload = {
+        address: formData.address || undefined,
+        city: formData.city,
+        country: formData.country || undefined,
+        district: formData.district || undefined,
+        email: formData.email || undefined,
+        name: formData.name,
+        phoneNumber: formData.phoneNumber,
+        pinCode: formData.pinCode,
+        role: formData.role || CustomerRole.CUSTOMER,
+        state: formData.state || undefined,
+      };
 
-      // --- Multipart payload (fields + images) ---
-      const fd = new FormData();
-      fd.append('name', formData.name);
-      fd.append('email', formData.email || '');
-      fd.append('phoneNumber', formData.phoneNumber);
-      fd.append('role', formData.role || CustomerRole.CUSTOMER);
-      fd.append('address', formData.address || '');
-      fd.append('city', formData.city);
-      fd.append('district', formData.district || '');
-      fd.append('state', formData.state || '');
-      fd.append('country', formData.country || '');
-      fd.append('pinCode', formData.pinCode);
-
-      // NEW fields
-      fd.append('aadharCardNumber', formData.aadharCardNumber || '');
-      fd.append('panCardNumber', formData.panCardNumber || '');
-
-      // Attach images (name keys expected by backend; adjust if needed)
-      formData.aadharCardImageUris.forEach((uri, i) => {
-        fd.append('aadharCardImages', {
-          uri,
-          name: `aadhar_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-      formData.panCardImageUris.forEach((uri, i) => {
-        fd.append('panCardImages', {
-          uri,
-          name: `pan_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-
-      const response = await api.post('/customers/add', fd, {
+      const response = await api.post('/customers/add', payload, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'multipart/form-data',
         },
       });
 
       notifySuccess('Customer Added', 'Customer created successfully');
-
-      onCustomerAdded(response.data.customer.id.toString());
+      const createdCustomerId = response.data?.data?.id || response.data?.customer?.id || response.data?.id;
+      if (!createdCustomerId) {
+        throw new Error('Customer ID missing in response');
+      }
+      onCustomerAdded(String(createdCustomerId));
 
       setFormData({
         address: '',
@@ -181,8 +123,6 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   };
 
   const handleClose = () => {
-    // get back to initial state
-    // go back on click 
     router.back();
     setFormData({
       address: '',
@@ -202,25 +142,6 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
     });
     setErrors({});
     if (typeof onClose === 'function') onClose();
-  };
-
-  const renderThumbs = (kind: 'aadhar' | 'pan') => {
-    const uris = kind === 'aadhar' ? formData.aadharCardImageUris : formData.panCardImageUris;
-    return (
-      <View className="flex-row flex-wrap mt-2">
-        {uris.map((u, idx) => (
-          <View key={`${kind}-${idx}`} className="mr-3 mb-3 relative">
-            <Image source={{ uri: u }} style={{ width: 74, height: 74, borderRadius: 12 }} />
-            <Pressable
-              onPress={() => removeImage(kind, idx)}
-              className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-red-600 items-center justify-center"
-            >
-              <FontAwesome name="trash" size={14} color="#fff" />
-            </Pressable>
-          </View>
-        ))}
-      </View>
-    );
   };
 
   return (
@@ -352,48 +273,6 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
               ref={pinCodeRef}
             />
             {errors.pinCode && <Text className="text-red-500 mb-2">{errors.pinCode}</Text>}
-
-            {/* NEW: Identity Section */}
-            <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-8">Identity (Optional)</Text>
-
-            <InputField
-              placeholder="Aadhar Number"
-              value={formData.aadharCardNumber}
-              onChangeText={value => handleInputChange('aadharCardNumber', value)}
-            />
-
-            <View>
-              <View className="flex-row items-center justify-between mt-3">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">Aadhar Photos</Text>
-                <Pressable
-                  onPress={() => pickImage('aadhar')}
-                  className="px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800"
-                >
-                  <Text className="text-xs font-semibold text-gray-800 dark:text-gray-200">+ Add Photo</Text>
-                </Pressable>
-              </View>
-              {renderThumbs('aadhar')}
-            </View>
-
-            <InputField
-              placeholder="PAN Card Number"
-              value={formData.panCardNumber}
-              onChangeText={value => handleInputChange('panCardNumber', value)}
-              className="mt-4"
-            />
-
-            <View>
-              <View className="flex-row items-center justify-between mt-3">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">PAN Photos</Text>
-                <Pressable
-                  onPress={() => pickImage('pan')}
-                  className="px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800"
-                >
-                  <Text className="text-xs font-semibold text-gray-800 dark:text-gray-200">+ Add Photo</Text>
-                </Pressable>
-              </View>
-              {renderThumbs('pan')}
-            </View>
 
             <Button
               title="Add Customer"

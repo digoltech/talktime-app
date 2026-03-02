@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Sale Controller Tests
+import { describe, expect, it, jest } from '@jest/globals';
+
 import * as saleController from '../../src/controllers/saleController';
 import { prismaMock } from '../setup';
 import {
@@ -12,8 +14,8 @@ import {
 } from '../utils/testHelpers';
 
 // Mock CRM event service
-jest.mock('../../src/services/crm/crmEventService', () => ({
-  handleCRMEvent: jest.fn().mockResolvedValue(true),
+jest.mock('../../src/services/crm/crmEventService.ts', () => ({
+  handleCRMEvent: (jest.fn() as any).mockResolvedValue(true),
   CRMEvent: {
     SALE_CREATED: 'SALE_CREATED',
     SALE_UPDATED: 'SALE_UPDATED',
@@ -75,6 +77,32 @@ describe('SaleController', () => {
 
       expect(res.status).toHaveBeenCalledWith(401);
     });
+
+    it('should reject non-old-phone inventory types on the old phone endpoint', async () => {
+      const req = createAuthenticatedRequest(1, 'ADMIN', 1, {
+        body: {
+          customerId: 1,
+          inventoryType: 'NEW_PHONE',
+          inventoryId: 1,
+          paymentMethod: 'CASH',
+          quantity: 1,
+          unitSalePrice: 20000,
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.user.findUnique.mockResolvedValue(sampleUser() as any);
+      prismaMock.customer.findUnique.mockResolvedValue(sampleCustomer() as any);
+
+      await saleController.createOldPhoneSale(req as any, res as any);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Only OLD_PHONE sales are supported by this endpoint',
+        })
+      );
+    });
   });
 
   describe('updateSale', () => {
@@ -111,6 +139,106 @@ describe('SaleController', () => {
       await saleController.updateSale(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(404);
+    });
+
+    it('should apply an approved discount request when updating a new phone sale', async () => {
+      const req = createMockRequest({
+        params: { id: '1' },
+        body: { discountId: 77 },
+      });
+      const res = createMockResponse();
+
+      prismaMock.sale.findUnique.mockResolvedValue({
+        ...sampleSale(),
+        discount: null,
+        discountId: null,
+        phoneVariantId: null,
+      } as any);
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        id: 1,
+        basePrice: 50000,
+        totalStock: 10,
+        isActive: true,
+        availability: true,
+      } as any);
+      prismaMock.discount.findUnique.mockResolvedValue(null);
+      prismaMock.discountRequest.findFirst.mockResolvedValue({
+        id: 77,
+        inventoryType: 'NEW_PHONE',
+        inventoryId: 1,
+        phoneVariantId: null,
+        requestedPrice: 47000,
+        modifiedPrice: null,
+        status: 'APPROVED',
+      } as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.sale.update.mockResolvedValue({
+        ...sampleSale(),
+        totalPrice: 47000,
+        discount: null,
+      } as any);
+
+      await saleController.updateSale(req as any, res as any);
+
+      expect(prismaMock.sale.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            discountId: null,
+            totalPrice: 47000,
+          }),
+        })
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should apply a modified discount request price when updating a new phone sale', async () => {
+      const req = createMockRequest({
+        params: { id: '1' },
+        body: { discountId: 88 },
+      });
+      const res = createMockResponse();
+
+      prismaMock.sale.findUnique.mockResolvedValue({
+        ...sampleSale(),
+        discount: null,
+        discountId: null,
+        phoneVariantId: null,
+      } as any);
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        id: 1,
+        basePrice: 50000,
+        totalStock: 10,
+        isActive: true,
+        availability: true,
+      } as any);
+      prismaMock.discount.findUnique.mockResolvedValue(null);
+      prismaMock.discountRequest.findFirst.mockResolvedValue({
+        id: 88,
+        inventoryType: 'NEW_PHONE',
+        inventoryId: 1,
+        phoneVariantId: null,
+        requestedPrice: 47000,
+        modifiedPrice: 45500,
+        status: 'MODIFIED',
+      } as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.sale.update.mockResolvedValue({
+        ...sampleSale(),
+        totalPrice: 45500,
+        discount: null,
+      } as any);
+
+      await saleController.updateSale(req as any, res as any);
+
+      expect(prismaMock.sale.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            discountId: null,
+            totalPrice: 45500,
+          }),
+        })
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
     });
   });
 
@@ -252,6 +380,48 @@ describe('SaleController', () => {
       await saleController.createNewPhoneSale(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(404);
+    });
+  });
+
+  describe('bulkAddNewPhoneSales', () => {
+    it('should create bulk new phone sales and return 201', async () => {
+      const req = createAuthenticatedRequest(1, 'ADMIN', 1, {
+        body: {
+          customerId: 1,
+          paymentMethod: 'CASH',
+          items: [{ inventoryId: 1, quantity: 2 }],
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.user.findUnique.mockResolvedValue(sampleUser() as any);
+      prismaMock.customer.findUnique.mockResolvedValue(sampleCustomer() as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        id: 1,
+        basePrice: 50000,
+        totalStock: 10,
+        isActive: true,
+      } as any);
+      prismaMock.sale.create.mockResolvedValue({
+        id: 1,
+        inventoryId: 1,
+        phoneVariantId: null,
+        totalPrice: 100000,
+        quantity: 2,
+        createdAt: new Date(),
+      } as any);
+      prismaMock.newPhone.update.mockResolvedValue({} as any);
+
+      await saleController.bulkAddNewPhoneSales(req as any, res as any);
+
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'New phone sales created successfully',
+          sales: expect.any(Array),
+        })
+      );
     });
   });
 

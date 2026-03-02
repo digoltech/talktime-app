@@ -92,8 +92,25 @@ export default function AddNewPhone() {
   const variantStockRef = useRef<TextInput>(null);
   const variantStockThresholdRef = useRef<TextInput>(null);
 
+  const sanitizeNumericInput = (value: string) => value.replace(/[^0-9]/g, '');
+  const numericRootFields = new Set<keyof Omit<FormData, 'spec' | 'discount' | 'variants'>>([
+    'basePrice',
+    'baseVariantId',
+    'baseVariantStock',
+    'discountId',
+    'storeId',
+  ]);
+  const numericDiscountFields = new Set<keyof FormData['discount']>([
+    'companyDiscount',
+    'discountDuration',
+    'shopDiscount',
+  ]);
+  const numericVariantFields = new Set<keyof Variant>(['price', 'stock', 'stockThreshold']);
+
   const handleInputChange = (key: keyof Omit<FormData, 'spec' | 'discount' | 'variants'>, value: string | boolean) => {
-    setFormData(prev => ({ ...prev, [key]: value }));
+    const nextValue =
+      typeof value === 'string' && numericRootFields.has(key) ? sanitizeNumericInput(value) : value;
+    setFormData(prev => ({ ...prev, [key]: nextValue }));
     setErrors(prev => ({ ...prev, [key]: '' }));
   };
 
@@ -106,15 +123,18 @@ export default function AddNewPhone() {
   };
 
   const handleDiscountChange = (key: keyof FormData['discount'], value: string) => {
+    const nextValue = numericDiscountFields.has(key) ? sanitizeNumericInput(value) : value;
     setFormData(prev => ({
       ...prev,
-      discount: { ...prev.discount, [key]: value },
+      discount: { ...prev.discount, [key]: nextValue },
     }));
     setErrors(prev => ({ ...prev, discount: '' }));
   };
 
   const handleVariantChange = (key: keyof Variant, value: string | boolean) => {
-    setCurrentVariant(prev => ({ ...prev, [key]: value }));
+    const nextValue =
+      typeof value === 'string' && numericVariantFields.has(key) ? sanitizeNumericInput(value) : value;
+    setCurrentVariant(prev => ({ ...prev, [key]: nextValue }));
   };
 
   const addVariant = () => {
@@ -207,6 +227,10 @@ export default function AddNewPhone() {
         discount: formData.discount.discountType
           ? {
               ...formData.discount,
+              discountCardType: formData.discount.discountCardType || undefined,
+              discountDuration: formData.discount.discountDuration
+                ? Number(formData.discount.discountDuration)
+                : undefined,
               companyDiscount: Number(formData.discount.companyDiscount) || 0,
               shopDiscount: Number(formData.discount.shopDiscount) || 0,
             }

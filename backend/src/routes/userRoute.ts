@@ -36,7 +36,7 @@ router.use(authenticate);
 
 router.get(
   '/',
-  authorize(['ADMIN', 'STORE_MANAGER']),
+  authorize(['ADMIN']),
   validateRequest({ query: getAllUsersQuerySchema }),
   getAllUsers
 );

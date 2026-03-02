@@ -112,6 +112,7 @@ export const getAllOldPhonesQuerySchema = z.object({
   ram: z.string().max(20, 'RAM is too long').optional(),
   storeId: z.string().regex(/^\d+$/, 'Store ID must be a valid integer').optional(),
   purchaseStatus: z.enum(Object.values(PurchaseStatus) as [string, ...string[]]).optional(),
+  pricingStatus: z.enum(['PENDING', 'PRICED']).optional(),
   isPurchased: z.enum(['true', 'false']).optional(),
   condition: z.string().max(50, 'Condition is too long').optional(),
 });
@@ -148,6 +149,7 @@ export const exportOldPhonesSchema = z.object({
   ram: z.string().max(20, 'RAM is too long').optional(),
   storeId: z.number().int().positive().optional(),
   purchaseStatus: z.string().optional(),
+  pricingStatus: z.enum(['PENDING', 'PRICED']).optional(),
   isPurchased: z.enum(['true', 'false']).optional(),
   condition: z.string().max(50, 'Condition is too long').optional(),
 });

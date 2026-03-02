@@ -14,6 +14,7 @@ export function Dropdown({ onSelect, options, placeholder, selectedValue }: Drop
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [modalVisible, setModalVisible] = useState(false);
+  const hasSelectedValue = selectedValue !== undefined && selectedValue !== null && `${selectedValue}` !== '';
 
   const renderItem = ({ item }: { item: string }) => (
     <Pressable
@@ -23,14 +24,16 @@ export function Dropdown({ onSelect, options, placeholder, selectedValue }: Drop
         setModalVisible(false);
       }}
       className={`px-5 py-4 border-b border-gray-100 dark:border-gray-800 ${isDark ? 'bg-gray-900' : 'bg-white'} ${
-        String(selectedValue).toLowerCase() === String(item).toLowerCase() ? 'bg-blue-50 dark:bg-blue-900' : ''
+        hasSelectedValue && String(selectedValue).toLowerCase() === String(item).toLowerCase()
+          ? 'bg-blue-50 dark:bg-blue-900'
+          : ''
       }`}
       accessibilityRole="menuitem"
       accessibilityLabel={`Select ${item}`}
     >
       <View className="flex-row items-center justify-between">
         <Text className="text-base font-semibold text-gray-900 dark:text-white">{item}</Text>
-        {String(selectedValue).toLowerCase() === String(item).toLowerCase() && (
+        {hasSelectedValue && String(selectedValue).toLowerCase() === String(item).toLowerCase() && (
           <FontAwesome name="check" size={16} color="#10B981" />
         )}
       </View>
@@ -46,7 +49,7 @@ export function Dropdown({ onSelect, options, placeholder, selectedValue }: Drop
         accessibilityLabel={placeholder}
       >
         <Text className="text-gray-900 dark:text-white">
-          {selectedValue !== undefined || selectedValue !== null ? `${selectedValue}` : placeholder}
+          {hasSelectedValue ? `${selectedValue}` : placeholder}
         </Text>
       </Pressable>
       <Modal

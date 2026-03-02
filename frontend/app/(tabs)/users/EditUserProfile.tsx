@@ -16,7 +16,7 @@ import { InputField } from '@/components/ui/InputField';
 import { StoreSelector } from '@/components/common/StoreSelector';
 
 const EditUserProfile = () => {
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { colorScheme } = useColorScheme();
@@ -41,8 +41,10 @@ const EditUserProfile = () => {
     panCardImage: '',
     panCardNumber: '',
   });
+  const [initialFormData, setInitialFormData] = useState<UserForm | null>(null);
   const [error, setError] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
+  const isStoreManager = role === 'STORE_MANAGER';
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -52,7 +54,7 @@ const EditUserProfile = () => {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const user = response.data.user;
-        setFormData({
+        const nextFormData = {
           address: user.address || '',
           city: user.city || '',
           dateOfBirth: user.dateOfBirth || '',
@@ -67,10 +69,12 @@ const EditUserProfile = () => {
           storeId: user.storeId?.toString() || null,
           storeName: user.store?.name || '',
           aadharNumber: user?.aadharNumber || '',
-          aadharImage: user?.aadharCardImage || [],
+          aadharImage: user?.aadharImage || [],
           panCardImage: user?.panCardImage || '',
-          panCardNumber: user?.panNumber || null,
-        });
+          panCardNumber: user?.panCardNumber || '',
+        };
+        setFormData(nextFormData);
+        setInitialFormData(nextFormData);
       } catch (err) {
         notifyError('Failed to fetch user', { title: 'Error' });
       } finally {
@@ -87,9 +91,43 @@ const EditUserProfile = () => {
 
   const handleSubmit = async () => {
     try {
+      const payload = Object.fromEntries(
+        Object.entries({
+          address: formData.address || undefined,
+          aadharImage: formData.aadharImage?.length ? formData.aadharImage : undefined,
+          aadharNumber: formData.aadharNumber || undefined,
+          city: formData.city || undefined,
+          dateOfBirth: formData.dateOfBirth || undefined,
+          email: formData.email || undefined,
+          name: formData.name || undefined,
+          panCardImage: formData.panCardImage || undefined,
+          panCardNumber: formData.panCardNumber || undefined,
+          phoneNumber: formData.phoneNumber || undefined,
+          pinCode: formData.pinCode || undefined,
+          profilePicture: formData.profilePicture || undefined,
+          role: isStoreManager ? undefined : formData.role,
+          state: formData.state || undefined,
+          storeId:
+            isStoreManager ? undefined : formData.storeId ? Number(formData.storeId) : formData.storeId === null ? null : undefined,
+        }).filter(([key, value]) => {
+          if (value === undefined) return false;
+          const initialValue = initialFormData?.[key as keyof UserForm];
+          const comparableInitialValue =
+            key === 'storeId' && typeof initialValue === 'string' ? Number(initialValue) : initialValue;
+          return Array.isArray(value)
+            ? JSON.stringify(initialValue || []) !== JSON.stringify(value)
+            : comparableInitialValue !== value;
+        }),
+      );
+
+      if (!Object.keys(payload).length) {
+        notifySuccess('No changes to update');
+        return;
+      }
+
       const response = await api.put(
         `/users/${id}`,
-        { ...formData, isActive: true },
+        payload,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
@@ -199,28 +237,52 @@ const EditUserProfile = () => {
             onChangeText={text => handleChange('profilePicture', text)}
           />
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Role & Assignment</Text>
-          <View className="flex-column gap-4 mb-6">
-            {['EMPLOYEE', 'ADMIN', 'STORE_MANAGER'].map(role => (
-              <Pressable
-                key={role}
-                onPress={() => handleChange('role', role)}
-                className={`flex-1 py-3 rounded-xl items-center justify-center border ${
-                  formData.role === role
-                    ? 'bg-primary/20 border-primary'
-                    : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
-                }`}
-              >
-                <Text
-                  className={`font-medium ${
-                    formData.role === role ? 'text-white' : 'text-gray-700 dark:text-gray-300'
-                  }`}
-                >
-                  {role.replace('_', ' ')}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          // aadhar and pan card details
+          {isStoreManager ? (
+            <View className="mb-6">
+              <Text className="text-gray-600 dark:text-gray-400 mb-2">Role</Text>
+              <Text className="text-base text-gray-900 dark:text-gray-200 mb-4">{formData.role}</Text>
+              <Text className="text-gray-600 dark:text-gray-400 mb-2">Store Assignment</Text>
+              <Text className="text-base text-gray-900 dark:text-gray-200">
+                {formData.storeId ? `ID: ${formData.storeId} ${formData.storeName}` : 'Not assigned'}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View className="flex-column gap-4 mb-6">
+                {['EMPLOYEE', 'ADMIN', 'STORE_MANAGER'].map(optionRole => (
+                  <Pressable
+                    key={optionRole}
+                    onPress={() => handleChange('role', optionRole)}
+                    className={`flex-1 py-3 rounded-xl items-center justify-center border ${
+                      formData.role === optionRole
+                        ? 'bg-primary/20 border-primary'
+                        : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
+                    }`}
+                  >
+                    <Text
+                      className={`font-medium ${
+                        formData.role === optionRole ? 'text-white' : 'text-gray-700 dark:text-gray-300'
+                      }`}
+                    >
+                      {optionRole.replace('_', ' ')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">
+                Current Store Assignment
+              </Text>
+              <Text className="text-gray-600 dark:text-gray-400 mb-2">
+                Current Store {formData.storeId ? `ID: ${formData.storeId} ${formData.storeName}` : 'Not assigned'}
+              </Text>
+              <Text className="text-gray-600 dark:text-gray-400 mt-6 mb-2">Change Store</Text>
+              <StoreSelector
+                onSelectStore={selectedStoreId => handleChange('storeId', selectedStoreId)}
+                selectedStoreId={formData.storeId || undefined}
+              />
+            </>
+          )}
+
           <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-6">Aadhar & PAN Details</Text>
           <InputField
             placeholder="Aadhar Number"
@@ -246,17 +308,6 @@ const EditUserProfile = () => {
             placeholder="PAN Card Image URL"
             value={formData.panCardImage}
             onChangeText={text => handleChange('panCardImage', text)}
-          />
-          <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">
-            Current Store Assignment
-          </Text>
-          <Text className="text-gray-600 dark:text-gray-400 mb-2">
-            Current Store {formData.storeId ? `ID: ${formData.storeId} ${formData.storeName}` : 'Not assigned'}
-          </Text>
-          <Text className="text-gray-600 dark:text-gray-400 mt-6 mb-2">Change Store</Text>
-          <StoreSelector
-            onSelectStore={storeId => handleChange('storeId', storeId)}
-            selectedStoreId={formData.storeId || undefined}
           />
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Address Information</Text>
           <InputField

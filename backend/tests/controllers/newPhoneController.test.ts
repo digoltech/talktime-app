@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // New Phone Controller Tests
+import { jest } from '@jest/globals';
+
 import * as newPhoneController from '../../src/controllers/newPhoneController';
 import { prismaMock } from '../setup';
 import {
@@ -11,11 +13,35 @@ import {
   sampleStore,
 } from '../utils/testHelpers';
 
+jest.mock('../src/services/adminTaskService.ts', () => ({
+  createAdminTask: (jest.fn() as any).mockResolvedValue(undefined),
+}));
+
+jest.mock('../src/services/auditService.ts', () => ({
+  logActivity: (jest.fn() as any).mockResolvedValue(undefined),
+}));
+
+jest.mock('../src/workers/notifications/notificationFactory.ts', () => ({
+  notify: (jest.fn() as any).mockResolvedValue(undefined),
+}));
+
 const sampleNewPhone = (overrides = {}) => ({
   id: 1,
   brand: 'Apple',
+  baseColor: 'Black',
+  basePhoto: null,
+  basePrice: 90000,
+  baseRam: '6GB',
+  baseStorage: '128GB',
+  baseVariantId: 1,
+  discountId: null,
+  totalStock: 10,
+  availability: true,
+  phoneLink: null,
   model: 'iPhone 15',
   storeId: 1,
+  spec: null,
+  variants: [],
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -27,9 +53,12 @@ const sampleVariant = (overrides = {}) => ({
   color: 'Black',
   storage: '128GB',
   ram: '6GB',
-  quantity: 10,
-  purchasePrice: 80000,
-  sellingPrice: 90000,
+  stock: 10,
+  stockThreshold: 2,
+  price: 90000,
+  isBase: true,
+  isActive: true,
+  discountId: null,
   ...overrides,
 });
 
@@ -38,21 +67,30 @@ describe('NewPhoneController', () => {
     it('should create new phone and return 201', async () => {
       const req = createAuthenticatedRequest(1, 'ADMIN', 1, {
         body: {
+          baseColor: 'Black',
+          basePrice: 90000,
+          baseRam: '6GB',
+          baseStorage: '128GB',
           brand: 'Apple',
           model: 'iPhone 15',
+          storeId: 1,
           variants: [
-            { color: 'Black', storage: '128GB', ram: '6GB', quantity: 10 },
+            { color: 'Black', storage: '128GB', ram: '6GB', price: 90000, stock: 10, isBase: true },
           ],
         },
       });
       const res = createMockResponse();
 
+      prismaMock.store.findUnique.mockResolvedValue(sampleStore() as any);
       prismaMock.user.findUnique.mockResolvedValue(sampleUser() as any);
-      prismaMock.newPhone.findFirst.mockResolvedValue(null);
+      prismaMock.user.findMany.mockResolvedValue([{ id: 1 }] as any);
       prismaMock.newPhone.create.mockResolvedValue({
         ...sampleNewPhone(),
+        store: sampleStore(),
+        addedBy: sampleUser(),
         variants: [sampleVariant()],
       } as any);
+      prismaMock.newPhone.update.mockResolvedValue(sampleNewPhone() as any);
 
       await newPhoneController.addNewPhone(req as any, res as any);
 
@@ -79,11 +117,21 @@ describe('NewPhoneController', () => {
 
       prismaMock.newPhone.findUnique.mockResolvedValue({
         ...sampleNewPhone(),
+        addedBy: sampleUser(),
+        store: sampleStore(),
         variants: [sampleVariant()],
       } as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
       prismaMock.newPhone.update.mockResolvedValue({
         ...sampleNewPhone(),
         brand: 'Samsung',
+      } as any);
+      prismaMock.newPhone.findUniqueOrThrow.mockResolvedValue({
+        ...sampleNewPhone(),
+        brand: 'Samsung',
+        addedBy: sampleUser(),
+        store: sampleStore(),
+        variants: [sampleVariant()],
       } as any);
 
       await newPhoneController.updateNewPhone(req as any, res as any);
@@ -103,6 +151,73 @@ describe('NewPhoneController', () => {
       await newPhoneController.updateNewPhone(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(404);
+    });
+
+    it('should allow omitting discountId on update', async () => {
+      const req = createMockRequest({
+        params: { id: '1' },
+        body: { model: 'iPhone 15 Pro' },
+      });
+      const res = createMockResponse();
+
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        ...sampleNewPhone(),
+        variants: [sampleVariant()],
+      } as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.newPhone.update.mockResolvedValue(sampleNewPhone({ model: 'iPhone 15 Pro' }) as any);
+      prismaMock.newPhone.findUniqueOrThrow.mockResolvedValue(
+        sampleNewPhone({ model: 'iPhone 15 Pro', variants: [sampleVariant()] }) as any
+      );
+
+      await newPhoneController.updateNewPhone(req as any, res as any);
+
+      expect(prismaMock.discount.findUnique).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should create a new variant when id is absent', async () => {
+      const req = createMockRequest({
+        params: { id: '1' },
+        body: {
+          variants: [
+            {
+              color: 'Blue',
+              ram: '8GB',
+              storage: '256GB',
+              price: 99999,
+              stock: 5,
+              stockThreshold: 1,
+              isBase: false,
+              isActive: true,
+            },
+          ],
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        ...sampleNewPhone(),
+        variants: [sampleVariant()],
+      } as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.newPhone.update.mockResolvedValue(sampleNewPhone() as any);
+      prismaMock.phoneVariant.create.mockResolvedValue(sampleVariant({ id: 2, isBase: false, color: 'Blue' }) as any);
+      prismaMock.phoneVariant.findMany.mockResolvedValue([
+        sampleVariant(),
+        sampleVariant({ id: 2, isBase: false, color: 'Blue', stock: 5 }),
+      ] as any);
+      prismaMock.newPhone.findUniqueOrThrow.mockResolvedValue(
+        sampleNewPhone({
+          totalStock: 15,
+          variants: [sampleVariant(), sampleVariant({ id: 2, isBase: false, color: 'Blue', stock: 5 })],
+        }) as any
+      );
+
+      await newPhoneController.updateNewPhone(req as any, res as any);
+
+      expect(prismaMock.phoneVariant.create).toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
     });
   });
 

@@ -35,7 +35,9 @@ export interface User {
   isActive: boolean;
   profilePicture?: string;
   aadharNumber?: string;
+  aadharImage?: string[];
   aadharCardImage?: string[];
+  panCardNumber?: string | null;
   panNumber?: string;
   panCardImage?: string;
 }

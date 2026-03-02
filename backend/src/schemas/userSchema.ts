@@ -7,7 +7,7 @@ export const addUserBodySchema = z.object({
   role: z.enum(['EMPLOYEE', 'ADMIN', 'STORE_MANAGER'], {
     errorMap: () => ({ message: 'Role must be EMPLOYEE or ADMIN or STORE_MANAGER' }),
   }),
-  storeId: z.number().int().positive(),
+  storeId: z.number().int().positive().optional().nullable(),
   address: z.string().max(255, 'Address is too long').optional(),
   city: z.string().max(100, 'City is too long').optional(),
   state: z.string().max(100, 'State is too long').optional(),
@@ -20,13 +20,13 @@ export const addUserBodySchema = z.object({
     .string()
     .regex(/^\d{12}$/, 'Aadhar number must be 12 digits')
     .optional(),
-  panNumber: z
+  panCardNumber: z
     .string()
     .regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Invalid PAN number')
     .optional(),
   profilePicture: z.string().url('Invalid URL for profile picture').optional(),
   panCardImage: z.string().url('Invalid URL for PAN card image').optional(),
-  aadharCardImage: z
+  aadharImage: z
     .array(z.string().url('Invalid Aadhar image URL'))
     .max(2, 'Maximum 2 Aadhar images allowed')
     .optional()
@@ -41,7 +41,7 @@ export const updateUserBodySchema = z.object({
     .regex(/^\d{10}$/, 'Phone number must be 10 digits')
     .optional(),
   role: z.enum(['EMPLOYEE', 'ADMIN', 'STORE_MANAGER']).optional(),
-  storeId: z.string().uuid('Invalid store ID').nullable().optional(),
+  storeId: z.number().int().positive('Invalid store ID').nullable().optional(),
   address: z.string().max(255, 'Address is too long').optional(),
   city: z.string().max(100, 'City is too long').optional(),
   state: z.string().max(100, 'State is too long').optional(),
@@ -53,13 +53,13 @@ export const updateUserBodySchema = z.object({
     .string()
     .regex(/^\d{12}$/, 'Aadhar number must be 12 digits')
     .optional(),
-  panNumber: z
+  panCardNumber: z
     .string()
     .regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Invalid PAN number')
     .optional(),
   profilePicture: z.string().url('Invalid URL for profile picture').optional(),
   panCardImage: z.string().url('Invalid URL for PAN card image').optional(),
-  aadharCardImage: z
+  aadharImage: z
     .array(z.string().url('Invalid Aadhar image URL'))
     .max(2, 'Maximum 2 Aadhar images allowed')
     .optional()

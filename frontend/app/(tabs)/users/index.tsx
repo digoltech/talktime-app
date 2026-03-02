@@ -51,8 +51,9 @@ export default function UserIndex() {
     storeId: null,
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const { accessToken, role } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const isAdmin = role === 'ADMIN';
+  const isStoreManager = role === 'STORE_MANAGER';
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
@@ -102,10 +103,19 @@ export default function UserIndex() {
   };
 
   useEffect(() => {
+    if (isStoreManager) {
+      router.replace(storeId ? `/(tabs)/stores/StoreUsers?id=${storeId}` : '/(tabs)/stores');
+      return;
+    }
+
     if (accessToken) {
       fetchUsers();
     }
-  }, [accessToken, page, filters]);
+  }, [accessToken, page, filters, isStoreManager, storeId]);
+
+  if (isStoreManager) {
+    return <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950" />;
+  }
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
     if (key === 'search') {

@@ -389,17 +389,11 @@ export default function EditOldPhoneProfile() {
   return (
     <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900" contentContainerStyle={{ paddingBottom: 20 }}>
       <SafeAreaView className="flex-1">
-        <View className="relative bg-gradient-to-b from-purple-100 to-transparent dark:from-purple-900/30 px-6 pt-6 pb-8">
-          <Pressable
-            className="mb-6 p-2 bg-white dark:bg-gray-800 rounded-full w-10 h-10 items-center justify-center shadow-md"
-            onPress={() => router.back()}
-            accessibilityLabel="Go back to phone profile"
-          >
-            <FontAwesome name="arrow-left" size={18} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
+        <View className="relative bg-gradient-to-b from-purple-100 to-transparent dark:from-purple-900/30 px-6 pt-4 pb-4">
+        
           <View className="items-center">
-            <Text className="text-3xl font-bold text-gray-900 dark:text-white mt-6 text-center">
-              Edit {phone.brand} {phone.model}
+            <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-0 text-center">
+              {phone.brand} {phone.model}
             </Text>
           </View>
         </View>

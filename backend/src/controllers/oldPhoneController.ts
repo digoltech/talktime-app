@@ -569,6 +569,7 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
       isPurchased,
       condition,
       isActive,
+      pricingStatus,
     } = req.query as {
       page?: string;
       limit?: string;
@@ -583,6 +584,7 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
       isPurchased?: string;
       condition?: string;
       isActive?: string;
+      pricingStatus?: string;
     };
 
     const pageNumber = Number(page);
@@ -614,6 +616,20 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
     if (isPurchased) where.isPurchased = isPurchased === 'true';
     if (condition) where.condition = { contains: condition, mode: Prisma.QueryMode.insensitive };
     if (isActive) where.isActive = isActive === 'true';
+
+    const andFilters = Array.isArray(where.AND) ? [...where.AND] : where.AND ? [where.AND] : [];
+    if (pricingStatus === 'PENDING') {
+      andFilters.push({
+        OR: [{ finalPurchasePrice: null }, { finalPurchasePrice: { lte: 0 } }],
+      });
+    } else if (pricingStatus === 'PRICED') {
+      andFilters.push({
+        finalPurchasePrice: { gt: 0 },
+      });
+    }
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
+    }
 
     if (purchaseStatus && purchaseStatus.trim().length > 0) {
       const requested = purchaseStatus
@@ -677,6 +693,7 @@ export const exportOldPhones = async (req: Request, res: Response): Promise<void
       isPurchased,
       model,
       purchaseStatus,
+      pricingStatus,
       ram,
       search,
       storage,
@@ -689,6 +706,7 @@ export const exportOldPhones = async (req: Request, res: Response): Promise<void
       isPurchased?: string;
       model?: string;
       purchaseStatus?: string;
+      pricingStatus?: string;
       ram?: string;
       search?: string;
       storage?: string;
@@ -719,6 +737,20 @@ export const exportOldPhones = async (req: Request, res: Response): Promise<void
     if (storeId) where.storeId = Number(storeId);
     if (isPurchased !== undefined && isPurchased !== '') where.isPurchased = isPurchased === 'true';
     if (condition) where.condition = { contains: condition, mode: Prisma.QueryMode.insensitive };
+
+    const andFilters = Array.isArray(where.AND) ? [...where.AND] : where.AND ? [where.AND] : [];
+    if (pricingStatus === 'PENDING') {
+      andFilters.push({
+        OR: [{ finalPurchasePrice: null }, { finalPurchasePrice: { lte: 0 } }],
+      });
+    } else if (pricingStatus === 'PRICED') {
+      andFilters.push({
+        finalPurchasePrice: { gt: 0 },
+      });
+    }
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
+    }
 
     if (purchaseStatus && purchaseStatus.trim().length > 0) {
       const requested = purchaseStatus

@@ -2,8 +2,6 @@ import { createContext, useContext, useMemo, useState } from 'react';
 
 import type { SaleFormData, SaleLineItem, InventoryType, Discount } from '@/types/sale.types';
 
-import { useAuth } from '@/context/AuthContext';
-
 interface SaleFormContextType {
   saleSubtotal: number;
   resetForm: () => void;
@@ -22,8 +20,6 @@ interface SaleFormContextType {
 const SaleFormContext = createContext<SaleFormContextType | undefined>(undefined);
 
 export const SaleFormProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { accessToken } = useAuth();
-
   const [formData, setFormDataState] = useState<SaleFormData>({
     cardDetails: null,
     customerId: '',
@@ -62,8 +58,9 @@ export const SaleFormProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             storeId: base.storeId ?? null,
             storeName: base.storeName ?? null,
             type: base.type as InventoryType,
+            phoneVariantId: base.phoneVariantId ?? null,
             unitFinalPurchasePrice: Number(base.unitFinalPurchasePrice || 0),
-            unitSalePrice: undefined,
+            unitSalePrice: base.unitSalePrice,
           });
         }
       }
@@ -97,7 +94,10 @@ export const SaleFormProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const { purchaseSubtotal, saleSubtotal } = useMemo(() => {
     const purchase = lineItems.reduce((acc, li) => acc + li.unitFinalPurchasePrice * li.quantity, 0);
     const sale = lineItems.reduce((acc, li) => {
-      let price = li.unitSalePrice || 0;
+      let price =
+        li.type === 'NEW_PHONE'
+          ? li.unitSalePrice ?? li.unitFinalPurchasePrice
+          : li.unitSalePrice || 0;
       if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
         const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
         if (li.discount.discountType === 'PERCENTAGE') {

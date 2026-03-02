@@ -41,8 +41,9 @@ export default function StoresIndex() {
     state: '',
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const { accessToken, role } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const isAdmin = role === 'ADMIN';
+  const isStoreManager = role === 'STORE_MANAGER';
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
@@ -56,6 +57,22 @@ export default function StoresIndex() {
   const fetchStores = async () => {
     setLoading(true);
     try {
+      if (isStoreManager) {
+        if (!storeId) {
+          setStores([]);
+          setTotalPages(1);
+          return;
+        }
+
+        const res = await api.get(`/stores/${storeId}`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const assignedStore = res.data.data;
+        setStores(assignedStore ? [assignedStore] : []);
+        setTotalPages(1);
+        return;
+      }
+
       const res = await api.get('/stores', {
         headers: { Authorization: `Bearer ${accessToken}` },
         params: {
@@ -80,7 +97,7 @@ export default function StoresIndex() {
     if (accessToken) {
       fetchStores();
     }
-  }, [accessToken, page, filters]);
+  }, [accessToken, page, filters, isStoreManager, storeId]);
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
     if (key === 'search') {
@@ -140,15 +157,17 @@ export default function StoresIndex() {
         }
         header={
           <>
-            <Button
-              title="Add Store"
-              icon="building"
-              onPress={() => router.push('/(tabs)/stores/AddStore')}
-              variant="primary"
-              size="small"
-              style={{ marginHorizontal: 8, marginVertical: 16, paddingHorizontal: 12 }}
-            />
-            {(role === 'ADMIN' || role === 'STORE_MANAGER') && (
+            {!isStoreManager && (
+              <Button
+                title="Add Store"
+                icon="building"
+                onPress={() => router.push('/(tabs)/stores/AddStore')}
+                variant="primary"
+                size="small"
+                style={{ marginHorizontal: 8, marginVertical: 16, paddingHorizontal: 12 }}
+              />
+            )}
+            {role === 'ADMIN' && (
               <Button
                 title="Check All Users"
                 icon="users"
@@ -158,21 +177,25 @@ export default function StoresIndex() {
                 style={{ marginBottom: 12, marginHorizontal: 8, paddingHorizontal: 12 }}
               />
             )}
-            <SearchBar
-              search={searchInput}
-              onSearchChange={text => handleFilterChange('search', text)}
-              placeholder="Search by name, address, or city..."
-              isDark={isDark}
-            />
-            <Button
-              title="Filters"
-              icon="filter"
-              variant="secondary"
-              size="small"
-              onPress={() => setFilterModalVisible(true)}
-              accessibilityLabel="Open filter options"
-              style={{ marginBottom: 24, marginHorizontal: 24 }}
-            />
+            {!isStoreManager && (
+              <SearchBar
+                search={searchInput}
+                onSearchChange={text => handleFilterChange('search', text)}
+                placeholder="Search by name, address, or city..."
+                isDark={isDark}
+              />
+            )}
+            {!isStoreManager && (
+              <Button
+                title="Filters"
+                icon="filter"
+                variant="secondary"
+                size="small"
+                onPress={() => setFilterModalVisible(true)}
+                accessibilityLabel="Open filter options"
+                style={{ marginBottom: 24, marginHorizontal: 24 }}
+              />
+            )}
             {isAdmin && (
               <View className="mb-4 mx-4">
                 <AdminExportModal
@@ -197,15 +220,19 @@ export default function StoresIndex() {
         }
         footer={
           <>
-            <PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />
+            {!isStoreManager && (
+              <PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />
+            )}
             <View className="px-6 pb-6">
-              <Button
-                title="View Deactivated Stores"
-                icon="building-o"
-                onPress={() => router.push('/(tabs)/stores/DeactivatedStores')}
-                variant="secondary"
-                size="small"
-              />
+              {!isStoreManager && (
+                <Button
+                  title="View Deactivated Stores"
+                  icon="building-o"
+                  onPress={() => router.push('/(tabs)/stores/DeactivatedStores')}
+                  variant="secondary"
+                  size="small"
+                />
+              )}
             </View>
           </>
         }
@@ -214,15 +241,17 @@ export default function StoresIndex() {
         isDark={isDark}
         onItemPress={item => router.push(`/(tabs)/stores/StoreProfile?id=${item.id}`)}
       />
-      <FilterModal
-        visible={filterModalVisible}
-        filters={filters}
-        filterConfig={filterConfig}
-        handleFilterChange={handleFilterChange}
-        setFilterModalVisible={setFilterModalVisible}
-        clearFilters={clearFilters}
-        isDark={isDark}
-      />
+      {!isStoreManager && (
+        <FilterModal
+          visible={filterModalVisible}
+          filters={filters}
+          filterConfig={filterConfig}
+          handleFilterChange={handleFilterChange}
+          setFilterModalVisible={setFilterModalVisible}
+          clearFilters={clearFilters}
+          isDark={isDark}
+        />
+      )}
     </SafeAreaView>
   );
 }

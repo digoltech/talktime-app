@@ -11,13 +11,13 @@ import { useSaleForm } from '@/context/SaleFormContext';
 import { InventorySelector } from '@/components/sale/InventorySelector';
 
 export default function InventorySelectionStep() {
-  const { formData, lineItems, addOrToggleItems, updateItemQty, purchaseSubtotal } = useSaleForm();
+  const { formData, lineItems, addOrToggleItems, clearItems, updateItemQty, purchaseSubtotal } = useSaleForm();
   const [errors, setErrors] = useState<{ inventory?: string; customerId?: string }>({});
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
 
-  const [selectedType, setSelectedType] = useState<InventoryType | ''>('');
+  const [selectedType, setSelectedType] = useState<InventoryType | ''>(lineItems[0]?.type || '');
 
   const validateStep = () => {
     const errs: typeof errors = {};
@@ -72,7 +72,12 @@ export default function InventorySelectionStep() {
           <InventorySelector
             isDark={isDark}
             selectedType={selectedType}
-            setSelectedType={setSelectedType}
+            setSelectedType={type => {
+              if (lineItems.length && selectedType && selectedType !== type) {
+                clearItems();
+              }
+              setSelectedType(type);
+            }}
             onAddItems={addOrToggleItems}
           />
 

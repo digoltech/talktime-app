@@ -8,7 +8,6 @@ import { notifyError } from '@/lib/toast';
 import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
 import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
-import { CommonHeader } from '@/components/common/CommonHeader';
 import { Button } from '@/components/ui/Button';
 import type { AdminTask } from '@/types/task.types';
 import adminTasksService from '@/services/adminTasks.service';
@@ -187,14 +186,10 @@ export default function Store_ManagerHome() {
             progressBackgroundColor={isDark ? '#1F2937' : '#FFFFFF'}
           />
         }
-      >
-        {/* Header Section */}
-        <View className="border-b border-gray-300 dark:border-gray-600 ">
-          <CommonHeader title="Store-Manager Dashboard" description={getCurrentDate()} />
-        </View>
+      >     
 
         {/* Analytics Button - Single Row */}
-        <View className="px-4 py-6">
+        <View className="px-4 py-4">
           <Button
             title="Check Sales & Purchases Analytics"
             variant="primary"
@@ -205,7 +200,7 @@ export default function Store_ManagerHome() {
         </View>
 
         {/* Action Icons - Single Row */}
-        <View className="mt-4 px-4 pb-4">
+        <View className="mt-0 px-4 pb-4">
           <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
             <View className="flex-row justify-between items-center mb-3">
               <Text className="text-md font-semibold text-gray-900 dark:text-white">Quick Actions</Text>

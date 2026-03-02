@@ -14,8 +14,9 @@ import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 
 const EditStoreProfile = () => {
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const { id } = useLocalSearchParams();
+  const effectiveStoreId = role === 'STORE_MANAGER' && storeId ? storeId : (id as string);
   const router = useRouter();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -30,6 +31,7 @@ const EditStoreProfile = () => {
     pinCode: '',
     state: '',
   });
+  const [initialFormData, setInitialFormData] = useState<StoreForm | null>(null);
   const [error, setError] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -37,11 +39,11 @@ const EditStoreProfile = () => {
     const fetchStore = async () => {
       try {
         setLoading(true);
-        const response = await api.get(`/stores/${id}`, {
+        const response = await api.get(`/stores/${effectiveStoreId}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        const store = response.data.store;
-        setFormData({
+        const store = response.data.data;
+        const nextFormData = {
           address: store.address || '',
           city: store.city || '',
           googleMapsLink: store.googleMapsLink || '',
@@ -50,7 +52,9 @@ const EditStoreProfile = () => {
           name: store.name || '',
           pinCode: store.pinCode || '',
           state: store.state || '',
-        });
+        };
+        setFormData(nextFormData);
+        setInitialFormData(nextFormData);
       } catch (err) {
         notifyError('Failed to fetch store', { title: 'Error' });
       } finally {
@@ -59,7 +63,7 @@ const EditStoreProfile = () => {
     };
 
     fetchStore();
-  }, [id, accessToken]);
+  }, [effectiveStoreId, accessToken]);
 
   const handleChange = (key: string, value: string) => {
     setFormData(prev => ({ ...prev, [key]: value }));
@@ -67,9 +71,26 @@ const EditStoreProfile = () => {
 
   const handleSubmit = async () => {
     try {
+      const payload = Object.fromEntries(
+        Object.entries({
+          address: formData.address || undefined,
+          city: formData.city || undefined,
+          googleMapsLink: formData.googleMapsLink || undefined,
+          name: formData.name || undefined,
+          pinCode: formData.pinCode || undefined,
+          state: formData.state || undefined,
+          whatsappLink: formData.whatsappLink || undefined,
+        }).filter(([key, value]) => initialFormData?.[key as keyof StoreForm] !== value && value !== undefined),
+      );
+
+      if (!Object.keys(payload).length) {
+        notifySuccess('No changes to update');
+        return;
+      }
+
       const response = await api.put(
-        `/stores/${id}`,
-        { ...formData, isActive: true },
+        `/stores/${effectiveStoreId}`,
+        payload,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
@@ -84,7 +105,7 @@ const EditStoreProfile = () => {
 
   const handleDelete = async () => {
     try {
-      const response = await api.delete(`/stores/${id}`, {
+      const response = await api.delete(`/stores/${effectiveStoreId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       notifySuccess('Success', response.data.message);
@@ -97,7 +118,7 @@ const EditStoreProfile = () => {
   const handleReactivate = async () => {
     try {
       const response = await api.put(
-        `/stores/reactivate/${id}`,
+        `/stores/reactivate/${effectiveStoreId}`,
         {},
         {
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -125,7 +146,7 @@ const EditStoreProfile = () => {
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} className="px-6" showsVerticalScrollIndicator={false}>
         <View className="flex-row items-center justify-between mb-4">
-          <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {id}</Text>
+          <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {effectiveStoreId}</Text>
           <Text className={`text-lg font-semibold ${formData.isActive ? 'text-green-600' : 'text-red-600'}`}>
             {formData.isActive ? 'Active' : 'Inactive'}
           </Text>
@@ -133,7 +154,7 @@ const EditStoreProfile = () => {
         <Button
           title="View Store Users"
           variant="secondary"
-          onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${id}`)}
+          onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${effectiveStoreId}`)}
           size="small"
           icon="users"
           iconSize={20}
@@ -164,12 +185,12 @@ const EditStoreProfile = () => {
           <InputField
             placeholder="Google Maps Link (optional)"
             value={formData.googleMapsLink}
-            onChangeText={text => handleChange('country', text)}
+            onChangeText={text => handleChange('googleMapsLink', text)}
           />
           <InputField
             placeholder="Whatsapp Link (optional)"
             value={formData.whatsappLink}
-            onChangeText={text => handleChange('country', text)}
+            onChangeText={text => handleChange('whatsappLink', text)}
           />
 
           {error && <Text className="text-red-600 dark:text-red-400 mt-4 text-center text-sm">{error}</Text>}

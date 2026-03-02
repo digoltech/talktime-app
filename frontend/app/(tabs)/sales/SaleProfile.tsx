@@ -2,14 +2,16 @@ import { useState, useEffect, useMemo } from 'react';
 import { useColorScheme } from 'nativewind';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ScrollView, Pressable, View, Text, ActivityIndicator, Modal } from 'react-native';
+import { ScrollView, Pressable, View, Text, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 import type { Sale } from '@/types/sale.types';
+import type { DiscountRequestDetails } from '@/types/discountRequest.types';
 
 import api from '@/services/sales.service';
+import discountRequestApi from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -115,6 +117,7 @@ const AccessoryBadge = ({ name, available }: { name: string; available: boolean 
 
 export default function SaleProfileScreen() {
   const [sale, setSale] = useState<Sale | null>(null);
+  const [appliedDiscountRequest, setAppliedDiscountRequest] = useState<DiscountRequestDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -138,7 +141,16 @@ export default function SaleProfileScreen() {
 
   const handleInventoryPress = () => {
     if (sale?.inventory) {
-      router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${sale.inventory.id}`);
+      if (sale.inventoryType === 'OLD_PHONE') {
+        router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${sale.inventory.id}`);
+        return;
+      }
+      if (sale.inventoryType === 'NEW_PHONE') {
+        const newPhoneId = sale.inventory?.newPhoneId || sale.inventory?.newPhone?.id || sale.inventory?.id;
+        if (newPhoneId) {
+          router.push(`/(tabs)/newPhone/NewPhoneProfile?id=${newPhoneId}`);
+        }
+      }
     }
   };
 
@@ -149,7 +161,37 @@ export default function SaleProfileScreen() {
         const response = await api.get(`/sales/${id}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        setSale(response.data.sale);
+        const saleData = response.data.sale;
+        setSale(saleData);
+        setAppliedDiscountRequest(null);
+
+        if (!saleData.discount && saleData.inventoryType && saleData.inventoryId) {
+          try {
+            const discountResponse = await discountRequestApi.get(`/discountRequests/inventory/${saleData.inventoryId}`, {
+              headers: { Authorization: `Bearer ${accessToken}` },
+              params: {
+                inventoryType: saleData.inventoryType,
+                inventoryId: saleData.inventoryId,
+                phoneVariantId: saleData.phoneVariantId || undefined,
+              },
+            });
+
+            const request = discountResponse.data.discountRequest as DiscountRequestDetails | undefined;
+            if (request && ['APPROVED', 'MODIFIED'].includes(request.status)) {
+              const effectiveUnitPrice =
+                request.modifiedPrice != null ? Number(request.modifiedPrice) : Number(request.requestedPrice);
+              const expectedTotal = Math.max(effectiveUnitPrice * Number(saleData.quantity || 1), 0);
+
+              if (Math.abs(Number(saleData.totalPrice) - expectedTotal) < 0.01) {
+                setAppliedDiscountRequest(request);
+              }
+            }
+          } catch (discountError: any) {
+            if (discountError?.response?.status !== 404) {
+              console.error('Failed to resolve applied discount request', discountError);
+            }
+          }
+        }
       } catch (error: any) {
         notifyError('Failed to load sale details', { title: 'Error' });
         if (error.response?.status === 401) {
@@ -198,8 +240,12 @@ export default function SaleProfileScreen() {
 
   const getInventoryName = () => {
     if (sale.inventoryType === 'OLD_PHONE' && sale.inventory) {
-      const { brand, model, ram, storage, color } = sale.inventory;
+      const { brand, model } = sale.inventory;
       return `${brand} ${model}`;
+    }
+    if (sale.inventoryType === 'NEW_PHONE' && sale.inventory) {
+      const source = sale.inventory.newPhone || sale.inventory;
+      return `${source.brand || ''} ${source.model || ''}`.replace(/\s+/g, ' ').trim() || 'New Phone';
     }
     return sale.inventory?.name || 'Unknown Item';
   };
@@ -208,6 +254,10 @@ export default function SaleProfileScreen() {
     if (sale.inventoryType === 'OLD_PHONE' && sale.inventory) {
       const { ram, storage, color } = sale.inventory;
       return `${ram} • ${storage} • ${color}`;
+    }
+    if (sale.inventoryType === 'NEW_PHONE' && sale.inventory?.newPhone) {
+      const { ram, storage, color } = sale.inventory;
+      return [ram, storage, color].filter(Boolean).join(' • ') || null;
     }
     return null;
   };
@@ -294,6 +344,25 @@ export default function SaleProfileScreen() {
                 <Text className="text-xs font-semibold text-amber-700 dark:text-amber-300 ml-2">
                   Discount Applied: {sale.discount.companyDiscount || sale.discount.shopDiscount || 0}
                   {sale.discount.discountType === 'PERCENTAGE' ? '%' : '₹'}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {!sale.discount && appliedDiscountRequest && (
+            <View className="mt-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3 border border-blue-200 dark:border-blue-800">
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1 mr-3">
+                  <MaterialIcons name="local-offer" size={18} color="#2563eb" />
+                  <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300 ml-2">
+                    Applied via Discount Request #{appliedDiscountRequest.id}
+                  </Text>
+                </View>
+                <Text className="text-xs font-bold text-blue-700 dark:text-blue-300">
+                  ₹
+                  {(
+                    appliedDiscountRequest.modifiedPrice ?? appliedDiscountRequest.requestedPrice
+                  ).toLocaleString()}
                 </Text>
               </View>
             </View>

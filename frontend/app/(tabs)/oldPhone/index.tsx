@@ -29,6 +29,7 @@ interface FilterState {
   isActive: string;
   condition: string;
   isPurchased: string;
+  pricingStatus: string;
   [key: string]: string;
   purchaseStatus: string;
 }
@@ -45,6 +46,15 @@ const filterConfig = [
       { label: 'Pending', value: 'PENDING' },
       { label: 'Approved', value: 'APPROVED' },
       { label: 'Rejected', value: 'REJECTED' },
+    ],
+    type: 'select' as const,
+  },
+  {
+    key: 'pricingStatus',
+    label: 'Pricing',
+    options: [
+      { label: 'Price Pending', value: 'PENDING' },
+      { label: 'Priced', value: 'PRICED' },
     ],
     type: 'select' as const,
   },
@@ -84,6 +94,7 @@ export default function OldPhoneIndex() {
     isPurchased: '',
     model: '',
     purchaseStatus: '',
+    pricingStatus: '',
     ram: '',
     search: '',
     storage: '',
@@ -115,6 +126,7 @@ export default function OldPhoneIndex() {
         ...(filters.color && { color: filters.color }),
         ...(filters.storeId && { storeId: filters.storeId }),
         ...(filters.purchaseStatus && { purchaseStatus: filters.purchaseStatus }),
+        ...(filters.pricingStatus && { pricingStatus: filters.pricingStatus }),
         ...(filters.isPurchased && { isPurchased: filters.isPurchased }),
         ...(filters.ram && { ram: filters.ram }),
         ...(filters.storage && { storage: filters.storage }),
@@ -163,6 +175,7 @@ export default function OldPhoneIndex() {
       isPurchased: '',
       model: '',
       purchaseStatus: '',
+      pricingStatus: '',
       ram: '',
       search: '',
       storage: '',
@@ -271,6 +284,7 @@ export default function OldPhoneIndex() {
                     ...(filters.isPurchased ? { isPurchased: filters.isPurchased } : {}),
                     ...(filters.model ? { model: filters.model } : {}),
                     ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
+                    ...(filters.pricingStatus ? { pricingStatus: filters.pricingStatus } : {}),
                     ...(filters.ram ? { ram: filters.ram } : {}),
                     ...(filters.search ? { search: filters.search } : {}),
                     ...(filters.storage ? { storage: filters.storage } : {}),
@@ -288,6 +302,7 @@ export default function OldPhoneIndex() {
                 isActive: value => (value === 'true' ? 'Active' : 'Inactive'),
                 isPurchased: value => (value === 'true' ? 'Purchased' : 'Not Purchased'),
                 purchaseStatus: value => value,
+                pricingStatus: value => (value === 'PENDING' ? 'Price Pending' : 'Priced'),
                 ram: value => `${value} RAM`,
                 storage: value => `${value} Storage`,
               }}

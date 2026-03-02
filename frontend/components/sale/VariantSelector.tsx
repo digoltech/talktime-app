@@ -34,22 +34,12 @@ export const VariantSelector = ({
   const [loading, setLoading] = useState(false);
   const { accessToken } = useAuth();
 
-  // Debug: Log props and state
-  console.log('VariantSelector State:', {
-    modalVisible,
-    selectedInventoryId,
-    selectedInventoryType,
-    selectedPhoneVariantId,
-  });
-
   const fetchVariants = async (newPhoneId: number) => {
     setLoading(true);
     try {
-      console.log(`Fetching variants for newPhoneId: ${newPhoneId}`);
       const response = await api.get(`/newPhones/variants/${newPhoneId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      console.log('Variants API Response:', JSON.stringify(response.data, null, 2));
 
       const variantsData = response.data.variants || [];
       if (!Array.isArray(variantsData)) {
@@ -65,7 +55,6 @@ export const VariantSelector = ({
         })),
       );
     } catch (error: any) {
-      console.error('Error fetching variants:', error.message, error.stack);
       notifyError(error.message || 'Failed to load phone variants', { title: 'Error' });
       setVariants([]);
     } finally {
@@ -74,14 +63,14 @@ export const VariantSelector = ({
   };
 
   useEffect(() => {
-    if (selectedInventoryType === InventoryType.OLD_PHONE && selectedInventoryId) {
+    if (selectedInventoryType === InventoryType.NEW_PHONE && selectedInventoryId) {
       fetchVariants(Number(selectedInventoryId));
     }
-  }, [selectedInventoryId]);
+  }, [selectedInventoryId, selectedInventoryType]);
 
   const selectedVariant = variants.find(v => v.id.toString() === selectedPhoneVariantId);
 
-  return selectedInventoryType === InventoryType.OLD_PHONE && selectedInventoryId ? (
+  return selectedInventoryType === InventoryType.NEW_PHONE && selectedInventoryId ? (
     <View>
       <Pressable
         className="border border-gray-300 dark:border-gray-600 rounded-xl p-4 bg-gray-50 dark:bg-gray-800 mt-4"

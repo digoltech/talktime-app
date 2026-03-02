@@ -9,6 +9,7 @@ import type { User } from '@/types/user.types';
 import type { Store } from '@/types/store.types';
 
 import api from '@/services/stores.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -17,13 +18,20 @@ const StoreUsers = () => {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { id } = useLocalSearchParams();
+  const { accessToken, role, storeId } = useAuth();
+  const effectiveStoreId = role === 'STORE_MANAGER' && storeId ? storeId : (id as string);
   const [users, setUsers] = useState<User[]>([]);
   const [store, setStore] = useState<Store | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [totalPages, setTotalPages] = useState(1);
-  const { accessToken } = useAuth();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setSearch(value);
+      setPage(1);
+    },
+  });
 
   const roleStyles = {
     ADMIN: {
@@ -42,10 +50,10 @@ const StoreUsers = () => {
 
   const fetchStore = async () => {
     try {
-      const res = await api.get(`/stores/${id}`, {
+      const res = await api.get(`/stores/${effectiveStoreId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      setStore(res.data.store);
+      setStore(res.data.data);
     } catch (err) {
       notifyError('Failed to fetch store details', { title: 'Error' });
     }
@@ -54,12 +62,12 @@ const StoreUsers = () => {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/users/store/${id}`, {
+      const res = await api.get(`/users/store/${effectiveStoreId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { limit: 10, page, search },
       });
       setUsers(res.data.users);
-      setTotalPages(res.data.totalPages);
+      setTotalPages(res.data.pagination?.totalPages ?? 1);
     } catch (err) {
       notifyError('Failed to fetch store users', { title: 'Error' });
       setUsers([]);
@@ -69,9 +77,11 @@ const StoreUsers = () => {
   };
 
   useEffect(() => {
-    fetchStore();
-    fetchUsers();
-  }, [id, page, search]);
+    if (effectiveStoreId && accessToken) {
+      fetchStore();
+      fetchUsers();
+    }
+  }, [effectiveStoreId, accessToken, page, search]);
 
   const renderItem = ({ item }: { item: User }) => (
     <Pressable
@@ -125,15 +135,15 @@ const StoreUsers = () => {
         <View className="relative">
           <TextInput
             placeholder="Search by name, email, or phone..."
-            value={search}
-            onChangeText={setSearch}
+            value={searchInput}
+            onChangeText={text => (text ? handleSearchInput(text) : resetSearch())}
             className="w-full px-4 py-4 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800 text-base"
             placeholderTextColor="#9CA3CF"
             accessibilityLabel="Search users"
           />
-          {search.length > 0 && (
+          {searchInput.length > 0 && (
             <Pressable
-              onPress={() => setSearch('')}
+              onPress={() => resetSearch()}
               className="absolute right-4 top-4"
               accessibilityLabel="Clear search"
             >
@@ -182,7 +192,7 @@ const StoreUsers = () => {
         {search ? 'No users found matching your criteria' : 'No users assigned to this store'}
       </Text>
       {search ? (
-        <Button title="Clear Search" onPress={() => setSearch('')} variant="primary" size="small" />
+        <Button title="Clear Search" onPress={() => resetSearch()} variant="primary" size="small" />
       ) : (
         <Button
           title="Add User"

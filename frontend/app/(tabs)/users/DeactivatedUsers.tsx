@@ -22,7 +22,8 @@ const DeactivatedUsers = () => {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [totalPages, setTotalPages] = useState(1);
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
+  const isStoreManager = role === 'STORE_MANAGER';
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setSearch(value);
@@ -47,10 +48,19 @@ const DeactivatedUsers = () => {
   };
 
   useEffect(() => {
+    if (isStoreManager) {
+      router.replace(storeId ? `/(tabs)/stores/StoreUsers?id=${storeId}` : '/(tabs)/stores');
+      return;
+    }
+
     if (accessToken) {
       fetchUsers();
     }
-  }, [accessToken, page, search]);
+  }, [accessToken, page, search, isStoreManager, storeId]);
+
+  if (isStoreManager) {
+    return <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950" />;
+  }
 
   const handleRestore = async (userId: number) => {
     try {

@@ -19,7 +19,16 @@ import {
 } from '../controllers/saleController';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
-import { updateSaleBodySchema, saleParamsSchema, getSalesQuerySchema, exportSalesSchema } from '../schemas/saleSchema';
+import {
+  bulkAddNewPhoneSalesBodySchema,
+  bulkAddOldPhoneSalesBodySchema,
+  createNewPhoneSaleBodySchema,
+  createOldPhoneSaleBodySchema,
+  updateSaleBodySchema,
+  saleParamsSchema,
+  getSalesQuerySchema,
+  exportSalesSchema,
+} from '../schemas/saleSchema';
 
 const router = express.Router();
 
@@ -40,11 +49,17 @@ router.post(
 );
 
 // ==================== OLD PHONE SALES ====================
-router.post('/old-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createOldPhoneSale);
+router.post(
+  '/old-phone',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: createOldPhoneSaleBodySchema }),
+  createOldPhoneSale
+);
 
 router.post(
   '/old-phone/bulk',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: bulkAddOldPhoneSalesBodySchema }),
   bulkAddOldPhoneSales
 );
 
@@ -56,11 +71,17 @@ router.get(
 );
 
 // ==================== NEW PHONE SALES ====================
-router.post('/new-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createNewPhoneSale);
+router.post(
+  '/new-phone',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: createNewPhoneSaleBodySchema }),
+  createNewPhoneSale
+);
 
 router.post(
   '/new-phone/bulk',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: bulkAddNewPhoneSalesBodySchema }),
   bulkAddNewPhoneSales
 );
 
@@ -116,7 +137,17 @@ router.get(
 );
 
 // Legacy routes (kept for backward compatibility)
-router.post('/add', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), createOldPhoneSale);
-router.post('/bulk-add', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), bulkAddOldPhoneSales);
+router.post(
+  '/add',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: createOldPhoneSaleBodySchema }),
+  createOldPhoneSale
+);
+router.post(
+  '/bulk-add',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: bulkAddOldPhoneSalesBodySchema }),
+  bulkAddOldPhoneSales
+);
 
 export default router;

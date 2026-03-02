@@ -14,7 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
 const UserProfile = () => {
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { colorScheme } = useColorScheme();
@@ -63,9 +63,9 @@ const UserProfile = () => {
           storeId: user.storeId?.toString() || null,
           storeName: user.store?.name || '',
           aadharNumber: user?.aadharNumber || '',
-          aadharImage: user?.aadharCardImage || [],
+          aadharImage: user?.aadharImage || [],
           panCardImage: user?.panCardImage || '',
-          panCardNumber: user?.panNumber || null,
+          panCardNumber: user?.panCardNumber || '',
         });
       } catch (err) {
         notifyError('Failed to fetch user', { title: 'Error' });
@@ -227,15 +227,17 @@ const UserProfile = () => {
         </View>
 
         {/* Edit Button */}
-        <Button
-          title="Edit User"
-          onPress={() => router.push(`/(tabs)/users/EditUserProfile?id=${id}`)}
-          icon="pencil"
-          iconSize={20}
-          style={{ marginBottom: 24, marginHorizontal: 8 }}
-          size="small"
-          variant="primary"
-        />
+        {role !== 'EMPLOYEE' && (
+          <Button
+            title="Edit User"
+            onPress={() => router.push(`/(tabs)/users/EditUserProfile?id=${id}`)}
+            icon="pencil"
+            iconSize={20}
+            style={{ marginBottom: 24, marginHorizontal: 8 }}
+            size="small"
+            variant="primary"
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );

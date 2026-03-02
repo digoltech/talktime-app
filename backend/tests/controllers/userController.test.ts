@@ -312,4 +312,63 @@ describe('UserController', () => {
       );
     });
   });
+
+  describe('store manager restrictions', () => {
+    it('should return 403 when a store manager requests the global users list', async () => {
+      const req = createAuthenticatedRequest(7, 'STORE_MANAGER', 1, {
+        query: { page: '1', limit: '10' },
+      });
+      const res = createMockResponse();
+
+      await userController.getAllUsers(req as any, res as any);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Store managers cannot access the global users list',
+        })
+      );
+    });
+
+    it('should force a store manager to add an employee in their own store', async () => {
+      const req = createAuthenticatedRequest(9, 'STORE_MANAGER', 3, {
+        body: {
+          name: 'Managed User',
+          email: 'managed@example.com',
+          phoneNumber: '9876543210',
+          role: 'ADMIN',
+          storeId: 99,
+          aadharImage: ['https://example.com/aadhar-front.png'],
+          panCardNumber: 'ABCDE1234F',
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.user.findFirst.mockResolvedValue(null);
+      prismaMock.store.findUnique.mockResolvedValue(sampleStore({ id: 3 }) as any);
+      prismaMock.user.create.mockResolvedValue(
+        sampleUser({
+          email: 'managed@example.com',
+          phoneNumber: '9876543210',
+          role: 'EMPLOYEE',
+          storeId: 3,
+        }) as any
+      );
+
+      await userController.addUser(req as any, res as any);
+
+      expect(prismaMock.store.findUnique).toHaveBeenCalledWith({ where: { id: 3 } });
+      expect(prismaMock.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            role: 'EMPLOYEE',
+            storeId: 3,
+            panCardNumber: 'ABCDE1234F',
+            aadharImage: ['https://example.com/aadhar-front.png'],
+          }),
+        })
+      );
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+  });
 });

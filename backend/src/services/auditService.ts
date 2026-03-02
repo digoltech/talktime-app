@@ -1,4 +1,4 @@
-import { TaskPriority } from '@prisma/client';
+import { Prisma, TaskPriority } from '@prisma/client';
 
 import { prisma } from '../configs/database';
 
@@ -27,6 +27,7 @@ interface AuditLogFilter {
 
 export const logActivity = async (data: AuditLogData): Promise<void> => {
   try {
+    const details = (data.details || {}) as Prisma.InputJsonValue;
     await prisma.auditLog.create({
       data: {
         action: data.action,
@@ -35,7 +36,7 @@ export const logActivity = async (data: AuditLogData): Promise<void> => {
         userId: data.userId,
         storeId: data.storeId,
         priority: data.priority || TaskPriority.MEDIUM,
-        details: data.details || {},
+        details,
         ipAddress: data.ipAddress,
       },
     });

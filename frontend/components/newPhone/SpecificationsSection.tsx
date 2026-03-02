@@ -18,8 +18,8 @@ const screenTypeOptions = [
   'Dynamic AMOLED',
   'Retina',
 ];
-const refreshRateOptions = ['30Hz', '60Hz', '90Hz', '120Hz', '144Hz'];
-const warrantyPeriodOptions = Array.from({ length: 12 }, (_, i) => `${i + 1} month${i + 1 === 1 ? '' : 's'}`);
+const refreshRateOptions = ['30', '60', '90', '120', '144'];
+const warrantyPeriodOptions = Array.from({ length: 12 }, (_, i) => `${i + 1}`);
 
 export function SpecificationsSection({ handleSpecChange, spec }: SpecificationsSectionProps) {
   return (
@@ -54,7 +54,7 @@ export function SpecificationsSection({ handleSpecChange, spec }: Specifications
         <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Screen Refresh Rate(Hz)</Text>
         <Dropdown
           options={refreshRateOptions}
-          selectedValue={spec.refreshRate || 'Hz'}
+          selectedValue={spec.refreshRate ?? undefined}
           onSelect={value => handleSpecChange('refreshRate', value)}
           placeholder="Select Refresh Rate (Hz)"
         />
@@ -95,14 +95,14 @@ export function SpecificationsSection({ handleSpecChange, spec }: Specifications
         <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Company Warranty Period</Text>
         <Dropdown
           options={warrantyPeriodOptions}
-          selectedValue={spec.companyWarrantyPeriod ? `${spec.companyWarrantyPeriod} month` : 0}
+          selectedValue={spec.companyWarrantyPeriod ?? undefined}
           onSelect={value => handleSpecChange('companyWarrantyPeriod', Number(value))}
           placeholder="Select Company Warranty Period"
         />
         <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Shop Warranty Period</Text>
         <Dropdown
           options={warrantyPeriodOptions}
-          selectedValue={spec.shopWarrantyPeriod ? `${spec.shopWarrantyPeriod} month` : 0}
+          selectedValue={spec.shopWarrantyPeriod ?? undefined}
           onSelect={value => handleSpecChange('shopWarrantyPeriod', Number(value))}
           placeholder="Select Shop Warranty Period"
         />

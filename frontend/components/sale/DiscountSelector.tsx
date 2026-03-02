@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Pressable, Modal, FlatList } from 'react-native';
@@ -15,6 +16,10 @@ interface DiscountSelectorProps {
   inventoryId: string;
   storeId?: string;
   originalPrice?: number;
+  phoneVariantId?: string | null;
+  canCreateNew?: boolean;
+  createDisabledReason?: string;
+  pricingRoute?: string;
   onSelect: (discount?: Discount) => void;
 }
 
@@ -26,12 +31,18 @@ export const DiscountSelector = ({
   inventoryId,
   storeId,
   originalPrice,
+  phoneVariantId,
+  canCreateNew = true,
+  createDisabledReason,
+  pricingRoute,
 }: DiscountSelectorProps) => {
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [requestModalVisible, setRequestModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const { accessToken } = useAuth();
+  const router = useRouter();
+  const canRequestNewDiscount = Boolean(inventoryType && inventoryId) && canCreateNew;
 
   // Fetch discount for given inventory
   const fetchDiscounts = async () => {
@@ -40,24 +51,32 @@ export const DiscountSelector = ({
     try {
       const response = await api.get(`/discountRequests/inventory/${inventoryId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { inventoryType, inventoryId },
+        params: {
+          inventoryType,
+          inventoryId,
+          phoneVariantId: phoneVariantId ? Number(phoneVariantId) : undefined,
+        },
       });
 
       const dr = response.data.discountRequest;
       if (dr) {
+        const effectivePrice =
+          dr.modifiedPrice != null ? Number(dr.modifiedPrice) : Number(dr.requestedPrice);
         const discount: Discount = {
           id: Number(dr.id),
+          requestId: Number(dr.id),
+          linkedDiscountId: dr.discountId != null ? Number(dr.discountId) : undefined,
           discountType: 'FLAT',
           companyDiscount:
-            dr.modifiedPrice != null
-              ? Number(dr.originalPrice) - Number(dr.modifiedPrice)
-              : Number(dr.originalPrice) - Number(dr.requestedPrice),
+            Number(dr.originalPrice) - effectivePrice,
           shopDiscount: undefined,
-          applicableTo: dr.inventoryType,
+          applicableTo: [dr.inventoryType],
           status: dr.status,
           // extra display fields (optional)
           originalPrice: Number(dr.originalPrice),
           requestedPrice: Number(dr.requestedPrice),
+          modifiedPrice: dr.modifiedPrice != null ? Number(dr.modifiedPrice) : undefined,
+          phoneVariantId: dr.phoneVariantId != null ? Number(dr.phoneVariantId) : undefined,
           store: dr.store,
           employee: dr.employee,
           createdAt: dr.createdAt,
@@ -67,7 +86,9 @@ export const DiscountSelector = ({
         setDiscounts([]);
       }
     } catch (error: any) {
-      notifyError('Failed to load discounts', { title: 'Error' });
+      if (error?.response?.status !== 404) {
+        notifyError('Failed to load discounts', { title: 'Error' });
+      }
       setDiscounts([]);
     } finally {
       setLoading(false);
@@ -78,7 +99,7 @@ export const DiscountSelector = ({
     if (modalVisible && inventoryType && inventoryId) {
       fetchDiscounts();
     }
-  }, [modalVisible, inventoryType, inventoryId]);
+  }, [modalVisible, inventoryType, inventoryId, phoneVariantId, accessToken]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -116,12 +137,25 @@ export const DiscountSelector = ({
           }`}
         >
           {selectedDiscount
-            ? `${selectedDiscount.discountType} (${
+            ? `${selectedDiscount.status === 'MODIFIED' ? 'Modified' : selectedDiscount.discountType} (${
                 selectedDiscount.companyDiscount || selectedDiscount.shopDiscount || 0
               }${selectedDiscount.discountType === 'PERCENTAGE' ? '%' : '₹'})`
             : 'Select Discount (Optional)'}
         </Text>
       </Pressable>
+      {!canRequestNewDiscount && createDisabledReason ? (
+        <View className="mt-2 rounded-xl border border-yellow-200 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-900/20">
+          <Text className="text-xs font-medium text-yellow-800 dark:text-yellow-300">{createDisabledReason}</Text>
+          {pricingRoute ? (
+            <Pressable
+              className="mt-2 self-start rounded-lg bg-yellow-600 px-3 py-2"
+              onPress={() => router.push(pricingRoute as any)}
+            >
+              <Text className="text-xs font-semibold text-white">Add Pricing Now</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Modal for Discount List */}
       <Modal
@@ -172,8 +206,12 @@ export const DiscountSelector = ({
                   </View>
 
                   <View className="flex-row justify-between mt-1">
-                    <Text className="text-sm text-gray-700 dark:text-gray-300">Requested</Text>
-                    <Text className="text-sm font-semibold text-gray-900 dark:text-white">₹{item.requestedPrice}</Text>
+                    <Text className="text-sm text-gray-700 dark:text-gray-300">
+                      {item.status === 'MODIFIED' ? 'Approved Price' : 'Requested'}
+                    </Text>
+                    <Text className="text-sm font-semibold text-gray-900 dark:text-white">
+                      ₹{item.modifiedPrice ?? item.requestedPrice}
+                    </Text>
                   </View>
 
                   <View className="flex-row justify-between mt-1">
@@ -190,10 +228,10 @@ export const DiscountSelector = ({
                     Created on {formatDate(item.createdAt)}
                   </Text>
 
-                  {/* Apply button only if approved */}
-                  {item.status === 'APPROVED' && (
+                  {/* Apply button only if approved/modified */}
+                  {['APPROVED', 'MODIFIED'].includes(item.status) && (
                     <Button
-                      title="Apply Discount"
+                      title={item.status === 'MODIFIED' ? 'Apply Modified Price' : 'Apply Discount'}
                       size="small"
                       variant="primary"
                       style={{ marginTop: 12 }}
@@ -203,7 +241,7 @@ export const DiscountSelector = ({
                       }}
                     />
                   )}
-                  {item.status !== 'APPROVED' && (
+                  {!['APPROVED', 'MODIFIED'].includes(item.status) && (
                     <Text className="text-center text-xs text-gray-500 dark:text-gray-400 mt-3">
                       Discount cannot be applied until approved.
                     </Text>
@@ -221,14 +259,17 @@ export const DiscountSelector = ({
 
             {/* Request new discount */}
             <Button
-              title="Request New Discount"
+              title="Create New Discount"
               variant="secondary"
               size="small"
               onPress={() => {
+                if (!canRequestNewDiscount) {
+                  return;
+                }
                 setModalVisible(false);
                 setRequestModalVisible(true);
               }}
-              disabled={!inventoryType || !inventoryId}
+              disabled={!canRequestNewDiscount}
               style={{ marginTop: 16 }}
             />
           </View>
@@ -243,7 +284,15 @@ export const DiscountSelector = ({
         inventoryId={inventoryId}
         storeId={storeId}
         originalPrice={originalPrice}
+        phoneVariantId={phoneVariantId}
+        canSubmit={canRequestNewDiscount}
+        blockedReason={createDisabledReason}
         isDark={isDark}
+        onSuccess={() => {
+          setRequestModalVisible(false);
+          setModalVisible(true);
+          fetchDiscounts();
+        }}
       />
     </View>
   );

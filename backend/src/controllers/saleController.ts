@@ -36,6 +36,73 @@ function ensureCardFields(card?: CardDetails): string | null {
   return null;
 }
 
+const applyNewPhoneDiscount = async (
+  db: typeof prisma | Prisma.TransactionClient,
+  {
+    discountId,
+    inventoryId,
+    phoneVariantId,
+    quantity,
+    unitPrice,
+  }: {
+    discountId?: number;
+    inventoryId: number;
+    phoneVariantId?: number | null;
+    quantity: number;
+    unitPrice: number;
+  },
+): Promise<{ appliedDiscountId: number | null; totalPrice: number }> => {
+  let totalPrice = unitPrice * quantity;
+  if (!discountId) {
+    return { appliedDiscountId: null, totalPrice };
+  }
+
+  const discount = await db.discount.findUnique({ where: { id: discountId } });
+  if (discount && discount.applicableTo.includes(InventoryType.NEW_PHONE)) {
+    let discountedTotal = totalPrice;
+    if (discount.discountType === 'FLAT') {
+      discountedTotal -= (discount.companyDiscount || 0) + (discount.shopDiscount || 0);
+    } else if (discount.discountType === 'PERCENTAGE') {
+      discountedTotal -= discountedTotal * (((discount.companyDiscount || 0) + (discount.shopDiscount || 0)) / 100);
+    }
+    return {
+      appliedDiscountId: discount.id,
+      totalPrice: discountedTotal < 0 ? 0 : discountedTotal,
+    };
+  }
+
+  const discountRequest = await db.discountRequest.findFirst({
+    where: { id: discountId, isActive: true },
+    select: {
+      id: true,
+      inventoryType: true,
+      inventoryId: true,
+      phoneVariantId: true,
+      requestedPrice: true,
+      modifiedPrice: true,
+      status: true,
+    },
+  });
+
+  if (
+    !discountRequest ||
+    discountRequest.inventoryType !== InventoryType.NEW_PHONE ||
+    discountRequest.inventoryId !== inventoryId ||
+    !['APPROVED', 'MODIFIED'].includes(discountRequest.status) ||
+    (discountRequest.phoneVariantId && discountRequest.phoneVariantId !== (phoneVariantId ?? null))
+  ) {
+    throw new Error('Invalid or inapplicable discount');
+  }
+
+  const effectiveUnitPrice =
+    discountRequest.modifiedPrice != null ? Number(discountRequest.modifiedPrice) : Number(discountRequest.requestedPrice);
+
+  return {
+    appliedDiscountId: null,
+    totalPrice: Math.max(effectiveUnitPrice * quantity, 0),
+  };
+};
+
 export const createOldPhoneSale = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
@@ -76,6 +143,15 @@ export const createOldPhoneSale = async (req: Request, res: Response): Promise<v
     });
     if (!oldPhone) {
       res.status(404).json({ message: 'Old phone not found or inactive' });
+      return;
+    }
+    if (
+      oldPhone.purchaseStatus !== 'APPROVED' ||
+      !oldPhone.isPurchased ||
+      !oldPhone.finalPurchasePrice ||
+      Number(oldPhone.finalPurchasePrice) <= 0
+    ) {
+      res.status(400).json({ message: 'Only priced, approved old phones can be sold' });
       return;
     }
 
@@ -248,6 +324,14 @@ export const bulkAddOldPhoneSales = async (req: Request, res: Response): Promise
         if (!oldPhone) {
           throw new Error(`Old phone ${inventoryId} not found or inactive`);
         }
+        if (
+          oldPhone.purchaseStatus !== 'APPROVED' ||
+          !oldPhone.isPurchased ||
+          !oldPhone.finalPurchasePrice ||
+          Number(oldPhone.finalPurchasePrice) <= 0
+        ) {
+          throw new Error(`Old phone ${inventoryId} is still pending pricing or purchase approval`);
+        }
 
         const unitSalePrice = Number(raw.unitSalePrice ?? 0);
         if (!(unitSalePrice > 0)) {
@@ -303,6 +387,10 @@ export const bulkAddOldPhoneSales = async (req: Request, res: Response): Promise
       sales: result,
     });
   } catch (error) {
+    if (error instanceof Error && /pending pricing|not found|unitSalePrice/i.test(error.message)) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }
 };
@@ -391,14 +479,21 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
     }
 
     let discount = sale.discount;
+    let nextDiscountId: number | null = sale.discountId ?? null;
     if (discountId !== undefined) {
       if (discountId === null) {
         discount = null;
+        nextDiscountId = null;
       } else {
         discount = await prisma.discount.findUnique({ where: { id: discountId } });
-        if (!discount || !discount.applicableTo.includes(sale.inventoryType)) {
+        if (discount && discount.applicableTo.includes(sale.inventoryType)) {
+          nextDiscountId = discount.id;
+        } else if (sale.inventoryType !== InventoryType.NEW_PHONE) {
           res.status(400).json({ message: 'Invalid or inapplicable discount' });
           return;
+        } else {
+          discount = null;
+          nextDiscountId = Number(discountId);
         }
       }
     }
@@ -411,7 +506,23 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
     }
 
     let totalPrice = sale.totalPrice;
-    if (quantity !== undefined || discountId !== undefined) {
+    let normalizedDiscountId = nextDiscountId;
+    if (sale.inventoryType === InventoryType.NEW_PHONE && (quantity !== undefined || discountId !== undefined || phoneVariantId !== undefined)) {
+      try {
+        const applied = await applyNewPhoneDiscount(prisma, {
+          discountId: nextDiscountId ?? undefined,
+          inventoryId: sale.inventoryId,
+          phoneVariantId: model === 'phoneVariant' ? Number((inventory as PhoneVariant).id) : null,
+          quantity: quantity !== undefined ? quantity : sale.quantity,
+          unitPrice,
+        });
+        totalPrice = applied.totalPrice;
+        normalizedDiscountId = applied.appliedDiscountId;
+      } catch (error) {
+        res.status(400).json({ message: (error as Error).message });
+        return;
+      }
+    } else if (quantity !== undefined || discountId !== undefined) {
       totalPrice = unitPrice * (quantity !== undefined ? quantity : sale.quantity);
       if (discount) {
         if (discount.discountType === 'FLAT') {
@@ -431,7 +542,9 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
         updateData.cardDetails = paymentMethod === PaymentMethod.CARD ? cardDetails : null;
       if (upiId !== undefined)
         updateData.upiId = paymentMethod === PaymentMethod.UPI ? upiId : null;
-      if (discountId !== undefined) updateData.discountId = discountId;
+      if (discountId !== undefined || normalizedDiscountId !== (sale.discountId ?? null)) {
+        updateData.discountId = normalizedDiscountId;
+      }
       if (quantity !== undefined) updateData.quantity = quantity;
       if (totalPrice !== sale.totalPrice) updateData.totalPrice = totalPrice;
       if (status !== undefined) updateData.status = status;
@@ -819,22 +932,21 @@ export const createNewPhoneSale = async (req: Request, res: Response): Promise<v
       unitPrice = newPhone.basePrice;
     }
 
-    // Calculate total price with discount
-    let totalPrice = unitPrice * Number(quantity);
     let appliedDiscountId: number | null = null;
-
-    if (discountId) {
-      const discount = await prisma.discount.findUnique({ where: { id: discountId } });
-      if (discount && discount.applicableTo.includes(InventoryType.NEW_PHONE)) {
-        appliedDiscountId = discount.id;
-        if (discount.discountType === 'FLAT') {
-          totalPrice -= (discount.companyDiscount || 0) + (discount.shopDiscount || 0);
-        } else if (discount.discountType === 'PERCENTAGE') {
-          totalPrice -=
-            totalPrice * (((discount.companyDiscount || 0) + (discount.shopDiscount || 0)) / 100);
-        }
-        if (totalPrice < 0) totalPrice = 0;
-      }
+    let totalPrice = unitPrice * Number(quantity);
+    try {
+      const applied = await applyNewPhoneDiscount(prisma, {
+        discountId: discountId ? Number(discountId) : undefined,
+        inventoryId: Number(inventoryId),
+        phoneVariantId: actualPhoneVariantId,
+        quantity: Number(quantity),
+        unitPrice,
+      });
+      appliedDiscountId = applied.appliedDiscountId;
+      totalPrice = applied.totalPrice;
+    } catch (error) {
+      res.status(400).json({ message: (error as Error).message });
+      return;
     }
 
     const sale = await prisma.$transaction(async (tx) => {
@@ -991,23 +1103,15 @@ export const bulkAddNewPhoneSales = async (req: Request, res: Response): Promise
           unitPrice = newPhone.basePrice;
         }
 
-        let totalPrice = unitPrice * qty;
-        let appliedDiscountId: number | null = null;
-
-        if (item.discountId) {
-          const discount = await tx.discount.findUnique({ where: { id: item.discountId } });
-          if (discount && discount.applicableTo.includes(InventoryType.NEW_PHONE)) {
-            appliedDiscountId = discount.id;
-            if (discount.discountType === 'FLAT') {
-              totalPrice -= (discount.companyDiscount || 0) + (discount.shopDiscount || 0);
-            } else if (discount.discountType === 'PERCENTAGE') {
-              totalPrice -=
-                totalPrice *
-                (((discount.companyDiscount || 0) + (discount.shopDiscount || 0)) / 100);
-            }
-            if (totalPrice < 0) totalPrice = 0;
-          }
-        }
+        const applied = await applyNewPhoneDiscount(tx, {
+          discountId: item.discountId ? Number(item.discountId) : undefined,
+          inventoryId,
+          phoneVariantId: actualPhoneVariantId,
+          quantity: qty,
+          unitPrice,
+        });
+        const totalPrice = applied.totalPrice;
+        const appliedDiscountId = applied.appliedDiscountId;
 
         const sale = await tx.sale.create({
           data: {
@@ -1072,6 +1176,10 @@ export const bulkAddNewPhoneSales = async (req: Request, res: Response): Promise
       sales: result,
     });
   } catch (error) {
+    if (error instanceof Error && /discount|stock|not found|mismatch/i.test(error.message)) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }
 };

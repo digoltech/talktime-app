@@ -2,6 +2,24 @@ import { z } from 'zod';
 
 import { InventoryType, PaymentMethod, CardType, SaleStatus } from '../utils/constants';
 
+const cardDetailsSchema = z
+  .object({
+    cardType: z.enum([
+      CardType.VISA,
+      CardType.MASTERCARD,
+      CardType.AMEX,
+      CardType.RUPAY,
+      CardType.OTHER,
+    ]),
+    cardBank: z.string().max(100, 'Card bank name is too long').optional(),
+    cardHolderName: z.string().max(100, 'Card holder name is too long').optional(),
+    cardNumber: z.string().regex(/^\d{12}$/, 'Card number must be 12 digits'),
+    expiryDate: z.string().regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Invalid expiry date (MM/YY)'),
+    cvv: z.string().regex(/^\d{3}$/, 'CVV must be 3 digits'),
+  })
+  .nullable()
+  .optional();
+
 export const createSaleBodySchema = z.object({
   customerId: z.number().int().positive('Valid customer ID is required'),
   inventoryType: z.enum([
@@ -19,45 +37,69 @@ export const createSaleBodySchema = z.object({
   paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]),
   discountId: z.number().int().positive('Valid discount ID is required').nullable().optional(),
   quantity: z.number().int().positive('Quantity must be positive').default(1),
-  cardDetails: z
-    .object({
-      cardType: z.enum([
-        CardType.VISA,
-        CardType.MASTERCARD,
-        CardType.AMEX,
-        CardType.RUPAY,
-        CardType.OTHER,
-      ]),
-      cardBank: z.string().max(100, 'Card bank name is too long').optional(),
-      cardHolderName: z.string().max(100, 'Card holder name is too long').optional(),
-      cardNumber: z.string().regex(/^\d{12}$/, 'Card number must be 12 digits'),
-      expiryDate: z.string().regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Invalid expiry date (MM/YY)'),
-      cvv: z.string().regex(/^\d{3}$/, 'CVV must be 3 digits'),
-    })
-    .nullable()
-    .optional(),
+  cardDetails: cardDetailsSchema,
   upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
+});
+
+export const createOldPhoneSaleBodySchema = z.object({
+  customerId: z.number().int().positive('Valid customer ID is required'),
+  inventoryId: z.number().int().positive('Valid inventory ID is required'),
+  inventoryType: z.literal(InventoryType.OLD_PHONE).optional(),
+  quantity: z.literal(1).optional(),
+  paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]),
+  unitSalePrice: z.number().positive('unitSalePrice must be greater than 0'),
+  cardDetails: cardDetailsSchema,
+  upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
+});
+
+export const bulkAddOldPhoneSalesBodySchema = z.object({
+  customerId: z.number().int().positive('Valid customer ID is required'),
+  paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]),
+  cardDetails: cardDetailsSchema,
+  upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        inventoryId: z.number().int().positive('Valid inventory ID is required'),
+        quantity: z.literal(1).optional(),
+        unitSalePrice: z.number().positive('unitSalePrice must be greater than 0'),
+      }),
+    )
+    .min(1, 'At least one item is required'),
+});
+
+export const createNewPhoneSaleBodySchema = z.object({
+  customerId: z.number().int().positive('Valid customer ID is required'),
+  inventoryId: z.number().int().positive('Valid inventory ID is required'),
+  inventoryType: z.literal(InventoryType.NEW_PHONE).optional(),
+  phoneVariantId: z.number().int().positive('Valid phone variant ID is required').optional(),
+  quantity: z.number().int().positive('Quantity must be positive').optional(),
+  paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]),
+  discountId: z.number().int().positive('Valid discount ID is required').optional(),
+  cardDetails: cardDetailsSchema,
+  upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
+});
+
+export const bulkAddNewPhoneSalesBodySchema = z.object({
+  customerId: z.number().int().positive('Valid customer ID is required'),
+  paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]),
+  cardDetails: cardDetailsSchema,
+  upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        inventoryId: z.number().int().positive('Valid inventory ID is required'),
+        phoneVariantId: z.number().int().positive('Valid phone variant ID is required').optional(),
+        quantity: z.number().int().positive('Quantity must be positive').optional(),
+        discountId: z.number().int().positive('Valid discount ID is required').optional(),
+      }),
+    )
+    .min(1, 'At least one item is required'),
 });
 
 export const updateSaleBodySchema = z.object({
   paymentMethod: z.enum([PaymentMethod.CARD, PaymentMethod.UPI, PaymentMethod.CASH]).optional(),
-  cardDetails: z
-    .object({
-      cardType: z.enum([
-        CardType.VISA,
-        CardType.MASTERCARD,
-        CardType.AMEX,
-        CardType.RUPAY,
-        CardType.OTHER,
-      ]),
-      cardBank: z.string().max(100, 'Card bank name is too long').optional(),
-      cardHolderName: z.string().max(100, 'Card holder name is too long').optional(),
-      cardNumber: z.string().regex(/^\d{12}$/, 'Card number must be 12 digits'),
-      expiryDate: z.string().regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Invalid expiry date (MM/YY)'),
-      cvv: z.string().regex(/^\d{3}$/, 'CVV must be 3 digits'),
-    })
-    .nullable()
-    .optional(),
+  cardDetails: cardDetailsSchema,
   upiId: z.string().max(100, 'UPI ID is too long').nullable().optional(),
   discountId: z.number().int().positive('Valid discount ID is required').nullable().optional(),
   quantity: z.number().int().positive('Quantity must be positive').optional(),

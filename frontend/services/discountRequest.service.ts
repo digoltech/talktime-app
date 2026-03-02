@@ -28,9 +28,9 @@ const discountRequestService = {
       context: { action: 'Load discount request failed', endpoint: `/discountRequests/${id}` },
     }),
   review: <TResponse = any>(id: string | number, payload: unknown, options?: RequestOptions) =>
-    crud.patch<TResponse>(`/discountRequests/${id}/review`, payload, undefined, {
+    crud.patch<TResponse>(`/discountRequests/review/${id}`, payload, undefined, {
       ...(options || {}),
-      context: { action: 'Review discount request failed', endpoint: `/discountRequests/${id}/review` },
+      context: { action: 'Review discount request failed', endpoint: `/discountRequests/review/${id}` },
     }),
 };
 

@@ -34,6 +34,7 @@ export default function PaymentSelectionStep() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken } = useAuth();
+  const cartType = lineItems[0]?.type;
 
   const cardNumberRef = useRef<TextInput>(null);
   const cardHolderNameRef = useRef<TextInput>(null);
@@ -45,13 +46,26 @@ export default function PaymentSelectionStep() {
   const validate = () => {
     const newErr: typeof errors = {};
     if (!formData.paymentMethod) newErr.paymentMethod = 'Select a payment method';
+    if (!cartType) newErr.salePrice = 'Add at least one inventory item';
 
-    const badQty = lineItems.find(li => Number(li.quantity) !== 1);
-    if (badQty) newErr.salePrice = 'Each old phone must have quantity = 1';
+    const mixedTypes = lineItems.some(li => li.type !== cartType);
+    if (mixedTypes) {
+      newErr.salePrice = 'Use a single inventory type per sale';
+    }
 
-    const missing = lineItems.find(li => !li.unitSalePrice || li.unitSalePrice <= 0);
-    if (missing)
+    const badOldPhoneQty = lineItems.find(
+      li => li.type === InventoryType.OLD_PHONE && Number(li.quantity) !== 1,
+    );
+    if (badOldPhoneQty) {
+      newErr.salePrice = 'Each old phone must have quantity = 1';
+    }
+
+    const missingOldPhonePrice = lineItems.find(
+      li => li.type === InventoryType.OLD_PHONE && (!li.unitSalePrice || li.unitSalePrice <= 0),
+    );
+    if (missingOldPhonePrice) {
       newErr.salePrice = (newErr.salePrice ? newErr.salePrice + ' & ' : '') + 'Enter sale price for all items';
+    }
 
     if (formData.paymentMethod === PaymentMethod.UPI && !formData.upiId) newErr.upiId = 'UPI ID is required';
 
@@ -84,56 +98,62 @@ export default function PaymentSelectionStep() {
     try {
       setLoading(true);
 
-      const payload = {
+      const basePayload = {
         customerId: Number(formData.customerId),
         paymentMethod: formData.paymentMethod,
         upiId: formData.paymentMethod === PaymentMethod.UPI ? formData.upiId : undefined,
         cardDetails: formData.paymentMethod === PaymentMethod.CARD ? formData.cardDetails : undefined,
-        items: lineItems.map(li => {
-          let price = li.unitSalePrice || 0;
-          if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
-            const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
-            if (li.discount.discountType === 'PERCENTAGE') {
-              price *= 1 - discVal / 100;
-            } else {
-              price -= discVal;
-            }
-            price = Math.max(0, price);
-          }
-          return {
-            inventoryId: Number(li.id),
-            quantity: 1,
-            unitSalePrice: price,
-            discountId: li.discount?.id ? Number(li.discount.id) : undefined,
-          };
-        }),
       };
 
-      try {
-        await api.post('/sales/bulk-add', payload, {
+      if (cartType === InventoryType.OLD_PHONE) {
+        const payload = {
+          ...basePayload,
+          items: lineItems.map(li => {
+            let price = li.unitSalePrice || 0;
+            if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
+              const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
+              if (li.discount.discountType === 'PERCENTAGE') {
+                price *= 1 - discVal / 100;
+              } else {
+                price -= discVal;
+              }
+              price = Math.max(0, price);
+            }
+            return {
+              inventoryId: Number(li.id),
+              quantity: 1,
+              unitSalePrice: price,
+            };
+          }),
+        };
+
+        await api.post('/sales/old-phone/bulk', payload, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-      } catch {
-        for (const li of payload.items) {
-          await api.post(
-            '/sales/add',
-            {
-              customerId: payload.customerId,
-              inventoryId: li.inventoryId,
-              inventoryType: 'OLD_PHONE',
-              quantity: 1,
-              paymentMethod: payload.paymentMethod,
-              upiId: payload.upiId,
-              cardDetails: payload.cardDetails,
-              unitSalePrice: li.unitSalePrice,
-              discountId: li.discountId,
-            },
-            { headers: { Authorization: `Bearer ${accessToken}` } },
-          );
-        }
+      } else if (cartType === InventoryType.NEW_PHONE) {
+        const payload = {
+          ...basePayload,
+          items: lineItems.map(li => ({
+            discountId: li.discount?.linkedDiscountId
+              ? Number(li.discount.linkedDiscountId)
+              : li.discount?.id
+              ? Number(li.discount.id)
+              : undefined,
+            inventoryId: Number(li.id),
+            phoneVariantId: li.phoneVariantId ? Number(li.phoneVariantId) : undefined,
+            quantity: Number(li.quantity),
+          })),
+        };
+
+        await api.post('/sales/new-phone/bulk', payload, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+      } else {
+        throw new Error('Unsupported inventory type');
       }
+
       notifySuccess('Success', 'Sale created successfully' );
-      router.replace('/sales');
+      router.replace('/(tabs)/sales');
     } catch (error) {
       console.error('Error creating sale:', error);
       notifyError('Failed to create sale. Please try again.' , { title: 'Error' });
@@ -184,7 +204,23 @@ export default function PaymentSelectionStep() {
             <Text className="text-base font-semibold text-gray-900 dark:text-white mb-4">Order Items</Text>
 
             {lineItems.map(li => {
-              const price = li.unitSalePrice || 0;
+              const price =
+                li.type === InventoryType.NEW_PHONE
+                  ? li.unitSalePrice ?? li.unitFinalPurchasePrice
+                  : li.unitSalePrice || 0;
+              const oldPhonePricePending =
+                li.type === InventoryType.OLD_PHONE &&
+                (li.purchaseStatus === 'PENDING' || !li.unitFinalPurchasePrice || li.unitFinalPurchasePrice <= 0);
+              const discountBlockedReason =
+                li.type === InventoryType.OLD_PHONE
+                  ? oldPhonePricePending
+                    ? 'Pricing is pending for this old phone. Add pricing first before creating a discount request.'
+                    : !li.unitSalePrice || li.unitSalePrice <= 0
+                    ? 'Enter the old phone sale price first, then create or apply a discount.'
+                    : undefined
+                  : !(li.unitSalePrice ?? li.unitFinalPurchasePrice) || (li.unitSalePrice ?? li.unitFinalPurchasePrice) <= 0
+                  ? 'A valid selling price is required before creating a discount request.'
+                  : undefined;
               let discountedPrice = price;
               if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
                 const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
@@ -206,30 +242,59 @@ export default function PaymentSelectionStep() {
                     {li.name}
                   </Text>
                   <Text className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                    Qty: {li.quantity} • Purchase: ₹{li.unitFinalPurchasePrice.toLocaleString()}
+                    Qty: {li.quantity} • {li.type === InventoryType.NEW_PHONE ? 'Base Price' : 'Purchase'}: ₹
+                    {li.unitFinalPurchasePrice.toLocaleString()}
                   </Text>
+                  {oldPhonePricePending ? (
+                    <View className="mt-2 self-start rounded-full bg-yellow-100 px-3 py-1 dark:bg-yellow-900/30">
+                      <Text className="text-xs font-semibold text-yellow-800 dark:text-yellow-300">
+                        Price Pending
+                      </Text>
+                    </View>
+                  ) : null}
 
-                  <View className="mt-3">
-                    <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Sale Price (per unit)</Text>
-                    <TextInput
-                      className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-base text-gray-900 dark:text-white bg-white dark:bg-gray-900"
-                      keyboardType="numeric"
-                      value={li.unitSalePrice ? String(li.unitSalePrice) : ''}
-                      placeholder="Enter sale price"
-                      placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                      onChangeText={v => updateItemSaleUnitPrice(li.id, v)}
-                    />
-                  </View>
+                  {li.type === InventoryType.OLD_PHONE ? (
+                    <View className="mt-3">
+                      <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Sale Price (per unit)</Text>
+                      <TextInput
+                        className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-base text-gray-900 dark:text-white bg-white dark:bg-gray-900"
+                        keyboardType="numeric"
+                        value={li.unitSalePrice ? String(li.unitSalePrice) : ''}
+                        placeholder="Enter sale price"
+                        placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
+                        onChangeText={v => updateItemSaleUnitPrice(li.id, v)}
+                      />
+                    </View>
+                  ) : (
+                    <View className="mt-3">
+                      <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Selling Price (per unit)</Text>
+                      <View className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-3 bg-gray-100 dark:bg-gray-800">
+                        <Text className="text-base text-gray-900 dark:text-white">
+                          ₹{(li.unitSalePrice ?? li.unitFinalPurchasePrice).toLocaleString()}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
 
                   <View className="mt-3">
                     <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Discount</Text>
                     <DiscountSelector
-                      inventoryType={InventoryType.OLD_PHONE}
+                      inventoryType={li.type}
                       inventoryId={li.id}
                       storeId={li.storeId ? String(li.storeId) : undefined}
-                      originalPrice={li.unitSalePrice}
+                      originalPrice={
+                        li.type === InventoryType.OLD_PHONE
+                          ? li.unitSalePrice
+                          : li.unitSalePrice ?? li.unitFinalPurchasePrice
+                      }
+                      phoneVariantId={li.phoneVariantId}
                       isDark={isDark}
                       selectedDiscount={li.discount}
+                      canCreateNew={!discountBlockedReason}
+                      createDisabledReason={discountBlockedReason}
+                      pricingRoute={
+                        oldPhonePricePending ? `/(tabs)/oldPhone/OldPhoneProfile?id=${li.id}` : undefined
+                      }
                       onSelect={discount => updateItemDiscount(li.id, discount)}
                     />
                   </View>

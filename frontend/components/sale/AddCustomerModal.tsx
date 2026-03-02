@@ -1,9 +1,8 @@
 import { useState, useRef } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
-import { Modal, ScrollView, View, Text, Pressable, Image, type TextInput } from 'react-native';
+import { Modal, ScrollView, View, Text, Pressable, type TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -73,75 +72,9 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email';
     if (!formData.city.trim()) newErrors.city = 'City is required';
     if (!formData.pinCode.match(/^\d{6}$/)) newErrors.pinCode = 'Pin code must be a 6-digit number';
-    if (formData.aadharCardNumber && !/^\d{12}$/.test(formData.aadharCardNumber))
-      newErrors.aadharCardNumber = 'Aadhar number must be a 12-digit number';
-    if (formData.panCardNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(formData.panCardNumber))
-      newErrors.panCardNumber = 'Invalid PAN card number';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  };
-
-  // ---------- Image helpers ----------
-  const pickImage = async (kind: 'aadhar' | 'pan', multiple: boolean = false) => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: multiple,
-      quality: 0.9,
-    });
-
-    if (!result.canceled) {
-      const uris = result.assets.map(a => a.uri);
-      setFormData(prev => {
-        const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-        const arr = multiple ? [...prev[key], ...uris] : uris;
-        if (arr.length > 3) {
-          notifyInfo('Limit reached', 'You can add up to 3 photos.');
-          return prev;
-        }
-        return { ...prev, [key]: arr } as CustomerFormData;
-      });
-    }
-  };
-
-  const takePhoto = async (kind: 'aadhar' | 'pan') => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      notifyError('Camera access is required to take photos.', { title: 'Permission needed' });
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.9,
-    });
-
-    if (!result.canceled) {
-      const uri = result.assets?.[0]?.uri;
-      if (!uri) return;
-      setFormData(prev => {
-        const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-        const arr = [...prev[key]];
-        if (arr.length >= 3) {
-          notifyInfo('Limit reached', 'You can add up to 3 photos.');
-          return prev;
-        }
-        arr.push(uri);
-        return { ...prev, [key]: arr } as CustomerFormData;
-      });
-    }
-  };
-
-  const removeImage = (kind: 'aadhar' | 'pan', index: number) => {
-    setFormData(prev => {
-      const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-      const arr = [...prev[key]];
-      arr.splice(index, 1);
-      return { ...prev, [key]: arr } as CustomerFormData;
-    });
   };
 
   const handleSubmit = async () => {
@@ -151,51 +84,26 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
     }
     try {
       setLoading(true);
+      const payload = {
+        address: formData.address || undefined,
+        city: formData.city,
+        country: formData.country || undefined,
+        district: formData.district || undefined,
+        email: formData.email || undefined,
+        name: formData.name,
+        phoneNumber: formData.phoneNumber,
+        pinCode: formData.pinCode,
+        preferredPaymentBank: formData.preferredPaymentBank || undefined,
+        preferredPaymentMethod: formData.preferredPaymentMethod || undefined,
+        role: formData.role || CustomerRole.CUSTOMER,
+        state: formData.state || undefined,
+      };
 
-      // --- Multipart payload (fields + images) ---
-      const fd = new FormData();
-      fd.append('name', formData.name);
-      fd.append('email', formData.email || '');
-      fd.append('phoneNumber', formData.phoneNumber);
-      fd.append('role', formData.role || CustomerRole.CUSTOMER);
-      if (formData.preferredPaymentMethod) {
-        fd.append('preferredPaymentMethod', formData.preferredPaymentMethod);
-      }
-      if (formData.preferredPaymentBank) {
-        fd.append('preferredPaymentBank', formData.preferredPaymentBank);
-      }
-      fd.append('address', formData.address || '');
-      fd.append('city', formData.city);
-      fd.append('district', formData.district || '');
-      fd.append('state', formData.state || '');
-      fd.append('country', formData.country || '');
-      fd.append('pinCode', formData.pinCode);
-      fd.append('aadharNumber', formData.aadharCardNumber || '');
-      fd.append('panCardNumber', formData.panCardNumber || '');
-
-      // Attach images
-      formData.aadharCardImageUris.forEach((uri, i) => {
-        fd.append('aadharImages', {
-          uri,
-          name: `aadhar_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-      formData.panCardImageUris.forEach((uri, i) => {
-        fd.append('panImages', {
-          uri,
-          name: `pan_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-
-      const response = await api.post('/customers/add', fd, {
+      const response = await api.post('/customers/add', payload, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'multipart/form-data',
         },
       });
-
       notifySuccess('Customer Added', 'Customer created successfully');
 
       const createdCustomerId = response.data?.data?.id || response.data?.customer?.id || response.data?.id;
@@ -204,7 +112,6 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
       }
 
       onCustomerAdded(String(createdCustomerId));
-
       setFormData({
         address: '',
         city: '',
@@ -230,25 +137,6 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
     } finally {
       setLoading(false);
     }
-  };
-
-  const renderThumbs = (kind: 'aadhar' | 'pan') => {
-    const uris = kind === 'aadhar' ? formData.aadharCardImageUris : formData.panCardImageUris;
-    return (
-      <View className="flex-row flex-wrap mt-2">
-        {uris.map((u, idx) => (
-          <View key={`${kind}-${idx}`} className="mr-3 mb-3 relative">
-            <Image source={{ uri: u }} className="w-20 h-20 rounded-lg" />
-            <Pressable
-              onPress={() => removeImage(kind, idx)}
-              className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 items-center justify-center shadow-sm"
-            >
-              <FontAwesome name="times" size={12} color="#fff" />
-            </Pressable>
-          </View>
-        ))}
-      </View>
-    );
   };
 
   return (
@@ -453,63 +341,6 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({ isDark, onCl
                 className="mt-4"
               />
               {errors.pinCode && <Text className="text-red-500 text-xs mt-1">{errors.pinCode}</Text>}
-
-              {/* Identity Section */}
-              <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-4 mt-8">Identity (Optional)</Text>
-
-              <InputField
-                placeholder="Aadhar Number"
-                value={formData.aadharCardNumber}
-                onChangeText={value => handleInputChange('aadharCardNumber', value)}
-                keyboardType="numeric"
-              />
-              {errors.aadharCardNumber && <Text className="text-red-500 text-xs mt-1">{errors.aadharCardNumber}</Text>}
-
-              <View className="mt-4">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Aadhar Photos</Text>
-                <View className="flex-row gap-4 space-x-3">
-                  <Pressable
-                    onPress={() => takePhoto('aadhar')}
-                    className="flex-1 h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center"
-                  >
-                    <Text className="text-blue-800 dark:text-blue-200 font-medium">Take Photo</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => pickImage('aadhar', true)}
-                    className="flex-1 h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
-                  >
-                    <Text className="text-green-800 dark:text-green-200 font-medium">Upload from Gallery</Text>
-                  </Pressable>
-                </View>
-                {renderThumbs('aadhar')}
-              </View>
-
-              <InputField
-                placeholder="PAN Card Number"
-                value={formData.panCardNumber}
-                onChangeText={value => handleInputChange('panCardNumber', value)}
-                className="mt-4 border-gray-200 dark:border-gray-700"
-              />
-              {errors.panCardNumber && <Text className="text-red-500 text-xs mt-1">{errors.panCardNumber}</Text>}
-
-              <View className="mt-4">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">PAN Photos</Text>
-                <View className="flex-row gap-4 space-x-3">
-                  <Pressable
-                    onPress={() => takePhoto('pan')}
-                    className="flex-1 h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center"
-                  >
-                    <Text className="text-blue-800 dark:text-blue-200 font-medium">Take Photo</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => pickImage('pan', true)}
-                    className="flex-1 h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
-                  >
-                    <Text className="text-green-800 dark:text-green-200 font-medium">Upload from Gallery</Text>
-                  </Pressable>
-                </View>
-                {renderThumbs('pan')}
-              </View>
 
               <Button
                 title="Add Customer"

@@ -248,13 +248,6 @@ export default function OldPhoneProfile() {
       <SafeAreaView className="flex-1">
         {/* Enhanced Header Section */}
         <View className="relative bg-gradient-to-b from-purple-100 to-transparent dark:from-purple-900/30 px-6 pt-6 pb-8">
-          <Pressable
-            className="mb-6 p-2 bg-white dark:bg-gray-800 rounded-full w-10 h-10 items-center justify-center shadow-md"
-            onPress={() => router.push('/(tabs)/oldPhone')}
-            accessibilityLabel="Go back to inventory"
-          >
-            <FontAwesome name="arrow-left" size={18} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
 
           <View className="items-center">
             {/* Enhanced Image Display */}

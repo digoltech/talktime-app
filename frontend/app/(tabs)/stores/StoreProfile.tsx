@@ -13,8 +13,9 @@ import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
 const StoreProfile = () => {
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const { id } = useLocalSearchParams();
+  const effectiveStoreId = role === 'STORE_MANAGER' && storeId ? storeId : (id as string);
   const router = useRouter();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -34,10 +35,10 @@ const StoreProfile = () => {
     const fetchStore = async () => {
       try {
         setLoading(true);
-        const response = await api.get(`/stores/${id}`, {
+        const response = await api.get(`/stores/${effectiveStoreId}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        const store = response.data.store;
+        const store = response.data.data;
         setStoreData({
           address: store.address || '',
           city: store.city || '',
@@ -56,7 +57,7 @@ const StoreProfile = () => {
     };
 
     fetchStore();
-  }, [id, accessToken]);
+  }, [effectiveStoreId, accessToken]);
 
   if (loading) return <DetailSkeleton />;
 
@@ -66,7 +67,7 @@ const StoreProfile = () => {
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }} className="px-5" showsVerticalScrollIndicator={false}>
         <View className=" bg-gray-50 dark:bg-gray-950 flex-row items-center justify-between px-4 mt-4 mb-2">
-          <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {id}</Text>
+          <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {effectiveStoreId}</Text>
           <View
             className={`flex-row items-center px-3 py-1 rounded-full ${
               storeData.isActive ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30'
@@ -86,7 +87,7 @@ const StoreProfile = () => {
         <Button
           title="View Store Users"
           variant="secondary"
-          onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${id}`)}
+          onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${effectiveStoreId}`)}
           size="small"
           icon="users"
           iconSize={20}
@@ -134,7 +135,7 @@ const StoreProfile = () => {
 
         <Button
           title="Edit Store"
-          onPress={() => router.push(`/stores/EditStoreProfile?id=${id}`)}
+          onPress={() => router.push(`/(tabs)/stores/EditStoreProfile?id=${effectiveStoreId}`)}
           icon="pencil"
           iconSize={20}
           style={{ marginBottom: 24, marginHorizontal: 8 }}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { Modal, ScrollView, View, Text, Pressable, StatusBar } from 'react-native';
 import { notifyError, notifySuccess } from '@/lib/toast';
@@ -16,7 +16,11 @@ interface DiscountRequestModalProps {
   inventoryId: string;
   storeId?: string;
   originalPrice?: number;
+  phoneVariantId?: string | null;
+  canSubmit?: boolean;
+  blockedReason?: string;
   isDark: boolean;
+  onSuccess?: () => void;
 }
 
 export const DiscountRequestModal = ({
@@ -26,26 +30,47 @@ export const DiscountRequestModal = ({
   inventoryId,
   storeId,
   originalPrice,
+  phoneVariantId,
+  canSubmit = true,
+  blockedReason,
   isDark,
+  onSuccess,
 }: DiscountRequestModalProps) => {
   const { lineItems } = useSaleForm();
   const { accessToken } = useAuth();
 
   const lineItem = lineItems.find(li => li.id === inventoryId);
+  const resolvedOriginalPrice = useMemo(() => {
+    if (originalPrice && Number(originalPrice) > 0) {
+      return String(Number(originalPrice));
+    }
+    if (lineItem?.unitSalePrice && Number(lineItem.unitSalePrice) > 0) {
+      return String(Number(lineItem.unitSalePrice));
+    }
+    if (lineItem?.unitFinalPurchasePrice && Number(lineItem.unitFinalPurchasePrice) > 0) {
+      return String(Number(lineItem.unitFinalPurchasePrice));
+    }
+    return '';
+  }, [lineItem?.unitFinalPurchasePrice, lineItem?.unitSalePrice, originalPrice]);
 
-  const [formData, setFormData] = useState({
+  const getInitialFormData = () => ({
     customerName: '',
-    originalPrice: originalPrice
-      ? String(originalPrice)
-      : lineItem?.unitFinalPurchasePrice
-      ? String(lineItem.unitFinalPurchasePrice)
-      : '',
+    originalPrice: resolvedOriginalPrice,
     requestedPrice: '',
-    phoneVariantId: '',
+    phoneVariantId: phoneVariantId ? String(phoneVariantId) : '',
     discountId: '',
   });
+  const [formData, setFormData] = useState(getInitialFormData);
   const [errors, setErrors] = useState<Partial<Record<keyof typeof formData, string>>>({});
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setFormData(getInitialFormData());
+      setErrors({});
+      setLoading(false);
+    }
+  }, [visible, resolvedOriginalPrice, phoneVariantId, inventoryId]);
 
   const handleInputChange = (key: keyof typeof formData, value: string) => {
     setFormData(prev => ({ ...prev, [key]: value }));
@@ -54,14 +79,28 @@ export const DiscountRequestModal = ({
 
   const validate = () => {
     const newErrors: Partial<Record<keyof typeof formData, string>> = {};
-    if (!formData.originalPrice) newErrors.originalPrice = 'Original price is required';
-    if (!formData.requestedPrice) newErrors.requestedPrice = 'Requested price is required';
+    const original = Number(formData.originalPrice);
+    const requested = Number(formData.requestedPrice);
+
+    if (!formData.originalPrice || !(original > 0)) {
+      newErrors.originalPrice = 'Original price is required';
+    }
+    if (!formData.requestedPrice || !(requested > 0)) {
+      newErrors.requestedPrice = 'Requested price is required';
+    }
+    if (original > 0 && requested > 0 && requested >= original) {
+      newErrors.requestedPrice = 'Requested price must be lower than original price';
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async () => {
+    if (!canSubmit) {
+      notifyError(blockedReason || 'Discount request is not available for this item.', { title: 'Unavailable' });
+      return;
+    }
     if (!validate()) {
       notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
       return;
@@ -82,6 +121,7 @@ export const DiscountRequestModal = ({
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       notifySuccess('Discount Request Added', 'Discount request created successfully. Awaiting approval.');
+      onSuccess?.();
       onClose();
     } catch (error: any) {
       notifyError('Failed to add discount request.', { title: 'Error' });
@@ -174,6 +214,11 @@ export const DiscountRequestModal = ({
 
             {/* Form Section */}
             <Text className="text-lg font-bold text-gray-900 dark:text-white mb-4">Request Details</Text>
+            {!canSubmit && blockedReason ? (
+              <View className="mb-4 rounded-2xl border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-900/20">
+                <Text className="text-sm font-medium text-yellow-800 dark:text-yellow-300">{blockedReason}</Text>
+              </View>
+            ) : null}
 
             <InputField
               placeholder="Customer Name (optional)"
@@ -220,12 +265,19 @@ export const DiscountRequestModal = ({
             {/* Optional Fields Collapsible Section */}
             <Text className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-3 mt-2">Optional Information</Text>
 
-            <InputField
-              placeholder="Phone Variant ID"
-              value={formData.phoneVariantId}
-              onChangeText={value => handleInputChange('phoneVariantId', value)}
-              keyboardType="numeric"
-            />
+            {!phoneVariantId ? (
+              <InputField
+                placeholder="Phone Variant ID"
+                value={formData.phoneVariantId}
+                onChangeText={value => handleInputChange('phoneVariantId', value)}
+                keyboardType="numeric"
+              />
+            ) : (
+              <View className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+                <Text className="text-xs font-medium text-gray-500 dark:text-gray-400">Phone Variant ID</Text>
+                <Text className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{formData.phoneVariantId}</Text>
+              </View>
+            )}
 
             <InputField
               placeholder="Discount ID"
@@ -238,12 +290,12 @@ export const DiscountRequestModal = ({
           {/* Fixed Bottom Action Buttons */}
           <View className="px-6 py-4 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
             <Button
-              title={loading ? 'Submitting...' : 'Submit Request'}
+              title={loading ? 'Submitting...' : 'Create Discount Request'}
               variant="primary"
               size="medium"
               onPress={handleSubmit}
               loading={loading}
-              disabled={loading}
+              disabled={loading || !canSubmit}
               style={{ marginBottom: 8 }}
             />
             <Pressable onPress={onClose} disabled={loading} className="py-3 items-center active:opacity-70">
