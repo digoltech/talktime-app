@@ -361,6 +361,12 @@ export const exportStores = async (req: Request, res: Response): Promise<void> =
       search?: string;
       state?: string;
     };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      forbiddenResponse(res, 'A store assignment is required to export stores');
+      return;
+    }
 
     const where: Prisma.StoreWhereInput = {};
 
@@ -377,6 +383,9 @@ export const exportStores = async (req: Request, res: Response): Promise<void> =
     }
     if (state) {
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
+    }
+    if (requesterStoreId) {
+      where.id = Number(requesterStoreId);
     }
 
     const stores = await prisma.store.findMany({

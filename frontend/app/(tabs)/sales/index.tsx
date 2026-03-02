@@ -15,7 +15,7 @@ import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 import { InventoryType, PaymentMethod, SaleStatus } from '@/types/sale.types';
 
@@ -130,7 +130,6 @@ export default function SalesIndex() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const isAdmin = role === 'ADMIN';
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setFilters(prev => ({ ...prev, search: value }));
@@ -226,14 +225,29 @@ export default function SalesIndex() {
         header={
           <>
             <CommonHeader title="Sales" description="Manage your sales" />
-            <Button
-              title="Add New Sale"
-              icon="plus"
-              iconSize={20}
-              variant="primary"
-              size="small"
-              onPress={() => router.push('/(tabs)/sales/add')}
-              style={{ marginBottom: 16, marginHorizontal: 16 }}
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'plus',
+                onPress: () => router.push('/(tabs)/sales/add'),
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/sales/export',
+                filters: {
+                  ...(filters.inventoryType ? { inventoryType: filters.inventoryType } : {}),
+                  ...(filters.paymentMethod ? { paymentMethod: filters.paymentMethod } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.status ? { status: filters.status } : {}),
+                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                },
+                title: 'Export Sales',
+              }}
             />
             <Button
               title="Check Customers"
@@ -259,22 +273,6 @@ export default function SalesIndex() {
               onPress={() => setFilterModalVisible(true)}
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
-            {isAdmin && (
-              <View className="mb-4 mx-4">
-                <AdminExportModal
-                  buttonLabel="Export Sales"
-                  endpoint="/sales/export"
-                  filters={{
-                    ...(filters.inventoryType ? { inventoryType: filters.inventoryType } : {}),
-                    ...(filters.paymentMethod ? { paymentMethod: filters.paymentMethod } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.status ? { status: filters.status } : {}),
-                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                  }}
-                  title="Export Sales"
-                />
-              </View>
-            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

@@ -41,3 +41,10 @@ export const updateCampaignSchema = z.object({
   mediaUrl: z.string().url('Invalid media URL format').nullable().optional(),
   mediaType: z.enum(['IMAGE', 'VIDEO', 'AUDIO']).nullable().optional(),
 });
+
+export const exportCampaignsSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().optional(),
+  status: z.string().optional(),
+  storeId: z.number().int().positive().optional(),
+});

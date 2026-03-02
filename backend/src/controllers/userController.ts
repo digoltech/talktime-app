@@ -668,6 +668,12 @@ export const exportUsers = async (req: Request, res: Response): Promise<void> =>
       search?: string;
       storeId?: number;
     };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      res.status(403).json({ message: 'A store assignment is required to export users' });
+      return;
+    }
 
     const where: Prisma.UserWhereInput = {
       ...(search && {
@@ -678,7 +684,9 @@ export const exportUsers = async (req: Request, res: Response): Promise<void> =>
         ],
       }),
       ...(role && { role }),
-      ...(storeId && { storeId: Number(storeId) }),
+      ...((requesterStoreId || storeId) && {
+        storeId: Number(requesterStoreId ?? storeId),
+      }),
     };
 
     const users = await prisma.user.findMany({

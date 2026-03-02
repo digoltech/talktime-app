@@ -10,6 +10,7 @@ import {
   getMissedFollowUps,
   getFollowUpsByEmployee,
   getFollowUpSummary,
+  exportFollowUps,
 } from '../controllers/followUpController';
 import { permanentDeleteFollowUp } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
@@ -18,6 +19,7 @@ const router = express.Router();
 router.use(authenticate, authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']));
 
 router.post('/', createFollowUp);
+router.post('/export', exportFollowUps);
 router.get('/', listFollowUps);
 router.patch('/:id/done', markFollowUpDone);
 router.patch('/:id/reschedule', rescheduleFollowUp);

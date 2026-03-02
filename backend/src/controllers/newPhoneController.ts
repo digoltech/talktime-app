@@ -763,6 +763,12 @@ export const exportNewPhones = async (req: Request, res: Response): Promise<void
         search?: string;
         storeId?: number;
       };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      res.status(403).json({ message: 'A store assignment is required to export new phones' });
+      return;
+    }
 
     const where: Prisma.NewPhoneWhereInput = {
       isActive: true,
@@ -786,7 +792,11 @@ export const exportNewPhones = async (req: Request, res: Response): Promise<void
     if (baseColor) where.baseColor = { contains: baseColor, mode: Prisma.QueryMode.insensitive };
     if (baseStorage) where.baseStorage = { contains: baseStorage, mode: Prisma.QueryMode.insensitive };
     if (baseRam) where.baseRam = { contains: baseRam, mode: Prisma.QueryMode.insensitive };
-    if (storeId) where.storeId = Number(storeId);
+    if (requesterStoreId) {
+      where.storeId = Number(requesterStoreId);
+    } else if (storeId) {
+      where.storeId = Number(storeId);
+    }
     if (availability !== undefined && availability !== '') where.availability = availability === 'true';
 
     const newPhones = await prisma.newPhone.findMany({

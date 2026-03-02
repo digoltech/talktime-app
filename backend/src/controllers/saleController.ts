@@ -1765,6 +1765,12 @@ export const exportSales = async (req: Request, res: Response): Promise<void> =>
       status?: string;
       storeId?: number;
     };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      res.status(403).json({ message: 'A store assignment is required to export sales' });
+      return;
+    }
 
     const where: Prisma.SaleWhereInput = { isActive: true };
 
@@ -1783,7 +1789,9 @@ export const exportSales = async (req: Request, res: Response): Promise<void> =>
     if (status && Object.values(SaleStatus).includes(status as any)) {
       where.status = status as any;
     }
-    if (storeId) {
+    if (requesterStoreId) {
+      where.storeId = Number(requesterStoreId);
+    } else if (storeId) {
       where.storeId = Number(storeId);
     }
     if (employeeId) {

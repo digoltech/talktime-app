@@ -15,7 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -157,16 +157,33 @@ export default function StoresIndex() {
         }
         header={
           <>
-            {!isStoreManager && (
-              <Button
-                title="Add Store"
-                icon="building"
-                onPress={() => router.push('/(tabs)/stores/AddStore')}
-                variant="primary"
-                size="small"
-                style={{ marginHorizontal: 8, marginVertical: 16, paddingHorizontal: 12 }}
-              />
-            )}
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'building',
+                disabled: !isAdmin,
+                onPress: () => {
+                  if (isAdmin) {
+                    router.push('/(tabs)/stores/AddStore');
+                  }
+                },
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/stores/export',
+                filters: {
+                  ...(filters.city ? { city: filters.city } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.state ? { state: filters.state } : {}),
+                },
+                title: 'Export Stores',
+              }}
+            />
             {role === 'ADMIN' && (
               <Button
                 title="Check All Users"
@@ -195,20 +212,6 @@ export default function StoresIndex() {
                 accessibilityLabel="Open filter options"
                 style={{ marginBottom: 24, marginHorizontal: 24 }}
               />
-            )}
-            {isAdmin && (
-              <View className="mb-4 mx-4">
-                <AdminExportModal
-                  buttonLabel="Export Stores"
-                  endpoint="/stores/export"
-                  filters={{
-                    ...(filters.city ? { city: filters.city } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.state ? { state: filters.state } : {}),
-                  }}
-                  title="Export Stores"
-                />
-              </View>
             )}
             <ActiveFilters
               filters={filters}

@@ -712,6 +712,12 @@ export const exportOldPhones = async (req: Request, res: Response): Promise<void
       storage?: string;
       storeId?: number;
     };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      res.status(403).json({ message: 'A store assignment is required to export old phones' });
+      return;
+    }
 
     const where: Prisma.OldPhoneWhereInput = { isActive: true };
 
@@ -734,7 +740,11 @@ export const exportOldPhones = async (req: Request, res: Response): Promise<void
     if (color) where.color = { contains: color, mode: Prisma.QueryMode.insensitive };
     if (storage) where.storage = { contains: storage, mode: Prisma.QueryMode.insensitive };
     if (ram) where.ram = { contains: ram, mode: Prisma.QueryMode.insensitive };
-    if (storeId) where.storeId = Number(storeId);
+    if (requesterStoreId) {
+      where.storeId = Number(requesterStoreId);
+    } else if (storeId) {
+      where.storeId = Number(storeId);
+    }
     if (isPurchased !== undefined && isPurchased !== '') where.isPurchased = isPurchased === 'true';
     if (condition) where.condition = { contains: condition, mode: Prisma.QueryMode.insensitive };
 

@@ -16,7 +16,7 @@ import { CustomerItem } from '@/components/sale/CustomerItem';
 import { Customer, CustomerRole } from '@/types/customer.types';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -57,7 +57,6 @@ export default function CustomerIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken, role } = useAuth();
-  const isAdmin = role === 'ADMIN';
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setFilters(prev => ({ ...prev, search: value }));
@@ -137,13 +136,28 @@ export default function CustomerIndex() {
         header={
           <>
             <CommonHeader title="Customers" description="Manage your customers" />
-            <Button
-              title="Add Customer"
-              icon="user-plus"
-              onPress={() => router.push('/(tabs)/customers/AddCustomer')}
-              variant="primary"
-              size="small"
-              style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'user-plus',
+                onPress: () => router.push('/(tabs)/customers/AddCustomer'),
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/customers/export',
+                filters: {
+                  ...(filters.city ? { city: filters.city } : {}),
+                  ...(filters.role ? { role: filters.role } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.state ? { state: filters.state } : {}),
+                },
+                title: 'Export Customers',
+              }}
             />
             <SearchBar
               search={searchInput}
@@ -159,21 +173,6 @@ export default function CustomerIndex() {
               onPress={() => setFilterModalVisible(true)}
               style={{ marginBottom: 24, marginHorizontal: 24 }}
             />
-            {isAdmin && (
-              <View className="mb-4 mx-4">
-                <AdminExportModal
-                  buttonLabel="Export Customers"
-                  endpoint="/customers/export"
-                  filters={{
-                    ...(filters.city ? { city: filters.city } : {}),
-                    ...(filters.role ? { role: filters.role } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.state ? { state: filters.state } : {}),
-                  }}
-                  title="Export Customers"
-                />
-              </View>
-            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

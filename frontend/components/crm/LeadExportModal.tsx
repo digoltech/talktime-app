@@ -1,5 +1,6 @@
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Picker } from '@react-native-picker/picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -12,7 +13,10 @@ import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 
 type LeadExportModalProps = {
+  buttonLabel?: string;
   defaultFilters?: LeadExportFilters;
+  fullWidth?: boolean;
+  icon?: keyof typeof FontAwesome.glyphMap;
 };
 
 type StoreOption = {
@@ -25,7 +29,12 @@ const LEAD_STATUS_OPTIONS = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOS
 const INVENTORY_TYPE_OPTIONS = ['NEW_PHONE', 'OLD_PHONE', 'OTHER_INVENTORY'];
 const PREFERRED_PAYMENT_OPTIONS = ['CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'];
 
-export function LeadExportModal({ defaultFilters }: LeadExportModalProps) {
+export function LeadExportModal({
+  buttonLabel = 'Export',
+  defaultFilters,
+  fullWidth = false,
+  icon = 'download',
+}: LeadExportModalProps) {
   const { accessToken } = useAuth();
   const [visible, setVisible] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -108,10 +117,15 @@ export function LeadExportModal({ defaultFilters }: LeadExportModalProps) {
   return (
     <>
       <Pressable
-        className="bg-white border border-emerald-300 px-4 py-3 rounded-lg ml-2"
+        className={`rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 dark:border-emerald-800 dark:bg-emerald-950/40 ${
+          fullWidth ? 'w-full' : 'ml-2'
+        }`}
         onPress={() => setVisible(true)}
       >
-        <Text className="text-emerald-700 font-semibold">Export Leads</Text>
+        <View className="flex-row items-center justify-center">
+          <FontAwesome name={icon} size={16} color="#047857" style={{ marginRight: 8 }} />
+          <Text className="font-bold text-emerald-700 dark:text-emerald-300">{buttonLabel}</Text>
+        </View>
       </Pressable>
 
       <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>

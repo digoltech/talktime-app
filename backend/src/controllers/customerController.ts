@@ -409,7 +409,7 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
     }
 
-    let customers;
+    let customers: any[];
     let total;
     try {
       [customers, total] = await Promise.all([
@@ -482,6 +482,12 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
       search?: string;
       state?: string;
     };
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+
+    if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
+      errorResponse(res, 'A store assignment is required to export customers', 403, 'FORBIDDEN');
+      return;
+    }
 
     const where: Prisma.CustomerWhereInput = {};
 
@@ -504,8 +510,16 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
     if (state) {
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
     }
+    if (requesterStoreId) {
+      where.sales = {
+        some: {
+          isActive: true,
+          storeId: Number(requesterStoreId),
+        },
+      };
+    }
 
-    let customers;
+    let customers: any[];
     try {
       customers = await prisma.customer.findMany({
         where,

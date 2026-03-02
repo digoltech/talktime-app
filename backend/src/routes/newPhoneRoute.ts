@@ -67,7 +67,7 @@ router.get(
 router.get('/live-status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLiveStatus);
 router.post(
   '/export',
-  authorize(['ADMIN']),
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ body: exportNewPhonesSchema }),
   exportNewPhones
 );

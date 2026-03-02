@@ -10,6 +10,7 @@ import {
   errorResponse,
   badRequestResponse,
 } from '../utils/apiResponse';
+import { buildExportPayload } from '../utils/exportFile';
 
 export const createFollowUp = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -282,3 +283,77 @@ export const getFollowUpSummary = async (req: Request, res: Response): Promise<v
   }
 };
 
+export const exportFollowUps = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { bucket, format, search } = req.body as {
+      bucket?: 'assigned' | 'today' | 'overdue' | 'missed';
+      format: 'csv' | 'xlsx' | 'json';
+      search?: string;
+    };
+
+    const storeId = req.user?.storeId;
+    const userId = req.user?.id;
+    const now = new Date();
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const where: any = {
+      isActive: true,
+      ...(storeId ? { storeId } : {}),
+    };
+
+    if (bucket === 'assigned' && userId) {
+      where.assignedToId = userId;
+    } else if (bucket === 'today') {
+      where.followUpDate = { gte: start, lte: end };
+      where.status = 'PENDING';
+    } else if (bucket === 'overdue') {
+      where.followUpDate = { lt: now };
+      where.status = 'PENDING';
+    } else if (bucket === 'missed') {
+      where.status = 'MISSED';
+    }
+
+    if (search?.trim()) {
+      where.OR = [
+        { note: { contains: search.trim(), mode: 'insensitive' } },
+        { type: { contains: search.trim(), mode: 'insensitive' } },
+        { status: { contains: search.trim(), mode: 'insensitive' } },
+        { customer: { name: { contains: search.trim(), mode: 'insensitive' } } },
+        { customer: { phoneNumber: { contains: search.trim(), mode: 'insensitive' } } },
+        { assignedTo: { name: { contains: search.trim(), mode: 'insensitive' } } },
+      ];
+    }
+
+    const followUps = await prisma.followUp.findMany({
+      where,
+      orderBy: { followUpDate: 'asc' },
+      include: {
+        customer: { select: { id: true, name: true, phoneNumber: true } },
+        assignedTo: { select: { id: true, name: true } },
+      },
+    });
+
+    const rows = followUps.map(item => ({
+      followUpId: item.id,
+      customerId: item.customerId,
+      customerName: item.customer?.name ?? '',
+      customerPhone: item.customer?.phoneNumber ?? '',
+      assignedToId: item.assignedTo?.id ?? '',
+      assignedToName: item.assignedTo?.name ?? '',
+      note: item.note ?? '',
+      type: item.type ?? '',
+      status: item.status,
+      followUpDate: new Date(item.followUpDate).toISOString(),
+      createdAt: new Date(item.createdAt).toISOString(),
+      updatedAt: new Date(item.updatedAt).toISOString(),
+      storeId: item.storeId,
+    }));
+
+    successResponse(res, buildExportPayload(rows, format, 'followups-export'), 'Follow-ups exported successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to export follow-ups', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};

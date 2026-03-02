@@ -10,6 +10,7 @@ import {
   getApprovedTemplates,
   duplicateTemplate,
   previewTemplate,
+  exportTemplates,
 } from '../controllers/templateController';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
@@ -19,6 +20,7 @@ import {
   templateParamsSchema,
   getTemplatesQuerySchema,
   submitForApprovalSchema,
+  exportTemplatesSchema,
 } from '../schemas/templateSchema';
 
 const router = Router();
@@ -30,6 +32,7 @@ router.use(authenticate, authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']));
 router.post('/', validateRequest({ body: createTemplateSchema }), createTemplate);
 
 router.get('/', validateRequest({ query: getTemplatesQuerySchema }), getTemplates);
+router.post('/export', validateRequest({ body: exportTemplatesSchema }), exportTemplates);
 
 // Get approved WhatsApp templates (for campaign creation)
 router.get('/approved', getApprovedTemplates);

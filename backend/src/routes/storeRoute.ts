@@ -42,7 +42,7 @@ router.get('/', validateRequest({ query: getAllStoresQuerySchema }), getAllStore
 router.post(
   '/export',
   authenticate,
-  authorize(['ADMIN']),
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ body: exportStoresSchema }),
   exportStores
 );

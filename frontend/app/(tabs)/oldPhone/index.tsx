@@ -15,7 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -105,7 +105,6 @@ export default function OldPhoneIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken, role } = useAuth();
-  const isAdmin = role === 'ADMIN';
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setFilters(prev => ({ ...prev, search: value }));
@@ -246,16 +245,36 @@ export default function OldPhoneIndex() {
         onRefresh={() => fetchPhones(true)}
         header={
           <>
-            <View className="mx-6 mb-6">
-              <Button
-                title="Add Old Phone"
-                icon="plus"
-                variant="primary"
-                size="small"
-                onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')}
-                accessibilityLabel="Add old phone to inventory"
-              />
-            </View>
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'plus',
+                onPress: () => router.push('/(tabs)/oldPhone/AddOldPhone'),
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'old-phone') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/oldPhones/export',
+                filters: {
+                  ...(filters.brand ? { brand: filters.brand } : {}),
+                  ...(filters.color ? { color: filters.color } : {}),
+                  ...(filters.condition ? { condition: filters.condition } : {}),
+                  ...(filters.isPurchased ? { isPurchased: filters.isPurchased } : {}),
+                  ...(filters.model ? { model: filters.model } : {}),
+                  ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
+                  ...(filters.pricingStatus ? { pricingStatus: filters.pricingStatus } : {}),
+                  ...(filters.ram ? { ram: filters.ram } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.storage ? { storage: filters.storage } : {}),
+                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                },
+                title: 'Export Old Phones',
+              }}
+            />
             <SearchBar
               search={searchInput}
               onSearchChange={handleFilterChange.bind(null, 'search')}
@@ -272,28 +291,6 @@ export default function OldPhoneIndex() {
                 accessibilityLabel="Open filter options"
               />
             </View>
-            {isAdmin && (
-              <View className="mx-6 mb-6">
-                <AdminExportModal
-                  buttonLabel="Export Old Phones"
-                  endpoint="/oldPhones/export"
-                  filters={{
-                    ...(filters.brand ? { brand: filters.brand } : {}),
-                    ...(filters.color ? { color: filters.color } : {}),
-                    ...(filters.condition ? { condition: filters.condition } : {}),
-                    ...(filters.isPurchased ? { isPurchased: filters.isPurchased } : {}),
-                    ...(filters.model ? { model: filters.model } : {}),
-                    ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
-                    ...(filters.pricingStatus ? { pricingStatus: filters.pricingStatus } : {}),
-                    ...(filters.ram ? { ram: filters.ram } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.storage ? { storage: filters.storage } : {}),
-                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                  }}
-                  title="Export Old Phones"
-                />
-              </View>
-            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

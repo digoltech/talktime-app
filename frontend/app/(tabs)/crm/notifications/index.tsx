@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'nativewind';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { InAppNotification } from '@/types/crm/notification.types';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { CrmIndexHeader } from '@/components/crm/CrmIndexHeader';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import notificationsService from '@/services/crm/notifications.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 
 export default function SalesNotificationsScreen() {
   const { accessToken } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const [items, setItems] = useState<InAppNotification[]>([]);
+  const [readFilter, setReadFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
@@ -53,24 +59,83 @@ export default function SalesNotificationsScreen() {
     }
   };
 
+  const filteredItems = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
+    return items.filter(item => {
+      if (readFilter === 'UNREAD' && item.read) return false;
+      if (readFilter === 'READ' && !item.read) return false;
+
+      if (!normalizedSearch) return true;
+
+      const haystack = [item.title, item.message, item.type, item.entity]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(normalizedSearch);
+    });
+  }, [items, readFilter, search]);
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="px-4 pb-3">
-        <Pressable onPress={markAll} className="bg-violet-600 rounded-lg py-3">
-          <Text className="text-center text-white font-semibold">Mark All Read</Text>
-        </Pressable>
-      </View>
+      <CrmIndexHeader
+        addAction={{
+          button: {
+            title: 'Add',
+            icon: 'plus',
+            disabled: true,
+            onPress: () => {},
+          },
+        }}
+        importAction={{
+          button: {
+            title: 'Import',
+            icon: 'upload',
+            disabled: true,
+            onPress: () => {},
+          },
+        }}
+        exportAction={{
+          button: {
+            title: 'Mark All',
+            icon: 'check',
+            disabled: false,
+            onPress: markAll,
+            variant: 'success',
+          },
+        }}
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by title, message, type, or entity"
+        isDark={isDark}
+        filterSlot={
+          <View className="mx-4 mb-3 flex-row">
+            {(['ALL', 'UNREAD', 'READ'] as const).map(option => (
+              <Pressable
+                key={option}
+                onPress={() => setReadFilter(option)}
+                className={`mr-2 rounded-lg px-4 py-3 ${readFilter === option ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+              >
+                <Text className={`${readFilter === option ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}>
+                  {option}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        }
+      />
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={5} />
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <CrmEmptyState
             icon="notifications-none"
             title="No Notifications"
             description="You are all caught up. New CRM reminders and updates will appear here."
           />
         ) : (
-          items.map(item => (
+          filteredItems.map(item => (
             <Pressable
               key={item.id}
               onPress={() => markRead(item.id)}

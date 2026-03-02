@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import { Modal, Pressable, Text, View } from 'react-native';
@@ -8,6 +9,9 @@ import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 
 type LeadImportModalProps = {
+  buttonLabel?: string;
+  fullWidth?: boolean;
+  icon?: keyof typeof FontAwesome.glyphMap;
   onImported?: () => void;
 };
 
@@ -16,7 +20,12 @@ type SelectedFile = {
   uri: string;
 };
 
-export function LeadImportModal({ onImported }: LeadImportModalProps) {
+export function LeadImportModal({
+  buttonLabel = 'Import',
+  fullWidth = false,
+  icon = 'upload',
+  onImported,
+}: LeadImportModalProps) {
   const { accessToken } = useAuth();
   const [visible, setVisible] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -85,10 +94,15 @@ export function LeadImportModal({ onImported }: LeadImportModalProps) {
   return (
     <>
       <Pressable
-        className="bg-white border border-violet-300 px-4 py-3 rounded-lg ml-2"
+        className={`rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-4 dark:border-indigo-800 dark:bg-indigo-950/40 ${
+          fullWidth ? 'w-full' : 'ml-2'
+        }`}
         onPress={() => setVisible(true)}
       >
-        <Text className="text-violet-700 font-semibold">Import Leads</Text>
+        <View className="flex-row items-center justify-center">
+          <FontAwesome name={icon} size={16} color="#4338ca" style={{ marginRight: 8 }} />
+          <Text className="font-bold text-indigo-700 dark:text-indigo-300">{buttonLabel}</Text>
+        </View>
       </Pressable>
 
       <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>

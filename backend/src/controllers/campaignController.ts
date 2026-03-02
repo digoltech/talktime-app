@@ -26,6 +26,7 @@ import {
   unauthorizedResponse,
   paginatedResponse,
 } from '../utils/apiResponse';
+import { buildExportPayload } from '../utils/exportFile';
 import { queueCampaignMessages } from '../workers/gupshup/gupshupDispatcher';
 
 export const createCampaign = async (req: Request, res: Response): Promise<void> => {
@@ -372,5 +373,77 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
     );
   } catch (error) {
     errorResponse(res, 'Failed to send campaign via WhatsApp', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const exportCampaigns = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { format, search, status, storeId } = req.body as {
+      format: 'csv' | 'xlsx' | 'json';
+      search?: string;
+      status?: string;
+      storeId?: number;
+    };
+
+    const scopedStoreId = req.user?.role === 'ADMIN' ? (storeId ? Number(storeId) : undefined) : req.user?.storeId;
+
+    const where: any = {
+      isActive: true,
+      ...(scopedStoreId ? { storeId: Number(scopedStoreId) } : {}),
+      ...(status ? { status } : {}),
+    };
+
+    if (search?.trim()) {
+      where.OR = [
+        { title: { contains: search.trim(), mode: 'insensitive' } },
+        { message: { contains: search.trim(), mode: 'insensitive' } },
+        { status: { contains: search.trim(), mode: 'insensitive' } },
+        { createdBy: { name: { contains: search.trim(), mode: 'insensitive' } } },
+      ];
+    }
+
+    const campaigns = await prisma.campaign.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        message: true,
+        status: true,
+        sentToCount: true,
+        deliveredCount: true,
+        failedCount: true,
+        readCount: true,
+        scheduledAt: true,
+        sentAt: true,
+        createdAt: true,
+        updatedAt: true,
+        store: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true } },
+      },
+    });
+
+    const rows = campaigns.map(item => ({
+      campaignId: item.id,
+      title: item.title,
+      message: item.message,
+      status: item.status,
+      sentToCount: item.sentToCount,
+      deliveredCount: item.deliveredCount,
+      failedCount: item.failedCount,
+      readCount: item.readCount,
+      scheduledAt: item.scheduledAt ? new Date(item.scheduledAt).toISOString() : '',
+      sentAt: item.sentAt ? new Date(item.sentAt).toISOString() : '',
+      storeId: item.store?.id ?? '',
+      storeName: item.store?.name ?? '',
+      createdById: item.createdBy?.id ?? '',
+      createdByName: item.createdBy?.name ?? '',
+      createdAt: new Date(item.createdAt).toISOString(),
+      updatedAt: new Date(item.updatedAt).toISOString(),
+    }));
+
+    successResponse(res, buildExportPayload(rows, format, 'campaigns-export'), 'Campaigns exported successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to export campaigns', 500, 'INTERNAL_ERROR', error as Error);
   }
 };

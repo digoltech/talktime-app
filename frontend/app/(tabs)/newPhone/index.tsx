@@ -15,7 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -60,7 +60,6 @@ export default function NewPhoneIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken, role } = useAuth();
-  const isAdmin = role === 'ADMIN';
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setFilters(prev => ({ ...prev, search: value }));
@@ -177,16 +176,33 @@ export default function NewPhoneIndex() {
         onRefresh={() => fetchPhones(true)}
         header={
           <>
-            <View className="mx-6 mt-6 mb-6">
-              <Button
-                title="Add New Phone"
-                icon="plus"
-                variant="primary"
-                size="small"
-                onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')}
-                accessibilityLabel="Add new phone to inventory"
-              />
-            </View>
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'plus',
+                onPress: () => router.push('/(tabs)/newPhone/AddNewPhone'),
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'new-phone') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/newPhones/export',
+                filters: {
+                  ...(filters.availability ? { availability: filters.availability } : {}),
+                  ...(filters.baseColor ? { baseColor: filters.baseColor } : {}),
+                  ...(filters.baseRam ? { baseRam: filters.baseRam } : {}),
+                  ...(filters.baseStorage ? { baseStorage: filters.baseStorage } : {}),
+                  ...(filters.brand ? { brand: filters.brand } : {}),
+                  ...(filters.model ? { model: filters.model } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                },
+                title: 'Export New Phones',
+              }}
+            />
             <SearchBar
               search={searchInput}
               onSearchChange={handleFilterChange.bind(null, 'search')}
@@ -203,25 +219,6 @@ export default function NewPhoneIndex() {
                 accessibilityLabel="Open filter options"
               />
             </View>
-            {isAdmin && (
-              <View className="mx-6 mb-6">
-                <AdminExportModal
-                  buttonLabel="Export New Phones"
-                  endpoint="/newPhones/export"
-                  filters={{
-                    ...(filters.availability ? { availability: filters.availability } : {}),
-                    ...(filters.baseColor ? { baseColor: filters.baseColor } : {}),
-                    ...(filters.baseRam ? { baseRam: filters.baseRam } : {}),
-                    ...(filters.baseStorage ? { baseStorage: filters.baseStorage } : {}),
-                    ...(filters.brand ? { brand: filters.brand } : {}),
-                    ...(filters.model ? { model: filters.model } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                  }}
-                  title="Export New Phones"
-                />
-              </View>
-            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

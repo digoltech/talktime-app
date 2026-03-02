@@ -32,7 +32,7 @@ router.get(
 
 router.post(
   '/export',
-  authorize(['ADMIN']),
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ body: exportCustomersSchema }),
   exportCustomers
 );

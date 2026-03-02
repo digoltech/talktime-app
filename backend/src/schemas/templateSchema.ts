@@ -103,6 +103,13 @@ export const submitForApprovalSchema = z.object({
     ),
 });
 
+export const exportTemplatesSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().optional(),
+  status: templateStatusEnum.optional(),
+  storeId: z.number().int().positive().optional(),
+});
+
 // Type exports
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
 export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;

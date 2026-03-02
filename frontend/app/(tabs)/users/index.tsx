@@ -15,7 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -52,7 +52,6 @@ export default function UserIndex() {
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const { accessToken, role, storeId } = useAuth();
-  const isAdmin = role === 'ADMIN';
   const isStoreManager = role === 'STORE_MANAGER';
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -182,13 +181,32 @@ export default function UserIndex() {
         }
         header={
           <View className="px-4 pb-4 bg-gradient-to-b from-primary/20 to-transparent">
-            <Button
-              title="Add User"
-              icon="user-plus"
-              onPress={() => router.push('/(tabs)/users/AddUser')}
-              variant="primary"
-              size="small"
-              style={{ marginVertical: 16, marginHorizontal: 2 }}
+            <IndexActionBar
+              addAction={{
+                title: 'Add',
+                icon: 'user-plus',
+                disabled: role === 'EMPLOYEE',
+                onPress: () => {
+                  if (role !== 'EMPLOYEE') {
+                    router.push('/(tabs)/users/AddUser');
+                  }
+                },
+              }}
+              analysisAction={{
+                title: 'Analysis',
+                icon: 'line-chart',
+                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
+              }}
+              exportAction={{
+                buttonLabel: 'Export',
+                endpoint: '/users/export',
+                filters: {
+                  ...(filters.role ? { role: filters.role } : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                },
+                title: 'Export Users',
+              }}
             />
             <SearchBar
               search={searchInput}
@@ -205,20 +223,6 @@ export default function UserIndex() {
               accessibilityLabel="Open filter options"
               style={{ marginVertical: 4, marginHorizontal: 2 }}
             />
-            {isAdmin && (
-              <View className="mb-4">
-                <AdminExportModal
-                  buttonLabel="Export Users"
-                  endpoint="/users/export"
-                  filters={{
-                    ...(filters.role ? { role: filters.role } : {}),
-                    ...(filters.search ? { search: filters.search } : {}),
-                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                  }}
-                  title="Export Users"
-                />
-              </View>
-            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

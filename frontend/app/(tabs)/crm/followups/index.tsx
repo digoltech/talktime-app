@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'nativewind';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { FollowUp, FollowUpSummary } from '@/types/crm/followup.types';
 
 import { useAuth } from '@/context/AuthContext';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { CrmIndexHeader } from '@/components/crm/CrmIndexHeader';
 import { FollowUpCard } from '@/components/crm/FollowUpCard';
 import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
@@ -14,8 +17,11 @@ type Bucket = 'assigned' | 'today' | 'overdue' | 'missed';
 
 export default function FollowUpsScreen() {
   const { accessToken } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const [bucket, setBucket] = useState<Bucket>('assigned');
   const [items, setItems] = useState<FollowUp[]>([]);
+  const [search, setSearch] = useState('');
   const [summary, setSummary] = useState<FollowUpSummary | null>(null);
   const [rescheduleId, setRescheduleId] = useState<number | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
@@ -84,8 +90,82 @@ export default function FollowUpsScreen() {
     [],
   );
 
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredItems = items.filter(item => {
+    if (!normalizedSearch) return true;
+    const haystack = [
+      item.customer?.name,
+      item.customer?.phoneNumber,
+      item.note,
+      item.type,
+      item.status,
+      item.assignedTo?.name,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(normalizedSearch);
+  });
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <CrmIndexHeader
+        addAction={{
+          button: {
+            title: 'Add',
+            icon: 'plus',
+            disabled: true,
+            onPress: () => {},
+          },
+        }}
+        importAction={{
+          button: {
+            title: 'Import',
+            icon: 'upload',
+            disabled: true,
+            onPress: () => {},
+          },
+        }}
+        exportAction={{
+          render: (
+            <AdminExportModal
+              buttonLabel="Export"
+              endpoint="/followUps/export"
+              filters={{
+                ...(search.trim() ? { search: search.trim() } : {}),
+                ...(bucket ? { bucket } : {}),
+              }}
+              fullWidth
+              title="Export Follow-ups"
+            />
+          ),
+        }}
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by customer, note, assignee, or status"
+        isDark={isDark}
+        filterSlot={
+          <ScrollView className="px-4 mb-3" horizontal showsHorizontalScrollIndicator={false}>
+            <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
+              {tabs.map(t => (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setBucket(t.id as Bucket)}
+                  className={`mr-2 px-4 py-4 rounded-lg ${bucket === t.id ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+                >
+                  <Text
+                    className={`${bucket === t.id ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
+                  >
+                    {t.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        }
+      />
 
       {summary && (
         <View className="px-4 pb-2">
@@ -94,24 +174,6 @@ export default function FollowUpsScreen() {
           </Text>
         </View>
       )}
-
-      <ScrollView className="px-4 mb-3" showsHorizontalScrollIndicator={false}>
-        <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
-          {tabs.map(t => (
-            <Pressable
-              key={t.id}
-              onPress={() => setBucket(t.id as Bucket)}
-              className={`mr-2 px-4 py-4 rounded-lg ${bucket === t.id ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-            >
-              <Text
-                className={`${bucket === t.id ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-              >
-                {t.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
 
       {rescheduleId && (
         <View className="mx-4 mb-3 bg-white dark:bg-gray-900 rounded-lg p-3 border border-gray-200 dark:border-gray-800">
@@ -135,14 +197,14 @@ export default function FollowUpsScreen() {
         </View>
       ) : (
         <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-          {items.length === 0 ? (
+          {filteredItems.length === 0 ? (
             <CrmEmptyState
               icon="event-note"
               title="No Follow-ups"
               description="This queue is clear right now. Switch tabs or schedule a follow-up from a lead."
             />
           ) : (
-            items.map(item => (
+            filteredItems.map(item => (
               <FollowUpCard
                 key={item.id}
                 item={item}

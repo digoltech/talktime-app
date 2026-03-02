@@ -12,6 +12,7 @@ import {
   previewFilter,
   getFilterOptions,
   sendCampaignViaWhatsApp,
+  exportCampaigns,
 } from '../controllers/campaignController';
 import { campaignRecommendationPreview } from '../controllers/crmIntelligenceController';
 import { permanentDeleteCampaign } from '../controllers/permanentDeleteController';
@@ -23,6 +24,7 @@ import {
   getCampaignsQuerySchema,
   addRecipientsSchema,
   updateCampaignSchema,
+  exportCampaignsSchema,
 } from '../schemas/campaignSchema';
 import {
   customerFilterSchema,
@@ -38,6 +40,7 @@ router.use(authenticate, authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']));
 // Campaign CRUD
 router.post('/', validateRequest({ body: createCampaignSchema }), createCampaign);
 router.get('/', validateRequest({ query: getCampaignsQuerySchema }), getCampaigns);
+router.post('/export', validateRequest({ body: exportCampaignsSchema }), exportCampaigns);
 
 // Preview filter results
 router.post(
