@@ -236,6 +236,15 @@ export default function SalesIndex() {
               onPress={() => router.push('/(tabs)/sales/add')}
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
+            <Button
+              title="Check Customers"
+              icon="user"
+              iconSize={20}
+              variant="secondary"
+              size="small"
+              onPress={() => router.push('/(tabs)/sales/customers')}
+              style={{ marginBottom: 16, marginHorizontal: 16 }}
+            />
             <SearchBar
               search={filters.search}
               onSearchChange={text => debouncedSearch(text)}
