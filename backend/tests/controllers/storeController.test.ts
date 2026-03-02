@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Store Controller Tests
+import { jest } from '@jest/globals';
+
 import * as storeController from '../../src/controllers/storeController';
 import { prismaMock } from '../setup';
 import {
@@ -11,7 +13,7 @@ import {
 } from '../utils/testHelpers';
 
 // Mock encryption utility
-jest.mock('../../src/utils/encryption', () => ({
+jest.mock('../src/utils/encryption', () => ({
   encrypt: jest.fn().mockReturnValue('encrypted-token'),
   decrypt: jest.fn().mockReturnValue('decrypted-token'),
   safeEncrypt: jest.fn().mockReturnValue('encrypted-token'),
@@ -19,11 +21,11 @@ jest.mock('../../src/utils/encryption', () => ({
 }));
 
 // Mock global fetch for WhatsApp API calls
-global.fetch = jest.fn();
+global.fetch = jest.fn() as any;
 
 describe('StoreController', () => {
   beforeEach(() => {
-    (global.fetch as jest.Mock).mockReset();
+    (global.fetch as any).mockReset();
   });
 
   describe('addStore', () => {
@@ -139,7 +141,66 @@ describe('StoreController', () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({ stores: expect.any(Array) })
+        expect.objectContaining({
+          data: expect.any(Array),
+          pagination: expect.objectContaining({
+            page: 1,
+            limit: 15,
+            total: 1,
+            totalPages: 1,
+          }),
+        })
+      );
+    });
+
+    it('should search across name, address, city, and state', async () => {
+      const req = createMockRequest({ query: { search: 'main' } });
+      const res = createMockResponse();
+
+      prismaMock.store.findMany.mockResolvedValue([sampleStore()] as any);
+      prismaMock.store.count.mockResolvedValue(1);
+
+      await storeController.getAllStores(req as any, res as any);
+
+      expect(prismaMock.store.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            isActive: true,
+            OR: [
+              { name: { contains: 'main', mode: 'insensitive' } },
+              { address: { contains: 'main', mode: 'insensitive' } },
+              { city: { contains: 'main', mode: 'insensitive' } },
+              { state: { contains: 'main', mode: 'insensitive' } },
+            ],
+          }),
+        })
+      );
+    });
+
+    it('should apply city and state filters alongside search', async () => {
+      const req = createMockRequest({
+        query: { search: 'tulip', city: 'Vadodara', state: 'Gujarat' },
+      });
+      const res = createMockResponse();
+
+      prismaMock.store.findMany.mockResolvedValue([sampleStore()] as any);
+      prismaMock.store.count.mockResolvedValue(1);
+
+      await storeController.getAllStores(req as any, res as any);
+
+      expect(prismaMock.store.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            city: { contains: 'Vadodara', mode: 'insensitive' },
+            state: { contains: 'Gujarat', mode: 'insensitive' },
+            OR: [
+              { name: { contains: 'tulip', mode: 'insensitive' } },
+              { address: { contains: 'tulip', mode: 'insensitive' } },
+              { city: { contains: 'tulip', mode: 'insensitive' } },
+              { state: { contains: 'tulip', mode: 'insensitive' } },
+            ],
+          }),
+        })
       );
     });
   });
@@ -198,6 +259,59 @@ describe('StoreController', () => {
       await storeController.getDeactivatedStores(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(200);
+    });
+  });
+
+  describe('exportStores', () => {
+    it('should export stores with current filters', async () => {
+      const req = createMockRequest({
+        body: {
+          city: 'Vadodara',
+          format: 'csv',
+          search: 'tulip',
+          state: 'Gujarat',
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.store.findMany.mockResolvedValue([
+        sampleStore({
+          address: 'Tulip Complex',
+          city: 'Vadodara',
+          name: 'Alkapuri',
+          state: 'Gujarat',
+        }),
+      ] as any);
+
+      await storeController.exportStores(req as any, res as any);
+
+      expect(prismaMock.store.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            isActive: true,
+            city: { contains: 'Vadodara', mode: 'insensitive' },
+            state: { contains: 'Gujarat', mode: 'insensitive' },
+            OR: [
+              { name: { contains: 'tulip', mode: 'insensitive' } },
+              { address: { contains: 'tulip', mode: 'insensitive' } },
+              { city: { contains: 'tulip', mode: 'insensitive' } },
+              { state: { contains: 'tulip', mode: 'insensitive' } },
+            ],
+          }),
+        })
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Stores exported successfully',
+          success: true,
+          data: expect.objectContaining({
+            contentBase64: expect.any(String),
+            fileName: expect.stringContaining('stores-export-'),
+            totalRows: 1,
+          }),
+        })
+      );
     });
   });
 
@@ -348,7 +462,7 @@ describe('StoreController', () => {
         whatsappAccessToken: 'encrypted-token',
       } as any);
 
-      (global.fetch as jest.Mock).mockResolvedValue({
+      (global.fetch as any).mockResolvedValue({
         ok: true,
         json: async () => ({
           verified_name: 'Test Business',
@@ -389,7 +503,7 @@ describe('StoreController', () => {
         whatsappAccessToken: 'encrypted-token',
       } as any);
 
-      (global.fetch as jest.Mock).mockResolvedValue({
+      (global.fetch as any).mockResolvedValue({
         ok: false,
         json: async () => ({
           error: { message: 'Invalid token', code: 190 },

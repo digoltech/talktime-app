@@ -63,3 +63,10 @@ export const getAllStoresQuerySchema = z
 export const getStoreByIdParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID must be a valid integer'),
 });
+
+export const exportStoresSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+});

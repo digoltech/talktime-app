@@ -1,5 +1,3 @@
-// screens/sales/index.tsx (your SalesIndex)
-import { debounce } from 'lodash';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -9,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -132,6 +131,12 @@ export default function SalesIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const isAdmin = role === 'ADMIN';
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const fetchSales = useCallback(async () => {
     if (!accessToken) return;
@@ -176,27 +181,20 @@ export default function SalesIndex() {
     }
   }, [accessToken, page, filters]);
 
-  // Debounced search
-  const debouncedSearch = useCallback(
-    debounce((search: string) => {
-      setFilters(prev => ({ ...prev, search }));
-      setPage(1);
-    }, 400),
-    [],
-  );
-
   useEffect(() => {
     fetchSales();
   }, [fetchSales]);
 
-  useEffect(() => {
-    // Clean up debounce on unmount
-    return () => {
-      debouncedSearch.cancel();
-    };
-  }, [debouncedSearch]);
-
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
     setPage(1);
   };
@@ -209,6 +207,7 @@ export default function SalesIndex() {
       status: '',
       storeId: '',
     });
+    resetSearch();
     setPage(1);
     setFilterModalVisible(false);
   };
@@ -246,8 +245,8 @@ export default function SalesIndex() {
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
             <SearchBar
-              search={filters.search}
-              onSearchChange={text => debouncedSearch(text)}
+              search={searchInput}
+              onSearchChange={text => handleFilterChange('search', text)}
               placeholder="Search by customer name or phone…"
               isDark={isDark}
             />
@@ -299,7 +298,9 @@ export default function SalesIndex() {
       />
       <FilterModal
         visible={filterModalVisible}
-        filters={Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v === null ? '' : v]))}
+        filters={Object.fromEntries(
+          Object.entries(filters).map(([k, v]) => [k, k === 'search' ? searchInput : v === null ? '' : v])
+        )}
         filterConfig={filterConfig}
         handleFilterChange={handleFilterChange}
         setFilterModalVisible={setFilterModalVisible}

@@ -4,6 +4,7 @@ import bcrypt from 'bcrypt';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { buildExportPayload } from '../utils/exportFile';
 import { NotificationType } from '../utils/constants';
 import { notify } from '../workers/notifications/notificationFactory';
 
@@ -561,17 +562,29 @@ export const getUserByStore = async (req: Request, res: Response): Promise<void>
 
 export const getAllDeactivatedUsers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { page = 1, limit = 10 } = req.query as {
+    const { page = 1, limit = 10, search } = req.query as {
       page?: number;
       limit?: number;
+      search?: string;
     };
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
     const skip = (pageNumber - 1) * limitNumber;
 
+    const where: Prisma.UserWhereInput = {
+      isActive: false,
+      ...(search && {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { email: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { phoneNumber: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+        ],
+      }),
+    };
+
     const deactivatedUsers = await prisma.user.findMany({
-      where: { isActive: false },
+      where,
       select: {
         id: true,
         name: true,
@@ -589,7 +602,7 @@ export const getAllDeactivatedUsers = async (req: Request, res: Response): Promi
     });
 
     const totalDeactivatedUsers = await prisma.user.count({
-      where: { isActive: false },
+      where,
     });
 
     const totalPages = Math.ceil(totalDeactivatedUsers / limitNumber);
@@ -604,6 +617,78 @@ export const getAllDeactivatedUsers = async (req: Request, res: Response): Promi
         limit: limitNumber,
       },
     });
+  } catch (error) {
+    res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
+  }
+};
+
+export const exportUsers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { format, role, search, storeId } = req.body as {
+      format: 'csv' | 'xlsx' | 'json';
+      role?: 'EMPLOYEE' | 'ADMIN' | 'STORE_MANAGER';
+      search?: string;
+      storeId?: number;
+    };
+
+    const where: Prisma.UserWhereInput = {
+      ...(search && {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { email: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+          { phoneNumber: { contains: search, mode: 'insensitive' as Prisma.QueryMode } },
+        ],
+      }),
+      ...(role && { role }),
+      ...(storeId && { storeId: Number(storeId) }),
+    };
+
+    const users = await prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        storeId: true,
+        address: true,
+        city: true,
+        state: true,
+        pinCode: true,
+        store: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    const rows = users.map((user: any) => ({
+      address: user.address ?? '',
+      city: user.city ?? '',
+      createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : '',
+      email: user.email,
+      isActive: user.isActive,
+      name: user.name,
+      phoneNumber: user.phoneNumber,
+      pinCode: user.pinCode ?? '',
+      role: user.role,
+      state: user.state ?? '',
+      status: user.isActive ? 'ACTIVE' : 'DEACTIVATED',
+      storeId: user.storeId ?? '',
+      storeName: user.store?.name ?? '',
+      userId: user.id,
+    }));
+
+    const payload = buildExportPayload(rows, format, 'users-export');
+    res.status(200).json({ message: 'Users exported successfully', data: payload });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }

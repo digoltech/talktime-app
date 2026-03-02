@@ -3,6 +3,7 @@ import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/AuthContext';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { Button } from '@/components/ui/Button';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
@@ -45,6 +46,11 @@ export default function Purchase() {
     search: '',
     storeId: '',
   });
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+    },
+  });
 
   if (role !== 'ADMIN') {
     return <Redirect href="/(tabs)/sales" />;
@@ -58,10 +64,20 @@ export default function Purchase() {
       search: '',
       storeId: '',
     });
+    resetSearch();
     setFilterModalVisible(false);
   };
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
   };
 
@@ -72,7 +88,7 @@ export default function Purchase() {
         isDark={false}
         onSearchChange={text => handleFilterChange('search', text)}
         placeholder="Search by brand, model, IMEI..."
-        search={filters.search}
+        search={searchInput}
       />
       <Button
         title="Filters"

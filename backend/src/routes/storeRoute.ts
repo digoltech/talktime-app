@@ -5,6 +5,7 @@ import {
   addStore,
   updateStore,
   deleteStore,
+  exportStores,
   getAllStores,
   getStoreById,
   getDeactivatedStores,
@@ -21,6 +22,7 @@ import {
   updateStoreBodySchema,
   updateStoreParamsSchema,
   deleteStoreParamsSchema,
+  exportStoresSchema,
   getAllStoresQuerySchema,
   getStoreByIdParamsSchema,
 } from '../schemas/storeSchema';
@@ -36,6 +38,14 @@ router.post(
 );
 
 router.get('/', validateRequest({ query: getAllStoresQuerySchema }), getAllStores);
+
+router.post(
+  '/export',
+  authenticate,
+  authorize(['ADMIN']),
+  validateRequest({ body: exportStoresSchema }),
+  exportStores
+);
 
 router.get('/deactivated', authenticate, authorize(['ADMIN']), getDeactivatedStores);
 
@@ -114,4 +124,3 @@ router.get(
 );
 
 export default router;
-

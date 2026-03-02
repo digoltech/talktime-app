@@ -255,7 +255,7 @@ function TabLayout() {
         <Tabs.Screen
           name="customers"
           options={{
-            href: isEmployee ? null : ('/(tabs)/customers' as any),
+            href: null,
             tabBarIcon: ({ color, focused }) => <TabBarIcon name="people" color={color} focused={focused} />,
             title: 'Customers',
           }}

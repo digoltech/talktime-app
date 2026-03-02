@@ -1,13 +1,13 @@
-import { debounce } from 'lodash';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { FontAwesome } from '@expo/vector-icons';
 import { View, Text, Image } from 'react-native';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyError } from '@/lib/toast';
 import api from '@/services/newPhone.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { NewPhone } from '@/types/newPhone.types';
@@ -55,13 +55,18 @@ export default function NewPhoneIndex() {
     search: '',
     storeId: '',
   });
-  const [searchInput, setSearchInput] = useState('');
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken, role } = useAuth();
   const isAdmin = role === 'ADMIN';
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const fetchPhones = async (resetPage: boolean = false) => {
     try {
@@ -98,24 +103,19 @@ export default function NewPhoneIndex() {
     fetchPhones();
   }, [page, filters]);
 
-  const debouncedSearch = useCallback(
-    debounce((text: string) => {
-      setFilters(prev => ({ ...prev, search: text }));
-    }, 1000),
-    [],
-  );
-
-  const handleFilterChange = useCallback(
-    (key: keyof FilterState, value: string) => {
-      if (key === 'search') {
-        setSearchInput(value);
-        debouncedSearch(value);
-      } else {
-        setFilters(prev => ({ ...prev, [key]: value }));
+  const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
       }
-    },
-    [debouncedSearch],
-  );
+      handleSearchInput(value);
+      return;
+    }
+
+    setFilters(prev => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
 
   const clearFilters = () => {
     setFilters({
@@ -128,7 +128,8 @@ export default function NewPhoneIndex() {
       search: '',
       storeId: '',
     });
-    setSearchInput('');
+    resetSearch();
+    setPage(1);
     setFilterModalVisible(false);
   };
 

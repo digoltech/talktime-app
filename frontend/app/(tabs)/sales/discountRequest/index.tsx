@@ -4,6 +4,7 @@ import { useColorScheme } from 'nativewind';
 import { Alert, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import api from '@/services/discountRequest.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -63,6 +64,12 @@ export default function DiscountRequestIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken } = useAuth();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const fetchDiscountRequests = async () => {
     setLoading(true);
@@ -97,6 +104,15 @@ export default function DiscountRequestIndex() {
   }, [accessToken, page, filters]);
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
     setPage(1);
   };
@@ -108,6 +124,7 @@ export default function DiscountRequestIndex() {
       status: '',
       storeId: '',
     });
+    resetSearch();
     setPage(1);
     setFilterModalVisible(false);
   };
@@ -216,7 +233,7 @@ export default function DiscountRequestIndex() {
               style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
             />
             <SearchBar
-              search={filters.search}
+              search={searchInput}
               onSearchChange={text => handleFilterChange('search', text)}
               placeholder="Search by customer name..."
               isDark={isDark}

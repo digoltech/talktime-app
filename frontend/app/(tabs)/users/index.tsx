@@ -6,6 +6,7 @@ import { View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError } from '@/lib/toast';
 import api from '@/services/users.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { User } from '@/types/user.types';
 import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
@@ -14,6 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -49,10 +51,17 @@ export default function UserIndex() {
     storeId: null,
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
+  const isAdmin = role === 'ADMIN';
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const roleStyles = {
     ADMIN: {
@@ -93,11 +102,23 @@ export default function UserIndex() {
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, [page, filters]);
+    if (accessToken) {
+      fetchUsers();
+    }
+  }, [accessToken, page, filters]);
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
+    setPage(1);
   };
 
   const clearFilters = () => {
@@ -106,6 +127,7 @@ export default function UserIndex() {
       search: '',
       storeId: null,
     });
+    resetSearch();
     setPage(1);
     setFilterModalVisible(false);
   };
@@ -159,7 +181,7 @@ export default function UserIndex() {
               style={{ marginVertical: 16, marginHorizontal: 2 }}
             />
             <SearchBar
-              search={filters.search}
+              search={searchInput}
               onSearchChange={text => handleFilterChange('search', text)}
               placeholder="Search by name, email, or phone..."
               isDark={isDark}
@@ -173,6 +195,20 @@ export default function UserIndex() {
               accessibilityLabel="Open filter options"
               style={{ marginVertical: 4, marginHorizontal: 2 }}
             />
+            {isAdmin && (
+              <View className="mb-4">
+                <AdminExportModal
+                  buttonLabel="Export Users"
+                  endpoint="/users/export"
+                  filters={{
+                    ...(filters.role ? { role: filters.role } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
+                  }}
+                  title="Export Users"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}

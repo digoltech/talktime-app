@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ItemList } from '@/components/common/ItemList';
@@ -57,6 +58,12 @@ export default function CustomerIndex() {
   const router = useRouter();
   const { accessToken, role } = useAuth();
   const isAdmin = role === 'ADMIN';
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -91,6 +98,15 @@ export default function CustomerIndex() {
   }, [accessToken, page, filters]);
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
     setPage(1);
   };
@@ -102,6 +118,7 @@ export default function CustomerIndex() {
       search: '',
       state: '',
     });
+    resetSearch();
     setPage(1);
     setFilterModalVisible(false);
   };
@@ -129,7 +146,7 @@ export default function CustomerIndex() {
               style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
             />
             <SearchBar
-              search={filters.search}
+              search={searchInput}
               onSearchChange={text => handleFilterChange('search', text)}
               placeholder="Search by name, email, or phone..."
               isDark={isDark}

@@ -8,8 +8,10 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import type { User } from '@/types/user.types';
 
 import api from '@/services/users.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 
 const DeactivatedUsers = () => {
   const { colorScheme } = useColorScheme();
@@ -21,6 +23,12 @@ const DeactivatedUsers = () => {
   const [search, setSearch] = useState('');
   const [totalPages, setTotalPages] = useState(1);
   const { accessToken } = useAuth();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setSearch(value);
+      setPage(1);
+    },
+  });
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -39,8 +47,10 @@ const DeactivatedUsers = () => {
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, [page, search]);
+    if (accessToken) {
+      fetchUsers();
+    }
+  }, [accessToken, page, search]);
 
   const handleRestore = async (userId: number) => {
     try {
@@ -121,16 +131,26 @@ const DeactivatedUsers = () => {
           <FontAwesome name="search" size={16} color="#6B7280" className="absolute left-3 top-3 z-10" />
           <TextInput
             placeholder="Search by name, email, or phone..."
-            value={search}
-            onChangeText={setSearch}
+            value={searchInput}
+            onChangeText={text => (text ? handleSearchInput(text) : resetSearch())}
             className="w-full pl-10 pr-10 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-950"
             placeholderTextColor="#9CA3AF"
           />
-          {search.length > 0 && (
-            <Pressable onPress={() => setSearch('')} className="absolute right-3 top-3">
+          {searchInput.length > 0 && (
+            <Pressable onPress={() => resetSearch()} className="absolute right-3 top-3">
               <FontAwesome name="times" size={16} color="#6B7280" />
             </Pressable>
           )}
+        </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export All Users"
+            endpoint="/users/export"
+            filters={{
+              ...(search ? { search } : {}),
+            }}
+            title="Export Users"
+          />
         </View>
       </View>
     </View>
@@ -184,7 +204,7 @@ const DeactivatedUsers = () => {
         {search ? 'No deactivated users found matching your criteria' : 'No deactivated users found'}
       </Text>
       {search && (
-        <Pressable onPress={() => setSearch('')} className="mt-3 px-4 py-2 bg-primary rounded-lg">
+        <Pressable onPress={() => resetSearch()} className="mt-3 px-4 py-2 bg-primary rounded-lg">
           <Text className="text-white text-sm font-medium">Clear Search</Text>
         </Pressable>
       )}

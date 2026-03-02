@@ -12,6 +12,7 @@ import {
   paginatedResponse,
   unauthorizedResponse,
 } from '../utils/apiResponse';
+import { buildExportPayload } from '../utils/exportFile';
 import { decrypt, encrypt } from '../utils/encryption';
 
 export const addStore = async (req: Request, res: Response): Promise<void> => {
@@ -174,7 +175,12 @@ export const getAllStores = async (req: Request, res: Response): Promise<void> =
       isActive: true,
     };
     if (search) {
-      where.name = { contains: search, mode: Prisma.QueryMode.insensitive };
+      where.OR = [
+        { name: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { address: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { city: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { state: { contains: search, mode: Prisma.QueryMode.insensitive } },
+      ];
     }
     if (city) {
       where.city = { contains: city, mode: Prisma.QueryMode.insensitive };
@@ -282,7 +288,12 @@ export const getDeactivatedStores = async (req: Request, res: Response): Promise
       isActive: false,
     };
     if (search) {
-      where.name = { contains: search, mode: Prisma.QueryMode.insensitive };
+      where.OR = [
+        { name: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { address: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { city: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { state: { contains: search, mode: Prisma.QueryMode.insensitive } },
+      ];
     }
 
     const [stores, total] = await Promise.all([
@@ -318,6 +329,72 @@ export const getDeactivatedStores = async (req: Request, res: Response): Promise
     );
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const exportStores = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { city, format, search, state } = req.body as {
+      city?: string;
+      format: 'csv' | 'xlsx' | 'json';
+      search?: string;
+      state?: string;
+    };
+
+    const where: Prisma.StoreWhereInput = {};
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { address: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { city: { contains: search, mode: Prisma.QueryMode.insensitive } },
+        { state: { contains: search, mode: Prisma.QueryMode.insensitive } },
+      ];
+    }
+    if (city) {
+      where.city = { contains: city, mode: Prisma.QueryMode.insensitive };
+    }
+    if (state) {
+      where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
+    }
+
+    const stores = await prisma.store.findMany({
+      where,
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        city: true,
+        state: true,
+        pinCode: true,
+        isActive: true,
+        googleMapsLink: true,
+        whatsappLink: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const rows = stores.map(item => ({
+      address: item.address ?? '',
+      city: item.city ?? '',
+      createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : '',
+      googleMapsLink: item.googleMapsLink ?? '',
+      isActive: item.isActive,
+      name: item.name,
+      pinCode: item.pinCode ?? '',
+      state: item.state ?? '',
+      status: item.isActive ? 'ACTIVE' : 'DEACTIVATED',
+      storeId: item.id,
+      updatedAt: item.updatedAt ? new Date(item.updatedAt).toISOString() : '',
+      whatsappLink: item.whatsappLink ?? '',
+    }));
+
+    const payload = buildExportPayload(rows, format, 'stores-export');
+    successResponse(res, payload, 'Stores exported successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to export stores', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 

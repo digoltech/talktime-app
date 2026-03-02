@@ -8,6 +8,7 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import type { Store } from '@/types/store.types';
 
 import api from '@/services/stores.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
@@ -21,16 +22,22 @@ const DeactivatedStores = () => {
   const [search, setSearch] = useState('');
   const [totalPages, setTotalPages] = useState(1);
   const { accessToken } = useAuth();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setSearch(value);
+      setPage(1);
+    },
+  });
 
   const fetchDeactivatedStores = async () => {
     setLoading(true);
     try {
       const res = await api.get('/stores/deactivated', {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { isActive: false, limit: 10, page, search },
+        params: { limit: 10, page, search },
       });
-      setStores(res.data.stores);
-      setTotalPages(res.data.totalPages);
+      setStores(res.data.data ?? []);
+      setTotalPages(res.data.pagination?.totalPages ?? 1);
     } catch (err) {
       notifyError('Failed to fetch deactivated stores', { title: 'Error' });
       setStores([]);
@@ -56,8 +63,10 @@ const DeactivatedStores = () => {
   };
 
   useEffect(() => {
-    fetchDeactivatedStores();
-  }, [page, search]);
+    if (accessToken) {
+      fetchDeactivatedStores();
+    }
+  }, [accessToken, page, search]);
 
   const renderItem = ({ item }: { item: Store }) => (
     <Pressable
@@ -101,13 +110,13 @@ const DeactivatedStores = () => {
           <FontAwesome name="search" size={16} color="#6B7280" className="absolute left-3 top-3 z-10" />
           <TextInput
             placeholder="Search by name, address, or city..."
-            value={search}
-            onChangeText={setSearch}
+            value={searchInput}
+            onChangeText={text => (text ? handleSearchInput(text) : resetSearch())}
             className="w-full pl-10 pr-10 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800"
             placeholderTextColor="#9CA3CF"
           />
-          {search.length > 0 && (
-            <Pressable onPress={() => setSearch('')} className="absolute right-3 top-3">
+          {searchInput.length > 0 && (
+            <Pressable onPress={() => resetSearch()} className="absolute right-3 top-3">
               <FontAwesome name="times" size={16} color="#6B7280" />
             </Pressable>
           )}
@@ -164,7 +173,7 @@ const DeactivatedStores = () => {
         {search ? 'No deactivated stores found matching your criteria' : 'No deactivated stores found'}
       </Text>
       {search && (
-        <Pressable onPress={() => setSearch('')} className="mt-3 px-4 py-2 bg-primary rounded-lg">
+        <Pressable onPress={() => resetSearch()} className="mt-3 px-4 py-2 bg-primary rounded-lg">
           <Text className="text-white text-sm font-medium">Clear Search</Text>
         </Pressable>
       )}

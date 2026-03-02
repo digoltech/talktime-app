@@ -14,10 +14,15 @@ import {
 } from '../utils/testHelpers';
 
 // Mock bcrypt
-jest.mock('bcrypt', () => ({
-  hash: jest.fn().mockResolvedValue('hashed-password'),
-  compare: jest.fn().mockResolvedValue(true),
-}));
+jest.mock('bcrypt', () => {
+  const hash = jest.fn() as any;
+  hash.mockResolvedValue('hashed-password');
+
+  const compare = jest.fn() as any;
+  compare.mockResolvedValue(true);
+
+  return { hash, compare };
+});
 
 describe('UserController', () => {
   describe('addUser', () => {
@@ -247,6 +252,64 @@ describe('UserController', () => {
       await userController.getAllDeactivatedUsers(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(200);
+    });
+  });
+
+  describe('exportUsers', () => {
+    it('should export users across active and deactivated records', async () => {
+      const req = createMockRequest({
+        body: {
+          format: 'csv',
+          role: 'ADMIN',
+          search: 'test',
+          storeId: 1,
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.user.findMany.mockResolvedValue([
+        {
+          ...sampleUser(),
+          isActive: true,
+          store: sampleStore(),
+        },
+        {
+          ...sampleUser({
+            id: 2,
+            email: 'inactive@example.com',
+            isActive: false,
+            name: 'Inactive User',
+          }),
+          store: sampleStore(),
+        },
+      ] as any);
+
+      await userController.exportUsers(req as any, res as any);
+
+      expect(prismaMock.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            role: 'ADMIN',
+            storeId: 1,
+            OR: [
+              { name: { contains: 'test', mode: 'insensitive' } },
+              { email: { contains: 'test', mode: 'insensitive' } },
+              { phoneNumber: { contains: 'test', mode: 'insensitive' } },
+            ],
+          }),
+        })
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Users exported successfully',
+          data: expect.objectContaining({
+            contentBase64: expect.any(String),
+            fileName: expect.stringContaining('users-export-'),
+            totalRows: 2,
+          }),
+        })
+      );
     });
   });
 });

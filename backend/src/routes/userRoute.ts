@@ -4,6 +4,7 @@ import {
   addUser,
   updateUser,
   deleteUser,
+  exportUsers,
   permanentlyDeleteUser,
   getMyProfile,
   updateMyProfile,
@@ -26,6 +27,7 @@ import {
   getUserByIdParamsSchema,
   getUserByStoreQuerySchema,
   getUserByStoreIdParamsSchema,
+  exportUsersSchema,
 } from '../schemas/userSchema';
 
 const router = Router();
@@ -37,6 +39,13 @@ router.get(
   authorize(['ADMIN', 'STORE_MANAGER']),
   validateRequest({ query: getAllUsersQuerySchema }),
   getAllUsers
+);
+
+router.post(
+  '/export',
+  authorize(['ADMIN']),
+  validateRequest({ body: exportUsersSchema }),
+  exportUsers
 );
 
 router.post(

@@ -124,3 +124,10 @@ export const getUserByStoreQuerySchema = z.object({
 export const getUserByStoreIdParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID must be a valid integer'),
 });
+
+export const exportUsersSchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  search: z.string().optional(),
+  role: z.enum(['EMPLOYEE', 'ADMIN', 'STORE_MANAGER']).optional(),
+  storeId: z.number().int().positive().optional(),
+});

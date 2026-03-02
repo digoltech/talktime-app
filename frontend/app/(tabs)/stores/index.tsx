@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyError } from '@/lib/toast';
 import api from '@/services/stores.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { Store } from '@/types/store.types';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -40,9 +42,16 @@ export default function StoresIndex() {
   });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const { accessToken, role } = useAuth();
+  const isAdmin = role === 'ADMIN';
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    onDebouncedChange: value => {
+      setFilters(prev => ({ ...prev, search: value }));
+      setPage(1);
+    },
+  });
 
   const fetchStores = async () => {
     setLoading(true);
@@ -57,8 +66,8 @@ export default function StoresIndex() {
           state: filters.state || null,
         },
       });
-      setStores(res.data.data);
-      setTotalPages(res.data.totalPages);
+      setStores(res.data.data ?? []);
+      setTotalPages(res.data.pagination?.totalPages ?? 1);
     } catch (err) {
       notifyError('Failed to load stores', { title: 'Error' });
       setStores([]);
@@ -68,11 +77,23 @@ export default function StoresIndex() {
   };
 
   useEffect(() => {
-    fetchStores();
-  }, [page, filters]);
+    if (accessToken) {
+      fetchStores();
+    }
+  }, [accessToken, page, filters]);
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
+    if (key === 'search') {
+      if (!value) {
+        resetSearch();
+        return;
+      }
+      handleSearchInput(value);
+      return;
+    }
+
     setFilters(prev => ({ ...prev, [key]: value }));
+    setPage(1);
   };
 
   const clearFilters = () => {
@@ -81,6 +102,7 @@ export default function StoresIndex() {
       search: '',
       state: '',
     });
+    resetSearch();
     setPage(1);
     setFilterModalVisible(false);
   };
@@ -128,7 +150,7 @@ export default function StoresIndex() {
             />
             {(role === 'ADMIN' || role === 'STORE_MANAGER') && (
               <Button
-                title="Users"
+                title="Check All Users"
                 icon="users"
                 onPress={() => router.push('/(tabs)/users' as any)}
                 variant="secondary"
@@ -137,7 +159,7 @@ export default function StoresIndex() {
               />
             )}
             <SearchBar
-              search={filters.search}
+              search={searchInput}
               onSearchChange={text => handleFilterChange('search', text)}
               placeholder="Search by name, address, or city..."
               isDark={isDark}
@@ -151,6 +173,20 @@ export default function StoresIndex() {
               accessibilityLabel="Open filter options"
               style={{ marginBottom: 24, marginHorizontal: 24 }}
             />
+            {isAdmin && (
+              <View className="mb-4 mx-4">
+                <AdminExportModal
+                  buttonLabel="Export Stores"
+                  endpoint="/stores/export"
+                  filters={{
+                    ...(filters.city ? { city: filters.city } : {}),
+                    ...(filters.search ? { search: filters.search } : {}),
+                    ...(filters.state ? { state: filters.state } : {}),
+                  }}
+                  title="Export Stores"
+                />
+              </View>
+            )}
             <ActiveFilters
               filters={filters}
               clearFilters={clearFilters}
