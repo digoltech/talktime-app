@@ -11,6 +11,7 @@ import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { Button } from '@/components/ui/Button';
 
 export default function CampaignProfileScreen() {
   const router = useRouter();
@@ -152,12 +153,19 @@ export default function CampaignProfileScreen() {
                 className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700 min-h-[100px]"
               />
               <View className="flex-row mt-3">
-                <Pressable onPress={save} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2" disabled={saving}>
-                  <Text className="text-center text-white font-semibold">{saving ? 'Saving...' : 'Save'}</Text>
-                </Pressable>
-                <Pressable onPress={remove} className="bg-rose-600 rounded-lg py-3 px-4">
-                  <Text className="text-center text-white font-semibold">Delete</Text>
-                </Pressable>
+                <View className="flex-1 mr-2">
+                  <Button
+                    title={saving ? 'Saving...' : 'Save'}
+                    variant="primary"
+                    size="small"
+                    onPress={save}
+                    loading={saving}
+                    disabled={saving}
+                  />
+                </View>
+                <View style={{ width: 120 }}>
+                  <Button title="Delete" variant="danger" size="small" onPress={remove} />
+                </View>
               </View>
             </View>
 
@@ -181,20 +189,18 @@ export default function CampaignProfileScreen() {
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Actions</Text>
               <View className="flex-row">
-                <Pressable
-                  onPress={() => send(false)}
-                  className="flex-1 bg-violet-600 rounded-lg py-3 mr-2 flex-row items-center justify-center"
-                >
-                  <MaterialIcons name="send" size={16} color="#fff" />
-                  <Text className="text-white text-sm font-semibold ml-2">Send</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => send(true)}
-                  className="flex-1 bg-emerald-600 rounded-lg py-3 flex-row items-center justify-center"
-                >
-                  <MaterialIcons name="chat" size={16} color="#fff" />
-                  <Text className="text-white text-sm font-semibold ml-2">Send WhatsApp</Text>
-                </Pressable>
+                <View className="flex-1 mr-2">
+                  <Button title="Send" icon="send" variant="primary" size="small" onPress={() => send(false)} />
+                </View>
+                <View className="flex-1">
+                  <Button
+                    title="Send WhatsApp"
+                    icon="comment"
+                    variant="success"
+                    size="small"
+                    onPress={() => send(true)}
+                  />
+                </View>
               </View>
             </View>
 

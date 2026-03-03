@@ -7,6 +7,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-na
 import { notifyError } from '@/lib/toast';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { StoreSelector } from '@/components/common/StoreSelector';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/oldPhone.service';
@@ -84,6 +85,24 @@ export const OldPhonesLiveStatus = () => {
   }));
 
   const totalBrands = brandEntries.length;
+  const exportRows = [
+    {
+      selectedStoreId: selectedStoreId || '',
+      totalOldPhones,
+      purchasedOldPhones,
+      pendingOldPhones,
+      approvedOldPhones,
+      totalValue,
+      totalBrands,
+    },
+    ...brandEntries.map(([brand, count]) => ({
+      selectedStoreId: selectedStoreId || '',
+      brand,
+      count,
+      totalOldPhones,
+      totalValue,
+    })),
+  ];
 
   /* -------------------------- UI -------------------------- */
   if (loading) return <CardSkeleton />;
@@ -114,6 +133,16 @@ export const OldPhonesLiveStatus = () => {
         {/* Store Selector */}
         <View className="mt-4">
           <StoreSelector selectedStoreId={selectedStoreId} onSelectStore={setSelectedStoreId} />
+        </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Live Status"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'OLD_PHONE_LIVE_STATUS', rows: exportRows }}
+            fullWidth
+            title="Export Old Phone Live Status"
+            description="Exports the current live status snapshot for the selected store."
+          />
         </View>
 
         {/* Clear Filter */}

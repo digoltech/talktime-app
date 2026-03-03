@@ -17,6 +17,7 @@ import { BarChart } from 'react-native-chart-kit';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 
 interface MonthlySale {
   month: number;
@@ -155,6 +156,20 @@ export const SalesByMonth = () => {
     setTempEndMonth(endMonth);
     setIsRangeModalVisible(false);
   };
+  const exportRows = monthlySales.sales.map((item) => ({
+    month: monthOptions.find((m) => m.value === String(item.month))?.label || item.month,
+    year: item.year,
+    inventoryScope: inventoryType,
+    totalRevenue: inventoryType === 'ALL' ? item.totalRevenue : item.byType[inventoryType]?.revenue || 0,
+    totalSales: inventoryType === 'ALL' ? item.totalSales : item.byType[inventoryType]?.sales || 0,
+    totalQuantity: inventoryType === 'ALL' ? item.totalQuantity : item.byType[inventoryType]?.quantity || 0,
+    newPhoneRevenue: item.byType.NEW_PHONE.revenue,
+    oldPhoneRevenue: item.byType.OLD_PHONE.revenue,
+    otherInventoryRevenue: item.byType.OTHER_INVENTORY.revenue,
+    rangeYear: year,
+    startMonth,
+    endMonth,
+  }));
 
   return (
     <View className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 overflow-hidden mb-6">
@@ -168,13 +183,22 @@ export const SalesByMonth = () => {
               {monthOptions.find(m => m.value === endMonth)?.label} {year}
             </Text>
           </View>
-          <Pressable
-            onPress={() => setIsRangeModalVisible(true)}
-            className="px-4 py-2 bg-indigo-600 dark:bg-indigo-500 rounded-xl"
-          >
-            <Text className="text-sm font-semibold text-white">Select Range</Text>
-          </Pressable>
+          <View style={{ minWidth: 124 }}>
+            <AdminExportModal
+              buttonLabel="Export"
+              endpoint="/salesAnalytics/export"
+              filters={{ reportType: 'SALES_BY_MONTH', rows: exportRows }}
+              title="Export Monthly Sales"
+              description="Exports the current month range and inventory selection."
+            />
+          </View>
         </View>
+        <Pressable
+          onPress={() => setIsRangeModalVisible(true)}
+          className="mt-3 self-start px-4 py-2 bg-indigo-600 dark:bg-indigo-500 rounded-xl"
+        >
+          <Text className="text-sm font-semibold text-white">Select Range</Text>
+        </Pressable>
 
         {/* Inventory Filter */}
         <View className="flex-row mt-4 justify-between">

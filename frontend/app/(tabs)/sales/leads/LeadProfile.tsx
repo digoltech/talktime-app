@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { CommonHeader } from '@/components/common/CommonHeader';
+import { Button } from '@/components/ui/Button';
 
 const statuses = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 
@@ -131,9 +132,14 @@ export default function LeadProfileScreen() {
             <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <View className="flex-row items-center justify-between mb-2">
                 <Text className="text-sm font-semibold text-gray-900 dark:text-white">CRM Intelligence</Text>
-                <Pressable onPress={recomputeScore}>
-                  <Text className="text-xs font-semibold text-violet-600">Recompute</Text>
-                </Pressable>
+                <View style={{ minWidth: 104 }}>
+                  <Button
+                    title="Recompute"
+                    variant="outline"
+                    size="extra-small"
+                    onPress={recomputeScore}
+                  />
+                </View>
               </View>
               {!!intelligence?.latestRecommendation ? (
                 <>
@@ -161,22 +167,24 @@ export default function LeadProfileScreen() {
 
               {!!intelligence?.latestRecommendation && intelligence.latestRecommendation.status === 'OPEN' && (
                 <View className="flex-row mt-3">
-                  <Pressable
-                    onPress={() => actRecommendation('CREATE_TASK')}
-                    disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
-                    className="flex-1 bg-violet-600 rounded-lg py-2 mr-2"
-                  >
-                    <Text className="text-center text-white text-xs font-semibold">
-                      {actingRecommendationId === intelligence.latestRecommendation?.id ? 'Working...' : 'Create Task'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => actRecommendation('DISMISS')}
-                    disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
-                    className="flex-1 bg-gray-200 dark:bg-gray-800 rounded-lg py-2"
-                  >
-                    <Text className="text-center text-gray-800 dark:text-gray-200 text-xs font-semibold">Dismiss</Text>
-                  </Pressable>
+                  <View className="flex-1 mr-2">
+                    <Button
+                      title={actingRecommendationId === intelligence.latestRecommendation?.id ? 'Working...' : 'Create Task'}
+                      variant="primary"
+                      size="extra-small"
+                      onPress={() => actRecommendation('CREATE_TASK')}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Button
+                      title="Dismiss"
+                      variant="outline"
+                      size="extra-small"
+                      onPress={() => actRecommendation('DISMISS')}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                    />
+                  </View>
                 </View>
               )}
             </View>
@@ -200,9 +208,7 @@ export default function LeadProfileScreen() {
               </View>
             </ScrollView>
 
-            <Pressable onPress={updateStatus} className="bg-violet-600 rounded-lg py-3 mb-5">
-              <Text className="text-center text-white font-semibold">Update Status</Text>
-            </Pressable>
+            <Button title="Update Status" variant="primary" size="small" onPress={updateStatus} style={{ marginBottom: 20 }} />
 
             <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Schedule Follow-up</Text>
             <TextInput
@@ -219,9 +225,7 @@ export default function LeadProfileScreen() {
               placeholderTextColor="#9CA3AF"
               className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-800"
             />
-            <Pressable onPress={schedule} className="bg-emerald-600 rounded-lg py-3 mb-5">
-              <Text className="text-center text-white font-semibold">Schedule</Text>
-            </Pressable>
+            <Button title="Schedule" variant="success" size="small" onPress={schedule} style={{ marginBottom: 20 }} />
 
             {!!lead.followUps?.length && (
               <View>

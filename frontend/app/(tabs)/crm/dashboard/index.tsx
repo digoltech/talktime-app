@@ -1,7 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMemo, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, Animated } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
@@ -22,7 +23,6 @@ type DashboardFilters = {
 };
 
 type ModuleItem = { icon: string; route: string; title: string };
-
 type Metric = { icon: string; label: string; value: number };
 
 const inDateRange = (date: string, from?: string, to?: string) => {
@@ -33,6 +33,114 @@ const inDateRange = (date: string, from?: string, to?: string) => {
   return true;
 };
 
+// ─── Sub-components ────────────────────────────────────────────────────────
+
+/** Gradient metric card */
+function MetricCard({ icon, label, value, accent = false }: Metric & { accent?: boolean }) {
+  return (
+    <View
+      className="w-[48%] mb-3 rounded-2xl overflow-hidden"
+      style={{
+        shadowColor: accent ? '#6D00D9' : '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: accent ? 0.18 : 0.07,
+        shadowRadius: 8,
+        elevation: accent ? 6 : 3,
+      }}
+    >
+      {accent ? (
+        <LinearGradient colors={['#7C10E8', '#4F00A8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="p-4">
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="w-8 h-8 rounded-full bg-white/20 items-center justify-center">
+              <MaterialIcons name={icon as any} size={16} color="#fff" />
+            </View>
+            <Text className="text-xs font-medium text-white/70 uppercase tracking-widest">{label}</Text>
+          </View>
+          <Text className="text-3xl font-bold text-white">{value}</Text>
+        </LinearGradient>
+      ) : (
+        <View className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="w-8 h-8 rounded-full bg-violet-50 dark:bg-violet-900/30 items-center justify-center">
+              <MaterialIcons name={icon as any} size={16} color="#6D00D9" />
+            </View>
+            <Text className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest">
+              {label}
+            </Text>
+          </View>
+          <Text className="text-3xl font-bold text-gray-900 dark:text-white">{value}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Funnel bar row */
+function FunnelRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  return (
+    <View className="mb-3">
+      <View className="flex-row justify-between mb-1">
+        <Text className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide">{label}</Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="text-xs text-gray-400 dark:text-gray-500">{pct}%</Text>
+          <Text className="text-sm font-bold text-gray-900 dark:text-white">{value}</Text>
+        </View>
+      </View>
+      <View className="h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+        <View className="h-2 rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+/** Section header */
+function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View className="flex-row justify-between items-center mb-3 mt-2">
+      <Text className="text-base font-bold text-gray-900 dark:text-white tracking-tight">{title}</Text>
+      {action && (
+        <Pressable onPress={onAction}>
+          <Text className="text-xs font-semibold text-violet-600 dark:text-violet-400">{action}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Module grid tile */
+function ModuleTile({ icon, title, onPress }: { icon: string; title: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="w-[31%] bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-3 mb-3 items-center"
+      style={({ pressed }) => ({
+        opacity: pressed ? 0.75 : 1,
+        transform: [{ scale: pressed ? 0.97 : 1 }],
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+        elevation: 2,
+      })}
+    >
+      <LinearGradient
+        colors={['#F3E8FF', '#EDE0FF']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        className="w-11 h-11 rounded-2xl items-center justify-center mb-2"
+      >
+        <MaterialIcons name={icon as any} size={20} color="#6D00D9" />
+      </LinearGradient>
+      <Text className="text-[11px] text-center font-semibold text-gray-700 dark:text-gray-200" numberOfLines={1}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+// ─── Main Page ─────────────────────────────────────────────────────────────
+
 export default function CRMDashboardPage() {
   const router = useRouter();
   const params = useLocalSearchParams<DashboardFilters>();
@@ -42,9 +150,9 @@ export default function CRMDashboardPage() {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [managerFocus, setManagerFocus] = useState<Metric[]>([]);
   const [funnel, setFunnel] = useState<any>(null);
+
   const isManager = role === 'STORE_MANAGER';
   const isAdmin = role === 'ADMIN';
-
   const effectiveStoreId = isManager ? storeId || '' : params.storeId || '';
 
   const modules = useMemo<ModuleItem[]>(
@@ -59,7 +167,7 @@ export default function CRMDashboardPage() {
         { icon: 'groups', route: '/(tabs)/customers', title: 'Customers' },
         { icon: 'local-offer', route: '/(tabs)/crm/campaigns/AddCampaign', title: 'Offer Alerts' },
         { icon: 'tune', route: '/(tabs)/crm/dashboard/filters', title: 'Filters' },
-        (isAdmin || isManager) ? { icon: 'rule', route: '/(tabs)/crm/dashboard/rules', title: 'Rules' } : null,
+        isAdmin || isManager ? { icon: 'rule', route: '/(tabs)/crm/dashboard/rules', title: 'Rules' } : null,
       ].filter(Boolean) as ModuleItem[],
     [isAdmin, isManager],
   );
@@ -67,15 +175,14 @@ export default function CRMDashboardPage() {
   const activeFilters = useMemo(
     () =>
       [
-        isManager && effectiveStoreId ? `Store #${effectiveStoreId}` : null,
-        !isManager && effectiveStoreId ? `Store #${effectiveStoreId}` : null,
+        effectiveStoreId ? `Store #${effectiveStoreId}` : null,
         params.dateFrom ? `From: ${params.dateFrom}` : null,
         params.dateTo ? `To: ${params.dateTo}` : null,
         params.brand ? `Brand: ${params.brand}` : null,
         params.leadStatus ? `Lead: ${params.leadStatus}` : null,
         params.templateStatus ? `Template: ${params.templateStatus}` : null,
       ].filter(Boolean) as string[],
-    [effectiveStoreId, isManager, params.dateFrom, params.dateTo, params.brand, params.leadStatus, params.templateStatus],
+    [effectiveStoreId, params.dateFrom, params.dateTo, params.brand, params.leadStatus, params.templateStatus],
   );
 
   useEffect(() => {
@@ -88,25 +195,36 @@ export default function CRMDashboardPage() {
         if (params.leadStatus) leadsParams.status = params.leadStatus;
         if (params.search) leadsParams.search = params.search;
 
-        const [leadsRes, followSummaryRes, campaignsRes, templatesRes, unreadRes, todayRes, overdueRes, missedRes, funnelRes] =
-          await Promise.all([
-            leadsService.list<any>(leadsParams, { accessToken }),
-            followUpsService.summary<any>({ accessToken }),
-            campaignsService.list<any>({ limit: 300, page: 1 }, { accessToken }),
-            templatesService.list<any>({ limit: 300, page: 1 }, { accessToken }),
-            notificationsService.getUnreadCount<any>({ accessToken }),
-            followUpsService.today<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
-            followUpsService.overdue<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
-            followUpsService.missed<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
-            crmIntelligenceService.getFunnel<any>(
+        const [
+          leadsRes,
+          followSummaryRes,
+          campaignsRes,
+          templatesRes,
+          unreadRes,
+          todayRes,
+          overdueRes,
+          missedRes,
+          funnelRes,
+        ] = await Promise.all([
+          leadsService.list<any>(leadsParams, { accessToken }),
+          followUpsService.summary<any>({ accessToken }),
+          campaignsService.list<any>({ limit: 300, page: 1 }, { accessToken }),
+          templatesService.list<any>({ limit: 300, page: 1 }, { accessToken }),
+          notificationsService.getUnreadCount<any>({ accessToken }),
+          followUpsService.today<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
+          followUpsService.overdue<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
+          followUpsService.missed<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
+          crmIntelligenceService
+            .getFunnel<any>(
               {
                 ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
                 ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
                 ...(params.dateTo ? { dateTo: params.dateTo } : {}),
               },
               { accessToken },
-            ).catch(() => ({ data: { data: null } })),
-          ]);
+            )
+            .catch(() => ({ data: { data: null } })),
+        ]);
 
         const leads = ((leadsRes.data?.data?.leads || []) as any[]).filter(l => {
           if (params.brand && !(l.brand || '').toLowerCase().includes(params.brand.toLowerCase())) return false;
@@ -148,6 +266,7 @@ export default function CRMDashboardPage() {
           { icon: 'report-gmailerrorred', label: 'Missed', value: missed },
           { icon: 'check-circle-outline', label: 'Completed', value: completed },
         ]);
+
         setFunnel(funnelRes.data?.data || null);
       } catch {
         setMetrics([]);
@@ -170,135 +289,188 @@ export default function CRMDashboardPage() {
     params.templateStatus,
   ]);
 
+  // Funnel max for bar scaling
+  const funnelMax = funnel
+    ? Math.max(
+        funnel.stageCounts?.PENDING || 0,
+        funnel.stageCounts?.INTERESTED || 0,
+        funnel.stageCounts?.NEGOTIATION || 0,
+        funnel.stageCounts?.WON || 0,
+        1,
+      )
+    : 1;
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 my-4">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-              {isAdmin ? 'Admin Scope' : 'Store Scope'}
-            </Text>
-            <Text className="text-xs px-2 py-1 rounded-full bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300">
-              {isAdmin ? 'All CRM' : 'Store-bound'}
+      <ScrollView className="px-4" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
+        {/* ── Hero Header ── */}
+        <LinearGradient
+          colors={['#720e9e', '#EE82EE']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          className="rounded-3xl px-5 pt-6 pb-5 mt-4 mb-4 overflow-hidden"
+          style={{
+            shadowColor: '#720e9e',
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 0.35,
+            shadowRadius: 16,
+            elevation: 10,
+          }}
+        >
+          {/* Decorative circle */}
+          <View className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-white/5" pointerEvents="none" />
+          <View className="absolute top-10 -right-4 w-20 h-20 rounded-full bg-white/5" pointerEvents="none" />
+
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="flex-row items-center gap-2">
+              <View className="w-7 h-7 rounded-full bg-white/20 items-center justify-center">
+                <MaterialIcons name={isAdmin ? 'admin-panel-settings' : 'store'} size={14} color="#fff" />
+              </View>
+              <Text className="text-xs font-semibold text-white uppercase tracking-widest">
+                {isAdmin ? 'Admin · All CRM' : 'Store-bound'}
+              </Text>
+            </View>
+            <View className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
+              <Text className="text-[10px] font-bold text-white uppercase tracking-widest">
+                {isAdmin ? 'Global' : 'My Store'}
+              </Text>
+            </View>
+          </View>
+
+          <Text className="text-2xl font-bold text-white leading-tight">
+            {isAdmin ? 'Cross-Store\nPerformance' : 'My Store\nPerformance'}
+          </Text>
+          <Text className="text-xs text-white mt-2 leading-relaxed">
+            {isAdmin
+              ? 'Filter by store, date, brand or status for deeper analysis.'
+              : 'Date, brand and status filters available. Store is fixed.'}
+          </Text>
+        </LinearGradient>
+
+        {/* ── Active Filters ── */}
+        <SectionHeader
+          title="Active Filters"
+          action="Manage"
+          onAction={() =>
+            router.push({
+              params: isManager ? { ...params } : { ...params, storeId: effectiveStoreId },
+              pathname: '/(tabs)/crm/dashboard/filters',
+            } as any)
+          }
+        />
+
+        {activeFilters.length > 0 ? (
+          <View className="flex-row flex-wrap mb-4 gap-2">
+            {activeFilters.map(item => (
+              <View
+                key={item}
+                className="flex-row items-center px-3 py-1.5 rounded-full bg-violet-50 dark:bg-violet-900/30 border border-violet-200 dark:border-violet-800"
+              >
+                <View className="w-1.5 h-1.5 rounded-full bg-violet-500 mr-1.5" />
+                <Text className="text-xs font-semibold text-violet-700 dark:text-violet-300">{item}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View className="flex-row items-center mb-4 px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700">
+            <MaterialIcons name="filter-list-off" size={14} color="#9CA3AF" />
+            <Text className="text-xs text-gray-400 dark:text-gray-500 ml-2">
+              No filters applied — showing all data.
             </Text>
           </View>
-          <Text className="text-base font-semibold text-gray-900 dark:text-white mt-2">
-            {isAdmin ? 'Cross-store CRM Performance' : 'My Store CRM Performance'}
-          </Text>
-          <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            {isAdmin
-              ? 'Use filters for store, date, brand and status level analysis.'
-              : 'Filters support date, brand and status. Store is fixed to your account.'}
-          </Text>
-        </View>
+        )}
 
-        <View className="flex-row justify-between items-center mb-3">
-          <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300">Applied Filters</Text>
-          <Pressable
-            onPress={() =>
-              router.push({
-                params: isManager ? { ...params } : { ...params, storeId: effectiveStoreId },
-                pathname: '/(tabs)/crm/dashboard/filters',
-              } as any)
-            }
-          >
-            <Text className="text-sm font-semibold text-violet-600">Manage</Text>
-          </Pressable>
-        </View>
+        {/* ── Core Metrics ── */}
+        <SectionHeader title="Core Metrics" />
 
-        {activeFilters.length > 0 && (
-          <View className="flex-row flex-wrap mb-3">
-            {activeFilters.map(item => (
-              <Text
-                key={item}
-                className="text-xs mr-2 mb-2 px-2 py-1 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300"
-              >
-                {item}
-              </Text>
+        {loading ? (
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-6 mb-4 items-center border border-gray-100 dark:border-gray-800">
+            <MaterialIcons name="hourglass-empty" size={24} color="#6D00D9" />
+            <Text className="text-sm text-gray-400 mt-2">Loading metrics…</Text>
+          </View>
+        ) : (
+          <View className="flex-row flex-wrap justify-between mb-2">
+            {metrics.map((metric, i) => (
+              <MetricCard key={metric.label} {...metric} accent={i === 0} />
             ))}
           </View>
         )}
-        {activeFilters.length === 0 && (
-          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">No filters applied.</Text>
-        )}
 
-        <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
-          <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Core Metrics</Text>
-          {loading ? (
-            <Text className="text-sm text-gray-500 dark:text-gray-400">Loading metrics...</Text>
-          ) : (
-            <View className="flex-row flex-wrap justify-between">
-              {metrics.map(metric => (
-                <View
-                  key={metric.label}
-                  className="w-[48%] mb-3 bg-gray-100 dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700"
-                >
-                  <View className="flex-row items-center justify-between mb-1">
-                    <Text className="text-xs text-gray-500 dark:text-gray-400">{metric.label}</Text>
-                    <MaterialIcons name={metric.icon as any} size={14} color="#6D00D9" />
-                  </View>
-                  <Text className="text-2xl font-bold text-gray-900 dark:text-white">{metric.value}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-
+        {/* ── Store Follow-up Focus (manager only) ── */}
         {isManager && (
-          <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
-            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Store Follow-up Focus</Text>
-            <View className="flex-row flex-wrap justify-between">
-              {managerFocus.map(metric => (
-                <View
-                  key={metric.label}
-                  className="w-[48%] mb-3 bg-gray-100 dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700"
-                >
-                  <View className="flex-row items-center justify-between mb-1">
-                    <Text className="text-xs text-gray-500 dark:text-gray-400">{metric.label}</Text>
-                    <MaterialIcons name={metric.icon as any} size={14} color="#6D00D9" />
-                  </View>
-                  <Text className="text-2xl font-bold text-gray-900 dark:text-white">{metric.value}</Text>
-                </View>
+          <>
+            <SectionHeader title="Follow-up Focus" />
+            <View className="flex-row flex-wrap justify-between mb-2">
+              {managerFocus.map((metric, i) => (
+                <MetricCard key={metric.label} {...metric} accent={i === 1 /* Overdue */} />
               ))}
             </View>
-          </View>
+          </>
         )}
 
+        {/* ── Lead Funnel ── */}
         {funnel && (
-          <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 mb-4">
-            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Lead Funnel</Text>
-            <View className="flex-row flex-wrap justify-between">
-              {[
-                { label: 'Pending', value: funnel.stageCounts?.PENDING || 0 },
-                { label: 'Interested', value: funnel.stageCounts?.INTERESTED || 0 },
-                { label: 'Negotiation', value: funnel.stageCounts?.NEGOTIATION || 0 },
-                { label: 'Won', value: funnel.stageCounts?.WON || 0 },
-              ].map(item => (
-                <View key={item.label} className="w-[48%] mb-3 bg-gray-100 dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700">
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">{item.label}</Text>
-                  <Text className="text-2xl font-bold text-gray-900 dark:text-white">{item.value}</Text>
+          <>
+            <SectionHeader title="Lead Funnel" />
+            <View
+              className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-4 mb-4"
+              style={{
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.06,
+                shadowRadius: 8,
+                elevation: 2,
+              }}
+            >
+              <FunnelRow label="Pending" value={funnel.stageCounts?.PENDING || 0} max={funnelMax} color="#A855F7" />
+              <FunnelRow
+                label="Interested"
+                value={funnel.stageCounts?.INTERESTED || 0}
+                max={funnelMax}
+                color="#7C10E8"
+              />
+              <FunnelRow
+                label="Negotiation"
+                value={funnel.stageCounts?.NEGOTIATION || 0}
+                max={funnelMax}
+                color="#5B00BF"
+              />
+              <FunnelRow label="Won" value={funnel.stageCounts?.WON || 0} max={funnelMax} color="#3D0082" />
+
+              <View className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 flex-row gap-4">
+                <View className="flex-row items-center gap-1.5">
+                  <View className="w-2 h-2 rounded-full bg-violet-500" />
+                  <Text className="text-xs text-gray-500 dark:text-gray-400">
+                    Win rate{' '}
+                    <Text className="font-bold text-gray-900 dark:text-white">
+                      {funnel.stagePercentages?.WON_FROM_TOTAL || 0}%
+                    </Text>
+                  </Text>
                 </View>
-              ))}
+                <View className="flex-row items-center gap-1.5">
+                  <View className="w-2 h-2 rounded-full bg-gray-400" />
+                  <Text className="text-xs text-gray-500 dark:text-gray-400">
+                    Drop{' '}
+                    <Text className="font-bold text-gray-900 dark:text-white">
+                      {funnel.dropOff?.pendingToInterestedDrop || 0}
+                    </Text>
+                  </Text>
+                </View>
+              </View>
             </View>
-            <Text className="text-xs text-gray-500 dark:text-gray-400">
-              Win rate: {funnel.stagePercentages?.WON_FROM_TOTAL || 0}% • Drop pending→interested: {funnel.dropOff?.pendingToInterestedDrop || 0}
-            </Text>
-          </View>
+          </>
         )}
 
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">CRM Modules</Text>
+        {/* ── CRM Modules ── */}
+        <SectionHeader title="CRM Modules" />
         <View className="flex-row flex-wrap justify-between">
           {modules.map(item => (
-            <Pressable
+            <ModuleTile
               key={item.title}
-              className="w-[31.5%] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3 mb-3 items-center"
+              icon={item.icon}
+              title={item.title}
               onPress={() => router.push(item.route as any)}
-            >
-              <View className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center mb-2">
-                <MaterialIcons name={item.icon as any} size={20} color="#6D00D9" />
-              </View>
-              <Text className="text-xs text-center font-semibold text-gray-800 dark:text-gray-200">{item.title}</Text>
-            </Pressable>
+            />
           ))}
         </View>
       </ScrollView>

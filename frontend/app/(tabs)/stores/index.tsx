@@ -168,11 +168,6 @@ export default function StoresIndex() {
                   }
                 },
               }}
-              analysisAction={{
-                title: 'Analysis',
-                icon: 'line-chart',
-                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
-              }}
               exportAction={{
                 buttonLabel: 'Export',
                 endpoint: '/stores/export',

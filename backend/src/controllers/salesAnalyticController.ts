@@ -2,6 +2,75 @@ import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { successResponse } from '../utils/apiResponse';
+import { buildExportPayload, type ExportFormat } from '../utils/exportFile';
+
+const analyticsExportPrefixes: Record<string, string> = {
+  DASHBOARD_OVERVIEW: 'dashboard-overview',
+  SALES_SUMMARY: 'sales-summary',
+  SALES_TRENDS: 'sales-trends',
+  SALES_BY_MONTH: 'sales-by-month',
+  SALES_BY_STORE: 'sales-by-store',
+  STORE_BREAKDOWN: 'store-breakdown',
+  SALES_BY_EMPLOYEE: 'sales-by-employee',
+  SALES_BY_BRAND: 'sales-by-brand',
+  INVENTORY_STATS: 'inventory-stats',
+  OLD_PHONE_INVENTORY_STATS: 'old-phone-inventory-stats',
+  LOW_STOCK_ALERTS: 'low-stock-alerts',
+  OLD_PHONE_LIVE_STATUS: 'old-phone-live-status',
+};
+
+const normalizeExportValue = (value: unknown): string | number | boolean | null => {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return JSON.stringify(value);
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value;
+  }
+  return String(value);
+};
+
+export const exportSalesAnalyticsReport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { format, reportType, rows } = req.body as {
+      format?: ExportFormat;
+      reportType?: string;
+      rows?: unknown;
+    };
+
+    if (!format || !['csv', 'xlsx', 'json'].includes(format)) {
+      res.status(400).json({ message: 'Invalid export format' });
+      return;
+    }
+
+    if (!reportType || !analyticsExportPrefixes[reportType]) {
+      res.status(400).json({ message: 'Invalid report type' });
+      return;
+    }
+
+    if (!Array.isArray(rows)) {
+      res.status(400).json({ message: 'Rows must be an array' });
+      return;
+    }
+
+    const normalizedRows = rows
+      .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row))
+      .map((row) =>
+        Object.fromEntries(
+          Object.entries(row).map(([key, value]) => [key, normalizeExportValue(value)])
+        )
+      );
+
+    const payload = buildExportPayload(normalizedRows, format, analyticsExportPrefixes[reportType]);
+    successResponse(res, payload, 'Analytics report exported successfully');
+  } catch (error) {
+    res.status(500).json({
+      message: 'Internal server error',
+      error: (error as Error).message,
+    });
+  }
+};
 
 export const getTotalSales = async (req: Request, res: Response): Promise<void> => {
   try {

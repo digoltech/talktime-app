@@ -10,6 +10,7 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { Button } from '@/components/ui/Button';
 
 export default function TemplateProfileScreen() {
   const router = useRouter();
@@ -148,12 +149,19 @@ export default function TemplateProfileScreen() {
                 className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700 min-h-[100px]"
               />
               <View className="flex-row mt-3">
-                <Pressable onPress={save} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2" disabled={saving}>
-                  <Text className="text-center text-white font-semibold">{saving ? 'Saving...' : 'Save'}</Text>
-                </Pressable>
-                <Pressable onPress={remove} className="bg-rose-600 rounded-lg py-3 px-4">
-                  <Text className="text-center text-white font-semibold">Delete</Text>
-                </Pressable>
+                <View className="flex-1 mr-2">
+                  <Button
+                    title={saving ? 'Saving...' : 'Save'}
+                    variant="primary"
+                    size="small"
+                    onPress={save}
+                    loading={saving}
+                    disabled={saving}
+                  />
+                </View>
+                <View style={{ width: 120 }}>
+                  <Button title="Delete" variant="danger" size="small" onPress={remove} />
+                </View>
               </View>
             </View>
 
@@ -166,16 +174,12 @@ export default function TemplateProfileScreen() {
                 placeholderTextColor="#9CA3AF"
                 className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
               />
-              <Pressable onPress={submit} className="bg-violet-600 rounded-lg py-3">
-                <Text className="text-center text-white font-semibold">Submit for Approval</Text>
-              </Pressable>
+              <Button title="Submit for Approval" variant="primary" size="small" onPress={submit} />
             </View>
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800">
               <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Preview</Text>
-              <Pressable onPress={preview} className="bg-emerald-600 rounded-lg py-3 mb-3">
-                <Text className="text-center text-white font-semibold">Generate Preview</Text>
-              </Pressable>
+              <Button title="Generate Preview" variant="success" size="small" onPress={preview} style={{ marginBottom: 12 }} />
 
               {!!previewText && (
                 <View className="bg-gray-100 dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700">

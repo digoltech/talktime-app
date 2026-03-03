@@ -4,18 +4,13 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import {
   View,
   Text,
-  Modal,
   TextInput,
-  Pressable,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { FormModal } from '@/components/common/FormModal';
 
 interface AddPricingModalProps {
   visible: boolean;
@@ -138,154 +133,103 @@ export function AddPricingModal({ visible, onClose, phoneId, phoneName, onSucces
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
-        <Pressable className="flex-1 bg-black/50 justify-center items-center px-6" onPress={handleClose}>
-          <Pressable
-            className="w-full max-w-md bg-white dark:bg-gray-800 rounded-3xl "
-            onPress={e => e.stopPropagation()}
-          >
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Header */}
-              <View className="bg-purple-600 dark:bg-purple-700 rounded-t-3xl px-6 py-6">
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center flex-1">
-                    <View className="w-12 h-12 rounded-full bg-white/20 items-center justify-center mr-3">
-                      <FontAwesome name="rupee" size={24} color="#fff" />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-xl font-bold text-white">Add Pricing</Text>
-                      <Text className="text-sm text-purple-100 mt-1" numberOfLines={1}>
-                        {phoneName}
-                      </Text>
-                    </View>
-                  </View>
-                  <Pressable
-                    onPress={handleClose}
-                    className="w-10 h-10 rounded-full bg-white/20 items-center justify-center"
-                    disabled={loading}
-                  >
-                    <FontAwesome name="times" size={18} color="#fff" />
-                  </Pressable>
-                </View>
-              </View>
+    <FormModal
+      visible={visible}
+      title="Add Pricing"
+      description={`Set the minimum and maximum pricing range for ${phoneName}.`}
+      onClose={handleClose}
+    >
+      <View className="mb-5">
+        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+          Minimum Price <Text className="text-red-500">*</Text>
+        </Text>
+        <View
+          className={`flex-row items-center bg-gray-50 dark:bg-gray-900 rounded-xl border-2 ${
+            errors.pricingMin ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'
+          }`}
+        >
+          <View className="px-4 border-r border-gray-200 dark:border-gray-700">
+            <FontAwesome name="rupee" size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
+          </View>
+          <TextInput
+            className="flex-1 px-4 py-4 text-base text-gray-900 dark:text-white"
+            placeholder="Enter minimum price"
+            placeholderTextColor={isDark ? '#6b7280' : '#9ca3af'}
+            value={pricingMin}
+            onChangeText={handleMinPriceChange}
+            keyboardType="decimal-pad"
+            editable={!loading}
+            maxLength={10}
+          />
+        </View>
+        {errors.pricingMin ? (
+          <View className="flex-row items-center mt-2">
+            <FontAwesome name="exclamation-circle" size={14} color="#ef4444" />
+            <Text className="text-sm text-red-500 ml-2">{errors.pricingMin}</Text>
+          </View>
+        ) : null}
+      </View>
 
-              {/* Content */}
-              <View className="px-6 py-6">
-                <Text className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-                  Set the minimum and maximum pricing range for this device
-                </Text>
+      <View className="mb-6">
+        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+          Maximum Price <Text className="text-red-500">*</Text>
+        </Text>
+        <View
+          className={`flex-row items-center bg-gray-50 dark:bg-gray-900 rounded-xl border-2 ${
+            errors.pricingMax ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'
+          }`}
+        >
+          <View className="px-4 border-r border-gray-200 dark:border-gray-700">
+            <FontAwesome name="rupee" size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
+          </View>
+          <TextInput
+            className="flex-1 px-4 py-4 text-base text-gray-900 dark:text-white"
+            placeholder="Enter maximum price"
+            placeholderTextColor={isDark ? '#6b7280' : '#9ca3af'}
+            value={pricingMax}
+            onChangeText={handleMaxPriceChange}
+            keyboardType="decimal-pad"
+            editable={!loading}
+            maxLength={10}
+          />
+        </View>
+        {errors.pricingMax ? (
+          <View className="flex-row items-center mt-2">
+            <FontAwesome name="exclamation-circle" size={14} color="#ef4444" />
+            <Text className="text-sm text-red-500 ml-2">{errors.pricingMax}</Text>
+          </View>
+        ) : null}
+      </View>
 
-                {/* Minimum Price Input */}
-                <View className="mb-5">
-                  <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Minimum Price <Text className="text-red-500">*</Text>
-                  </Text>
-                  <View
-                    className={`flex-row items-center bg-gray-50 dark:bg-gray-900 rounded-xl border-2 ${
-                      errors.pricingMin ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'
-                    }`}
-                  >
-                    <View className="px-4 border-r border-gray-200 dark:border-gray-700">
-                      <FontAwesome name="rupee" size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
-                    </View>
-                    <TextInput
-                      className="flex-1 px-4 py-4 text-base text-gray-900 dark:text-white"
-                      placeholder="Enter minimum price"
-                      placeholderTextColor={isDark ? '#6b7280' : '#9ca3af'}
-                      value={pricingMin}
-                      onChangeText={handleMinPriceChange}
-                      keyboardType="decimal-pad"
-                      editable={!loading}
-                      maxLength={10}
-                    />
-                  </View>
-                  {errors.pricingMin ? (
-                    <View className="flex-row items-center mt-2">
-                      <FontAwesome name="exclamation-circle" size={14} color="#ef4444" />
-                      <Text className="text-sm text-red-500 ml-2">{errors.pricingMin}</Text>
-                    </View>
-                  ) : null}
-                </View>
+      {pricingMin && pricingMax && !errors.pricingMin && !errors.pricingMax && (
+        <View className="bg-purple-50 dark:bg-purple-900/20 rounded-xl p-4 mb-6">
+          <View className="flex-row items-center mb-2">
+            <FontAwesome name="info-circle" size={16} color="#8b5cf6" />
+            <Text className="text-sm font-semibold text-purple-700 dark:text-purple-300 ml-2">
+              Price Range Preview
+            </Text>
+          </View>
+          <Text className="text-2xl font-bold text-purple-600 dark:text-purple-400">
+            ₹{parseFloat(pricingMin).toLocaleString('en-IN')} - ₹{parseFloat(pricingMax).toLocaleString('en-IN')}
+          </Text>
+        </View>
+      )}
 
-                {/* Maximum Price Input */}
-                <View className="mb-6">
-                  <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Maximum Price <Text className="text-red-500">*</Text>
-                  </Text>
-                  <View
-                    className={`flex-row items-center bg-gray-50 dark:bg-gray-900 rounded-xl border-2 ${
-                      errors.pricingMax ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'
-                    }`}
-                  >
-                    <View className="px-4 border-r border-gray-200 dark:border-gray-700">
-                      <FontAwesome name="rupee" size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
-                    </View>
-                    <TextInput
-                      className="flex-1 px-4 py-4 text-base text-gray-900 dark:text-white"
-                      placeholder="Enter maximum price"
-                      placeholderTextColor={isDark ? '#6b7280' : '#9ca3af'}
-                      value={pricingMax}
-                      onChangeText={handleMaxPriceChange}
-                      keyboardType="decimal-pad"
-                      editable={!loading}
-                      maxLength={10}
-                    />
-                  </View>
-                  {errors.pricingMax ? (
-                    <View className="flex-row items-center mt-2">
-                      <FontAwesome name="exclamation-circle" size={14} color="#ef4444" />
-                      <Text className="text-sm text-red-500 ml-2">{errors.pricingMax}</Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                {/* Price Range Preview */}
-                {pricingMin && pricingMax && !errors.pricingMin && !errors.pricingMax && (
-                  <View className="bg-purple-50 dark:bg-purple-900/20 rounded-xl p-4 mb-6">
-                    <View className="flex-row items-center mb-2">
-                      <FontAwesome name="info-circle" size={16} color="#8b5cf6" />
-                      <Text className="text-sm font-semibold text-purple-700 dark:text-purple-300 ml-2">
-                        Price Range Preview
-                      </Text>
-                    </View>
-                    <Text className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-                      ₹{parseFloat(pricingMin).toLocaleString('en-IN')} - ₹
-                      {parseFloat(pricingMax).toLocaleString('en-IN')}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Action Buttons */}
-                <View className="flex-row gap-3">
-                  <View className="flex-1">
-                    <Pressable
-                      onPress={handleClose}
-                      disabled={loading}
-                      className="bg-gray-200 dark:bg-gray-700 rounded-xl py-4 items-center"
-                    >
-                      <Text className="text-base font-semibold text-gray-700 dark:text-gray-300">Cancel</Text>
-                    </Pressable>
-                  </View>
-                  <View className="flex-1">
-                    <Pressable
-                      onPress={handleSubmit}
-                      disabled={loading}
-                      className={`bg-purple-600 rounded-xl py-4 items-center ${loading ? 'opacity-50' : ''}`}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#fff" />
-                      ) : (
-                        <Text className="text-base font-semibold text-white">Add Pricing</Text>
-                      )}
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+      <View className="flex-row gap-3">
+        <View className="flex-1">
+          <Button title="Cancel" variant="outline" size="small" onPress={handleClose} disabled={loading} />
+        </View>
+        <View className="flex-1">
+          <Button
+            title={loading ? 'Adding Pricing...' : 'Add Pricing'}
+            variant="primary"
+            size="small"
+            onPress={handleSubmit}
+            loading={loading}
+            disabled={loading}
+          />
+        </View>
+      </View>
+    </FormModal>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
 
@@ -10,6 +10,7 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import campaignsService from '@/services/crm/campaigns.service';
+import { Button } from '@/components/ui/Button';
 
 export default function CampaignProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -75,12 +76,18 @@ export default function CampaignProfileScreen() {
             </View>
 
             <View className="flex-row mb-4">
-              <Pressable onPress={() => send(false)} className="bg-violet-600 rounded-lg py-3 px-4 mr-2">
-                <Text className="text-white text-sm font-semibold">Send</Text>
-              </Pressable>
-              <Pressable onPress={() => send(true)} className="bg-emerald-600 rounded-lg py-3 px-4">
-                <Text className="text-white text-sm font-semibold">Send WhatsApp</Text>
-              </Pressable>
+              <View className="mr-2 flex-1">
+                <Button title="Send" icon="send" variant="primary" size="small" onPress={() => send(false)} />
+              </View>
+              <View className="flex-1">
+                <Button
+                  title="Send WhatsApp"
+                  icon="comment"
+                  variant="success"
+                  size="small"
+                  onPress={() => send(true)}
+                />
+              </View>
             </View>
 
             <FilterBuilder onApply={addFiltered} loading={adding} />

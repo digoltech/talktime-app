@@ -16,6 +16,9 @@ import { BarChart } from 'react-native-chart-kit';
 import { BrandSelector } from '@/components/common/BrandSelector';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/dashboard.service';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { FormModal } from '@/components/common/FormModal';
+import { Button } from '@/components/ui/Button';
 
 interface SalesByBrandData {
   brandName: string;
@@ -138,6 +141,16 @@ const SalesByBrand = () => {
   const totalRevenue = salesData.sales.reduce((acc, s) => acc + s.totalRevenue, 0);
   const totalSales = salesData.sales.reduce((acc, s) => acc + s.totalSales, 0);
   const avgRevenuePerBrand = salesData.sales.length > 0 ? totalRevenue / salesData.sales.length : 0;
+  const exportRows = salesData.sales.map((item) => ({
+    brandName: item.brandName,
+    totalSales: item.totalSales,
+    totalRevenue: item.totalRevenue,
+    totalQuantity: item.totalQuantity,
+    selectedBrand: selectedBrand || 'ALL',
+    year,
+    startMonth,
+    endMonth,
+  }));
 
   const chartConfig = {
     backgroundGradientFrom: isDark ? '#111827' : '#fff',
@@ -185,6 +198,16 @@ const SalesByBrand = () => {
           >
             <Text className="text-sm font-semibold text-white">Select Date Range</Text>
           </Pressable>
+        </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Brands"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'SALES_BY_BRAND', rows: exportRows }}
+            fullWidth
+            title="Export Sales by Brand"
+            description="Exports the current brand analytics with the active date filters."
+          />
         </View>
       </View>
 
@@ -285,6 +308,82 @@ const SalesByBrand = () => {
           </View>
         </View>
       </Modal>
+
+      <FormModal
+        visible={isDateModalVisible}
+        title="Select Date Range"
+        description="Update the month range for the current brand report."
+        onClose={() => setIsDateModalVisible(false)}
+      >
+        <View className="mb-4">
+          <Text className="text-sm text-gray-600 dark:text-gray-300 mb-2">Year</Text>
+          <Pressable className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+            <Text className="text-base text-gray-900 dark:text-white">{tempYear}</Text>
+          </Pressable>
+        </View>
+        <View className="mb-4 flex-row gap-3">
+          <View className="flex-1">
+            <Text className="text-sm text-gray-600 dark:text-gray-300 mb-2">Start Month</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View className="flex-row">
+                {monthOptions.map((month) => (
+                  <Pressable
+                    key={`start-${month.value}`}
+                    onPress={() => setTempStartMonth(month.value)}
+                    className={`mr-2 rounded-full px-3 py-2 ${
+                      tempStartMonth === month.value
+                        ? 'bg-indigo-600'
+                        : 'bg-gray-100 dark:bg-gray-800'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        tempStartMonth === month.value ? 'text-white' : 'text-gray-700 dark:text-gray-300'
+                      }`}
+                    >
+                      {month.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+        <View className="mb-5">
+          <Text className="text-sm text-gray-600 dark:text-gray-300 mb-2">End Month</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View className="flex-row">
+              {monthOptions.map((month) => (
+                <Pressable
+                  key={`end-${month.value}`}
+                  onPress={() => setTempEndMonth(month.value)}
+                  className={`mr-2 rounded-full px-3 py-2 ${
+                    tempEndMonth === month.value
+                      ? 'bg-indigo-600'
+                      : 'bg-gray-100 dark:bg-gray-800'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      tempEndMonth === month.value ? 'text-white' : 'text-gray-700 dark:text-gray-300'
+                    }`}
+                  >
+                    {month.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+        <View className="flex-row">
+          <View className="mr-2 flex-1">
+            <Button title="Cancel" variant="outline" size="small" onPress={() => setIsDateModalVisible(false)} />
+          </View>
+          <View className="flex-1">
+            <Button title="Apply Range" variant="primary" size="small" onPress={handleConfirm} />
+          </View>
+        </View>
+      </FormModal>
     </View>
   );
 };

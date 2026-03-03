@@ -17,6 +17,9 @@ import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/dashboard.service';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { FormModal } from '@/components/common/FormModal';
+import { Button } from '@/components/ui/Button';
 
 interface EmployeeSales {
   employeeId: number;
@@ -141,6 +144,27 @@ export const SalesByEmployee = () => {
           legendFontSize: 12,
         }))
       : [];
+  const exportRows = selectedEmployeeId && salesData
+    ? [
+        {
+          employeeId: salesData.employeeId,
+          employeeName: salesData.employeeName || selectedEmployeeName || '',
+          totalSales: salesData.totalSales,
+          totalRevenue: salesData.totalRevenue,
+          totalQuantity: salesData.totalQuantity,
+          startDate: startDate.toISOString().split('T')[0],
+          endDate: endDate.toISOString().split('T')[0],
+        },
+      ]
+    : allEmployees.map((employee) => ({
+        employeeId: employee.employeeId,
+        employeeName: employee.employeeName || '',
+        totalSales: employee.totalSales,
+        totalRevenue: employee.totalRevenue,
+        totalQuantity: employee.totalQuantity,
+        startDate: startDate.toISOString().split('T')[0],
+        endDate: endDate.toISOString().split('T')[0],
+      }));
 
   return (
     <View className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden mb-6">
@@ -163,13 +187,25 @@ export const SalesByEmployee = () => {
             <Text className="text-sm font-semibold text-white">Select Date Range</Text>
           </Pressable>
         </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Employees"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'SALES_BY_EMPLOYEE', rows: exportRows }}
+            fullWidth
+            title="Export Sales by Employee"
+            description="Exports the current employee view and selected date range."
+          />
+        </View>
       </View>
 
       {/* Date Range Modal */}
-      <Modal animationType="slide" transparent visible={isModalVisible}>
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-t-2xl p-5 max-h-[80%]">
-            <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Select Date Range</Text>
+      <FormModal
+        visible={isModalVisible}
+        title="Select Date Range"
+        description="Apply a date range for the current employee analytics view."
+        onClose={() => setIsModalVisible(false)}
+      >
             <View className="space-y-5">
               <View>
                 <Text className="text-sm text-gray-600 dark:text-gray-400 mb-2">Start Date</Text>
@@ -215,22 +251,14 @@ export const SalesByEmployee = () => {
             </View>
 
             <View className="flex-row justify-between mt-6">
-              <TouchableOpacity
-                onPress={() => setIsModalVisible(false)}
-                className="flex-1 py-3 bg-gray-200 dark:bg-gray-700 rounded-xl mr-2"
-              >
-                <Text className="text-center text-base font-semibold text-gray-700 dark:text-gray-300">Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleConfirmRange}
-                className="flex-1 py-3 bg-indigo-600 dark:bg-indigo-500 rounded-xl"
-              >
-                <Text className="text-center text-base font-semibold text-white">Confirm</Text>
-              </TouchableOpacity>
+              <View className="mr-2 flex-1">
+                <Button title="Cancel" variant="outline" size="small" onPress={() => setIsModalVisible(false)} />
+              </View>
+              <View className="flex-1">
+                <Button title="Confirm" variant="primary" size="small" onPress={handleConfirmRange} />
+              </View>
             </View>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* Data */}
       {loading ? (

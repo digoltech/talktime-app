@@ -9,6 +9,7 @@ import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError } from '@/lib/toast';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 
 interface ByType {
   revenue: number;
@@ -201,6 +202,17 @@ export const SalesTrends = () => {
     { key: 'OLD_PHONE', label: 'Old Phones' },
     { key: 'OTHER_INVENTORY', label: 'Other Inventory' },
   ];
+  const trendRows = currentTrends.map((trend) => ({
+    period: trend.period,
+    label: formatPeriodLabel(trend.period, interval),
+    interval,
+    inventoryScope: inventoryType === 'all' ? 'ALL' : inventoryType,
+    totalRevenue: trend.totalRevenue,
+    totalSales: trend.totalSales,
+    totalQuantity: trend.totalQuantity,
+    startDate: formatDate(startDate),
+    endDate: formatDate(endDate),
+  }));
 
   return (
     <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-900" contentContainerStyle={{ paddingBottom: 100 }}>
@@ -307,6 +319,16 @@ export const SalesTrends = () => {
             </Pressable>
           ))}
         </ScrollView>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Trends"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'SALES_TRENDS', rows: trendRows }}
+            fullWidth
+            title="Export Sales Trends"
+            description="Exports the current trend range, interval, and inventory filter."
+          />
+        </View>
       </View>
       {/* Stats */}
       <View className="px-5 py-4">

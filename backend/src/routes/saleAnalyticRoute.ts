@@ -10,12 +10,19 @@ import {
   getSalesTrends,
   getSalesByEmployee,
   getSalesByDate,
+  exportSalesAnalyticsReport,
 } from '../controllers/salesAnalyticController';
 import { authorize, authenticate } from '../middlewares/auth';
 
 const router = Router();
 
 router.use(authenticate);
+
+router.post(
+  '/export',
+  authorize(['ADMIN', 'STORE_MANAGER', 'EMPLOYEE']),
+  exportSalesAnalyticsReport
+);
 
 router.get(
   '/total',

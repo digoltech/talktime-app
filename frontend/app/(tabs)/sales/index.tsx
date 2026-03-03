@@ -224,7 +224,6 @@ export default function SalesIndex() {
         }
         header={
           <>
-            <CommonHeader title="Sales" description="Manage your sales" />
             <IndexActionBar
               addAction={{
                 title: 'Add',

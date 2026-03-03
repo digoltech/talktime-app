@@ -43,23 +43,47 @@ const Button = ({
   const getGradientColors = (): readonly [ColorValue, ColorValue] => {
     switch (variant) {
       case 'primary':
-        return ['#7c3aed', '#6366f1'];
+        return ['#7c3aed', '#4f46e5'];
       case 'secondary':
-        return ['#6366f1', '#4f46e5'];
+        return ['#1d4ed8', '#2563eb'];
       case 'ternary':
-        return ['#f59e0b', '#d97706'];
+        return ['#f59e0b', '#ea580c'];
       case 'transparent':
         return ['transparent', 'transparent'];
       case 'outline':
-        return ['#e5e7eb', '#d1d5db'];
+        return ['#ffffff', '#f8fafc'];
       case 'success':
         return ['#10b981', '#059669'];
       case 'danger':
         return ['#ef4444', '#dc2626'];
       case 'disabled':
-        return ['#9ca3af', '#6b7280'];
+        return ['#9ca3af', '#94a3b8'];
       default:
-        return ['#8b5cf6', '#7c3aed'];
+        return ['#7c3aed', '#4f46e5'];
+    }
+  };
+
+  const getTextColor = (): ColorValue => {
+    switch (variant) {
+      case 'outline':
+        return '#334155';
+      case 'transparent':
+        return '#4f46e5';
+      default:
+        return '#ffffff';
+    }
+  };
+
+  const getBorderColor = (): ColorValue => {
+    switch (variant) {
+      case 'outline':
+        return '#cbd5e1';
+      case 'transparent':
+        return 'transparent';
+      case 'disabled':
+        return '#94a3b8';
+      default:
+        return 'transparent';
     }
   };
 
@@ -80,6 +104,9 @@ const Button = ({
 
   const sizeStyles = getSizeStyles();
   const gradientColors = getGradientColors();
+  const contentColor = getTextColor();
+  const borderColor = getBorderColor();
+  const isLowEmphasis = variant === 'outline' || variant === 'transparent';
 
   return (
     <TouchableOpacity
@@ -92,12 +119,14 @@ const Button = ({
       style={[
         {
           borderRadius: 12,
-          elevation: disabled || loading ? 2 : 6,
+          borderColor,
+          borderWidth: borderColor === 'transparent' ? 0 : 1,
+          elevation: disabled || loading ? 1 : isLowEmphasis ? 1 : 5,
           opacity: disabled || loading ? 0.6 : 1,
           shadowColor: gradientColors[0],
           shadowOffset: { height: 4, width: 0 },
-          shadowOpacity: disabled || loading ? 0.1 : 0.3,
-          shadowRadius: 8,
+          shadowOpacity: disabled || loading ? 0.08 : isLowEmphasis ? 0.08 : 0.24,
+          shadowRadius: isLowEmphasis ? 4 : 8,
         },
         style,
       ]}
@@ -111,6 +140,7 @@ const Button = ({
           borderRadius: 12,
           flexDirection: 'row',
           justifyContent: 'center',
+          minHeight: size === 'extra-small' ? 38 : size === 'small' ? 44 : size === 'medium' ? 52 : 60,
           paddingHorizontal: sizeStyles.paddingHorizontal,
           paddingVertical: sizeStyles.paddingVertical,
         }}
@@ -119,11 +149,18 @@ const Button = ({
           <ActivityIndicator size="small" color="white" />
         ) : (
           <>
-            {icon && <FontAwesome name={icon} size={iconSize} color="white" style={{ marginRight: 8 }} />}
+            {icon && (
+              <FontAwesome
+                name={icon}
+                size={iconSize || sizeStyles.iconSize}
+                color={contentColor}
+                style={{ marginRight: 8 }}
+              />
+            )}
             <Text
               style={[
                 {
-                  color: 'white',
+                  color: contentColor,
                   fontSize: sizeStyles.fontSize,
                   fontWeight: '700',
                 },

@@ -17,6 +17,9 @@ import { StoreSelector } from '@/components/common/StoreSelector';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/dashboard.service';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { FormModal } from '@/components/common/FormModal';
+import { Button } from '@/components/ui/Button';
 
 interface ByType {
   revenue: number;
@@ -109,6 +112,20 @@ export const SalesByStore = () => {
 
   const labels = filteredData.map(s => s.storeName);
   const data = filteredData.map(s => s.totalRevenue);
+  const exportRows = filteredData.map((store) => ({
+    storeName: store.storeName,
+    storeId: store.storeId,
+    inventoryScope: inventoryType,
+    totalRevenue: store.totalRevenue,
+    totalSales: store.totalSales,
+    totalQuantity: store.totalQuantity,
+    newPhoneRevenue: store.byType.NEW_PHONE.revenue,
+    oldPhoneRevenue: store.byType.OLD_PHONE.revenue,
+    otherInventoryRevenue: store.byType.OTHER_INVENTORY.revenue,
+    startDate: startDate ? formatDate(startDate) : '',
+    endDate: endDate ? formatDate(endDate) : '',
+    selectedStoreId: selectedStoreId || '',
+  }));
 
   const chartConfig = {
     backgroundGradientFrom: isDark ? '#111827' : '#ffffff',
@@ -177,13 +194,28 @@ export const SalesByStore = () => {
             </Pressable>
           ))}
         </ScrollView>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel={isBreakdownVisible ? 'Export Breakdown' : 'Export Stores'}
+            endpoint="/salesAnalytics/export"
+            filters={{
+              reportType: isBreakdownVisible ? 'STORE_BREAKDOWN' : 'SALES_BY_STORE',
+              rows: exportRows,
+            }}
+            fullWidth
+            title={isBreakdownVisible ? 'Export Store Breakdown' : 'Export Sales by Store'}
+            description="Exports the currently filtered store analytics."
+          />
+        </View>
       </View>
 
       {/* Date Range Modal */}
-      <Modal animationType="slide" transparent visible={isModalVisible}>
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-t-2xl p-5 max-h-[80%]">
-            <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Select Date Range</Text>
+      <FormModal
+        visible={isModalVisible}
+        title="Select Date Range"
+        description="Apply a start and end date for the current store report."
+        onClose={() => setIsModalVisible(false)}
+      >
             {/* Start Date */}
             <Pressable
               onPress={() => setShowStartPicker(true)}
@@ -228,25 +260,22 @@ export const SalesByStore = () => {
 
             {/* Buttons */}
             <View className="flex-row justify-between">
-              <TouchableOpacity
-                onPress={() => setIsModalVisible(false)}
-                className="flex-1 py-3 bg-gray-200 dark:bg-gray-700 rounded-xl mr-2"
-              >
-                <Text className="text-center text-base font-semibold text-gray-700 dark:text-gray-300">Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  setIsModalVisible(false);
-                  fetchData();
-                }}
-                className="flex-1 py-3 bg-indigo-600 dark:bg-indigo-500 rounded-xl"
-              >
-                <Text className="text-center text-base font-semibold text-white">Confirm</Text>
-              </TouchableOpacity>
+              <View className="mr-2 flex-1">
+                <Button title="Cancel" variant="outline" size="small" onPress={() => setIsModalVisible(false)} />
+              </View>
+              <View className="flex-1">
+                <Button
+                  title="Confirm"
+                  variant="primary"
+                  size="small"
+                  onPress={() => {
+                    setIsModalVisible(false);
+                    fetchData();
+                  }}
+                />
+              </View>
             </View>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* Loader */}
       {loading ? (

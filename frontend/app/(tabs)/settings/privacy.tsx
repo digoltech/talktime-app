@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, Modal, TextInput } from 'react-native';
+import { View, Text, Pressable, ScrollView, TextInput } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 import { useAuth } from '@/context/AuthContext';
 import authService from '@/services/auth.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
-import { CommonHeader } from '@/components/common/CommonHeader';
+import { FormModal } from '@/components/common/FormModal';
 
 export default function PrivacyScreen() {
   const { accessToken } = useAuth();
@@ -113,80 +113,83 @@ export default function PrivacyScreen() {
         </View>
       </View>
 
-      <Modal visible={showChangePasswordModal} transparent animationType="slide">
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6">
-            <Text className="text-xl font-bold text-gray-900 dark:text-white mb-2">Change Password</Text>
-            <Text className="text-gray-600 dark:text-gray-300 mb-4">
-              Enter your new password and confirm it.
-            </Text>
-            <TextInput
-              className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-3 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
-              placeholder="New password"
-              placeholderTextColor="#9CA3AF"
-              secureTextEntry
-              value={newPassword}
-              onChangeText={setNewPassword}
-            />
-            <TextInput
-              className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
-              placeholder="Confirm password"
-              placeholderTextColor="#9CA3AF"
-              secureTextEntry
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-            />
-            <Pressable
-              disabled={changingPassword}
-              onPress={handleChangePassword}
-              className="bg-violet-600 p-4 rounded-xl mb-3"
-            >
-              <Text className="text-white text-center font-bold">
-                {changingPassword ? 'Updating...' : 'Update Password'}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setShowChangePasswordModal(false);
-                setNewPassword('');
-                setConfirmPassword('');
-              }}
-              className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
-            >
-              <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <FormModal
+        visible={showChangePasswordModal}
+        title="Change Password"
+        description="Enter your new password and confirm it."
+        onClose={() => {
+          setShowChangePasswordModal(false);
+          setNewPassword('');
+          setConfirmPassword('');
+        }}
+      >
+        <TextInput
+          className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-3 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
+          placeholder="New password"
+          placeholderTextColor="#9CA3AF"
+          secureTextEntry
+          value={newPassword}
+          onChangeText={setNewPassword}
+        />
+        <TextInput
+          className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
+          placeholder="Confirm password"
+          placeholderTextColor="#9CA3AF"
+          secureTextEntry
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+        />
+        <Pressable
+          disabled={changingPassword}
+          onPress={handleChangePassword}
+          className="bg-violet-600 p-4 rounded-xl mb-3"
+        >
+          <Text className="text-white text-center font-bold">
+            {changingPassword ? 'Updating...' : 'Update Password'}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setShowChangePasswordModal(false);
+            setNewPassword('');
+            setConfirmPassword('');
+          }}
+          className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
+        >
+          <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>
+        </Pressable>
+      </FormModal>
 
-      <Modal visible={showDeleteModal} transparent animationType="slide">
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6">
-            <Text className="text-xl font-bold text-red-600 mb-2">Delete Account?</Text>
-            <Text className="text-gray-600 dark:text-gray-300 mb-4">Type "delete" below to confirm this action.</Text>
-            <TextInput
-              className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
-              placeholder='Type "delete"'
-              placeholderTextColor="#9CA3AF"
-              onChangeText={setDeleteText}
-              value={deleteText}
-              autoCapitalize="none"
-            />
-            <Pressable onPress={handleDeleteAccount} className="bg-red-600 p-4 rounded-xl mb-3">
-              <Text className="text-white text-center font-bold">Confirm Deletion</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setShowDeleteModal(false);
-                setDeleteText('');
-              }}
-              className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
-            >
-              <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <FormModal
+        visible={showDeleteModal}
+        title="Confirm Account Deletion"
+        description='Type "delete" below to confirm account deletion. This action is irreversible.'
+        onClose={() => {
+          setShowDeleteModal(false);
+          setDeleteText('');
+        }}
+      >
+        <TextInput
+          className="bg-gray-100 dark:bg-gray-800 p-4 rounded-xl mb-6 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
+          placeholder='Type "delete"'
+          placeholderTextColor="#9CA3AF"
+          onChangeText={setDeleteText}
+          value={deleteText}
+          autoCapitalize="none"
+        />
+        <Pressable onPress={handleDeleteAccount} className="bg-red-600 p-4 rounded-xl mb-3">
+          <Text className="text-white text-center font-bold">Delete Account</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setShowDeleteModal(false);
+            setDeleteText('');
+          }}
+          className="bg-gray-200 dark:bg-gray-800 p-4 rounded-xl"
+        >
+          <Text className="text-gray-800 dark:text-gray-300 text-center font-bold">Cancel</Text>
+        </Pressable>
+      </FormModal>
     </ScrollView>
   );
 }

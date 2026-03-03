@@ -18,6 +18,7 @@ import { useColorScheme } from 'nativewind';
 import { BarChart } from 'react-native-chart-kit';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/newPhone.service';
+import { AdminExportModal } from '../common/AdminExportModal';
 import { Button } from '../ui/Button';
 
 interface PhoneVariant {
@@ -159,6 +160,16 @@ const LowStockAlerts = () => {
   const data = lowStockData.phones.map(p => p.totalStock);
   const totalLowStockItems = lowStockData.phones.reduce((acc, p) => acc + p.totalStock, 0);
   const totalModels = lowStockData.phones.length;
+  const exportRows = lowStockData.phones.map((phone) => ({
+    brand: phone.brand,
+    model: phone.model,
+    storeName: phone.store.name,
+    totalStock: phone.totalStock,
+    threshold,
+    basePrice: phone.basePrice,
+    variantCount: phone.variants.length,
+    variants: phone.variants.map((variant) => `${variant.ram}/${variant.storage}/${variant.color}:${variant.stock}`).join(', '),
+  }));
 
   const chartConfig = {
     backgroundGradientFrom: isDark ? '#111827' : '#ffffff',
@@ -200,11 +211,21 @@ const LowStockAlerts = () => {
             onPress={handleThresholdChange}
             className="px-4 py-3 bg-red-600 dark:bg-red-500 rounded-xl items-center justify-center "
             accessibilityLabel="Apply stock threshold"
-          >
-            <Text className="text-sm font-semibold text-white">Apply</Text>
-          </Pressable>
+            >
+              <Text className="text-sm font-semibold text-white">Apply</Text>
+            </Pressable>
+          </View>
+          <View className="mt-4">
+            <AdminExportModal
+              buttonLabel="Export Alerts"
+              endpoint="/salesAnalytics/export"
+              filters={{ reportType: 'LOW_STOCK_ALERTS', rows: exportRows }}
+              fullWidth
+              title="Export Low Stock Alerts"
+              description="Exports the current low stock alert view using the active threshold."
+            />
+          </View>
         </View>
-      </View>
 
       <Modal animationType="slide" transparent={true} visible={isModalVisible} onRequestClose={handleCloseModal}>
         <View className="flex-1 justify-end bg-black/60">
@@ -331,14 +352,10 @@ const LowStockAlerts = () => {
       </View>
 
       <View className="px-6 py-5">
-        <Pressable
-          onPress={handleShowDetails}
-          className="flex-row items-center justify-between mb-4"
-          accessibilityLabel="Show low stock details"
-        >
+        <View className="flex-row items-center justify-between mb-4">
           <Text className="text-lg font-bold text-gray-900 dark:text-white">Low Stock Details</Text>
-          <Text className="text-sm font-medium text-red-600 dark:text-red-400">Show Details</Text>
-        </Pressable>
+          <Button title="Show Details" size="extra-small" variant="danger" onPress={handleShowDetails} />
+        </View>
       </View>
     </View>
   );

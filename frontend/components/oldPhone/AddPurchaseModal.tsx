@@ -4,19 +4,16 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import {
   View,
   Text,
-  Modal,
   TextInput,
   Pressable,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { CustomerSelector } from '@/components/sale/CustomerSelector';
 import { AddCustomerModal } from '@/components/sale/AddCustomerModal';
+import { Button } from '@/components/ui/Button';
+import { FormModal } from '@/components/common/FormModal';
 
 interface AddPurchaseModalProps {
   visible: boolean;
@@ -266,22 +263,16 @@ export function AddPurchaseModal({
 
       <View className="flex-row gap-3 mt-6">
         <View className="flex-1">
-          <Pressable
-            onPress={handleClose}
-            disabled={loading}
-            className="bg-gray-200 dark:bg-gray-700 rounded-xl py-4 items-center"
-          >
-            <Text className="text-base font-semibold text-gray-700 dark:text-gray-300">Cancel</Text>
-          </Pressable>
+          <Button title="Cancel" variant="outline" size="small" onPress={handleClose} disabled={loading} />
         </View>
         <View className="flex-1">
-          <Pressable
+          <Button
+            title="Next"
+            variant="primary"
+            size="small"
             onPress={handleNextFromCustomer}
             disabled={loading || !customerId}
-            className={`bg-purple-600 rounded-xl py-4 items-center ${!customerId || loading ? 'opacity-50' : ''}`}
-          >
-            <Text className="text-base font-semibold text-white">Next</Text>
-          </Pressable>
+          />
         </View>
       </View>
     </View>
@@ -346,22 +337,22 @@ export function AddPurchaseModal({
 
       <View className="flex-row gap-3 mt-6">
         <View className="flex-1">
-          <Pressable
+          <Button
+            title="Back"
+            variant="outline"
+            size="small"
             onPress={() => setCurrentStep('customer')}
             disabled={loading}
-            className="bg-gray-200 dark:bg-gray-700 rounded-xl py-4 items-center"
-          >
-            <Text className="text-base font-semibold text-gray-700 dark:text-gray-300">Back</Text>
-          </Pressable>
+          />
         </View>
         <View className="flex-1">
-          <Pressable
+          <Button
+            title="Next"
+            variant="primary"
+            size="small"
             onPress={handleNextFromPrice}
             disabled={loading || !finalPrice}
-            className={`bg-purple-600 rounded-xl py-4 items-center ${!finalPrice || loading ? 'opacity-50' : ''}`}
-          >
-            <Text className="text-base font-semibold text-white">Next</Text>
-          </Pressable>
+          />
         </View>
       </View>
     </View>
@@ -472,30 +463,23 @@ export function AddPurchaseModal({
 
       <View className="flex-row gap-3 mt-6">
         <View className="flex-1">
-          <Pressable
+          <Button
+            title="Back"
+            variant="outline"
+            size="small"
             onPress={() => setCurrentStep('price')}
             disabled={loading}
-            className="bg-gray-200 dark:bg-gray-700 rounded-xl py-4 items-center"
-          >
-            <Text className="text-base font-semibold text-gray-700 dark:text-gray-300">Back</Text>
-          </Pressable>
+          />
         </View>
         <View className="flex-1">
-          <Pressable
+          <Button
+            title={decision === 'APPROVED' ? 'Approve Purchase' : 'Reject Purchase'}
+            variant={decision === 'APPROVED' ? 'success' : 'danger'}
+            size="small"
             onPress={handleSubmit}
+            loading={loading}
             disabled={loading || !decision}
-            className={`${decision === 'APPROVED' ? 'bg-green-600' : 'bg-red-600'} rounded-xl py-4 items-center ${
-              !decision || loading ? 'opacity-50' : ''
-            }`}
-          >
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text className="text-base font-semibold text-white">
-                {decision === 'APPROVED' ? 'Approve Purchase' : 'Reject Purchase'}
-              </Text>
-            )}
-          </Pressable>
+          />
         </View>
       </View>
     </View>
@@ -503,43 +487,17 @@ export function AddPurchaseModal({
 
   return (
     <>
-      <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose} statusBarTranslucent>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
-          <Pressable className="flex-1 bg-black/50 justify-center items-center px-4" onPress={handleClose}>
-            <Pressable
-              className="w-full max-w-2xl bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-h-[90%]"
-              onPress={e => e.stopPropagation()}
-            >
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {/* Header */}
-                <View className="bg-purple-600 dark:bg-purple-700 rounded-t-3xl px-6 py-3">
-                  <View className="flex-row items-center justify-between mb-4">
-                    <View className="flex-1">
-                      <Text className="text-xl font-bold text-white">Finalize Purchase</Text>
-                      <Text className="text-sm text-purple-100 mt-1">{phoneName}</Text>
-                    </View>
-                    <Pressable
-                      onPress={handleClose}
-                      className="w-10 h-10 rounded-full bg-white/20 items-center justify-center"
-                      disabled={loading}
-                    >
-                      <FontAwesome name="times" size={18} color="#fff" />
-                    </Pressable>
-                  </View>
-                </View>
-
-                {/* Progress Bar */}
-                {renderProgressBar()}
-
-                {/* Content */}
-                {currentStep === 'customer' && renderCustomerStep()}
-                {currentStep === 'price' && renderPriceStep()}
-                {currentStep === 'confirm' && renderConfirmStep()}
-              </ScrollView>
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Modal>
+      <FormModal
+        visible={visible}
+        title="Finalize Purchase"
+        description={phoneName}
+        onClose={handleClose}
+      >
+        {renderProgressBar()}
+        {currentStep === 'customer' && renderCustomerStep()}
+        {currentStep === 'price' && renderPriceStep()}
+        {currentStep === 'confirm' && renderConfirmStep()}
+      </FormModal>
 
       {/* Add Customer Modal */}
       <AddCustomerModal

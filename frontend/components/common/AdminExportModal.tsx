@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as Sharing from 'expo-sharing';
-import { Picker } from '@react-native-picker/picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { createCrudService } from '@/services/core/request';
+import { Button } from '@/components/ui/Button';
+import { FormModal } from '@/components/common/FormModal';
 
 type ExportFormat = 'csv' | 'xlsx' | 'json';
 
@@ -15,6 +16,8 @@ type AdminExportModalProps = {
   buttonLabel?: string;
   endpoint: string;
   filters?: Record<string, unknown>;
+  disabled?: boolean;
+  description?: string;
   fullWidth?: boolean;
   icon?: keyof typeof FontAwesome.glyphMap;
   title?: string;
@@ -24,6 +27,8 @@ const crud = createCrudService('Export failed');
 
 export function AdminExportModal({
   buttonLabel = 'Export',
+  description = 'Current screen filters will be applied.',
+  disabled = false,
   endpoint,
   filters,
   fullWidth = false,
@@ -75,52 +80,102 @@ export function AdminExportModal({
 
   return (
     <>
-      <Pressable
-        className={`rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 dark:border-emerald-800 dark:bg-emerald-950/40 ${
-          fullWidth ? 'w-full' : ''
-        }`}
+      <Button
+        title={buttonLabel}
+        icon={icon}
+        variant="success"
+        size="small"
         onPress={() => setVisible(true)}
+        disabled={disabled}
+        style={fullWidth ? { width: '100%' } : undefined}
+      />
+
+      <FormModal
+        visible={visible}
+        title={title}
+        description={description}
+        onClose={() => setVisible(false)}
       >
-        <View className="flex-row items-center justify-center">
-          <FontAwesome name={icon} size={16} color="#047857" style={{ marginRight: 8 }} />
-          <Text className="text-emerald-700 font-bold dark:text-emerald-300">{buttonLabel}</Text>
-        </View>
-      </Pressable>
-
-      <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="rounded-t-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="mb-2 text-lg font-semibold text-gray-900 dark:text-white">{title}</Text>
-            <Text className="mb-3 text-xs text-gray-500 dark:text-gray-400">
-              Current screen filters will be applied.
-            </Text>
-
-            <View className="mb-4 rounded-lg border border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
-              <Picker selectedValue={format} onValueChange={value => setFormat(value as ExportFormat)}>
-                <Picker.Item label="CSV" value="csv" />
-                <Picker.Item label="Excel (.xlsx)" value="xlsx" />
-                <Picker.Item label="JSON" value="json" />
-              </Picker>
+        <View className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+          <View className="flex-row items-center">
+            <View className="mr-3 h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-gray-900">
+              <FontAwesome name="download" size={18} color="#059669" />
             </View>
-
-            <View className="flex-row">
-              <Pressable
-                className="mr-2 flex-1 rounded-lg border border-gray-300 px-4 py-3"
-                onPress={() => setVisible(false)}
-              >
-                <Text className="text-center font-semibold text-gray-700">Cancel</Text>
-              </Pressable>
-              <Pressable
-                className={`flex-1 rounded-lg px-4 py-3 ${exporting ? 'bg-gray-300' : 'bg-emerald-600'}`}
-                disabled={exporting}
-                onPress={onExport}
-              >
-                <Text className="text-center font-semibold text-white">{exporting ? 'Exporting...' : 'Export'}</Text>
-              </Pressable>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white">Choose export format</Text>
+              <Text className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                CSV for spreadsheets, Excel for richer sharing, JSON for raw data.
+              </Text>
             </View>
           </View>
         </View>
-      </Modal>
+
+        <View className="mb-5 gap-3">
+          {[
+            { key: 'csv', label: 'CSV', helper: 'Spreadsheet-friendly export', iconName: 'table' as const },
+            { key: 'xlsx', label: 'Excel (.xlsx)', helper: 'Best for rich workbook sharing', iconName: 'file-excel-o' as const },
+            { key: 'json', label: 'JSON', helper: 'Structured raw data export', iconName: 'code' as const },
+          ].map((option) => {
+            const selected = format === option.key;
+            return (
+              <Pressable
+                key={option.key}
+                onPress={() => setFormat(option.key as ExportFormat)}
+                className={`rounded-2xl border px-4 py-4 ${
+                  selected
+                    ? 'border-emerald-500 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950/30'
+                    : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
+                }`}
+              >
+                <View className="flex-row items-center">
+                  <View
+                    className={`mr-3 h-10 w-10 items-center justify-center rounded-xl ${
+                      selected ? 'bg-emerald-500' : 'bg-gray-100 dark:bg-gray-800'
+                    }`}
+                  >
+                    <FontAwesome
+                      name={option.iconName}
+                      size={16}
+                      color={selected ? '#ffffff' : '#4B5563'}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text
+                      className={`text-sm font-semibold ${
+                        selected ? 'text-emerald-700 dark:text-emerald-300' : 'text-gray-900 dark:text-white'
+                      }`}
+                    >
+                      {option.label}
+                    </Text>
+                    <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">{option.helper}</Text>
+                  </View>
+                  <View
+                    className={`h-5 w-5 rounded-full border-2 ${
+                      selected ? 'border-emerald-500 bg-emerald-500' : 'border-gray-300 dark:border-gray-600'
+                    }`}
+                  />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View className="flex-row">
+          <View className="mr-2 flex-1">
+            <Button title="Cancel" variant="outline" size="small" onPress={() => setVisible(false)} />
+          </View>
+          <View className="flex-1">
+            <Button
+              title={exporting ? 'Exporting...' : 'Export'}
+              variant="success"
+              size="small"
+              onPress={onExport}
+              loading={exporting}
+              disabled={exporting}
+            />
+          </View>
+        </View>
+      </FormModal>
     </>
   );
 }

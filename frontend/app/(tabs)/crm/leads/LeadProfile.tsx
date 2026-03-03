@@ -12,6 +12,7 @@ import customersService from '@/services/crm/customers.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { Button } from '@/components/ui/Button';
 
 const statuses = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 
@@ -293,22 +294,24 @@ export default function LeadProfileScreen() {
 
               {!!intelligence?.latestRecommendation && intelligence.latestRecommendation.status === 'OPEN' && (
                 <View className="flex-row mt-3">
-                  <Pressable
-                    onPress={() => actRecommendation('CREATE_TASK')}
-                    disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
-                    className="flex-1 bg-violet-600 rounded-lg py-2 mr-2"
-                  >
-                    <Text className="text-center text-white text-xs font-semibold">
-                      {actingRecommendationId === intelligence.latestRecommendation?.id ? 'Working...' : 'Create Task'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => actRecommendation('DISMISS')}
-                    disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
-                    className="flex-1 bg-gray-200 dark:bg-gray-800 rounded-lg py-2"
-                  >
-                    <Text className="text-center text-gray-800 dark:text-gray-200 text-xs font-semibold">Dismiss</Text>
-                  </Pressable>
+                  <View className="flex-1 mr-2">
+                    <Button
+                      title={actingRecommendationId === intelligence.latestRecommendation?.id ? 'Working...' : 'Create Task'}
+                      variant="primary"
+                      size="extra-small"
+                      onPress={() => actRecommendation('CREATE_TASK')}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Button
+                      title="Dismiss"
+                      variant="outline"
+                      size="extra-small"
+                      onPress={() => actRecommendation('DISMISS')}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                    />
+                  </View>
                 </View>
               )}
             </View>
@@ -333,12 +336,12 @@ export default function LeadProfileScreen() {
                 </View>
               </ScrollView>
               <View className="flex-row">
-                <Pressable onPress={updateStatus} className="flex-1 bg-violet-600 rounded-lg py-3 mr-2">
-                  <Text className="text-center text-white font-semibold">Save Status</Text>
-                </Pressable>
-                <Pressable onPress={deleteLead} className="bg-rose-600 rounded-lg py-3 px-4">
-                  <Text className="text-center text-white font-semibold">Delete</Text>
-                </Pressable>
+                <View className="flex-1 mr-2">
+                  <Button title="Save Status" variant="primary" size="small" onPress={updateStatus} />
+                </View>
+                <View style={{ width: 120 }}>
+                  <Button title="Delete" variant="danger" size="small" onPress={deleteLead} />
+                </View>
               </View>
             </View>
 
@@ -358,9 +361,7 @@ export default function LeadProfileScreen() {
                 placeholderTextColor="#9CA3AF"
                 className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
               />
-              <Pressable onPress={schedule} className="bg-emerald-600 rounded-lg py-3">
-                <Text className="text-center text-white font-semibold">Schedule</Text>
-              </Pressable>
+              <Button title="Schedule" variant="success" size="small" onPress={schedule} />
             </View>
 
             {!!lead.followUps?.length && (

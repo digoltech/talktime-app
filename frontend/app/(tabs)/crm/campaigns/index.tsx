@@ -104,13 +104,13 @@ export default function CampaignsScreen() {
         placeholder="Search by title, message, creator, or status"
         isDark={isDark}
         filterSlot={
-          <ScrollView className="px-4 mb-3" horizontal showsHorizontalScrollIndicator={false}>
+          <View className="px-4 mb-3 flex-row justify-center w-full flex-wrap gap-2">
             <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
               {(['ALL', 'DRAFT', 'SCHEDULED', 'SENT', 'FAILED'] as const).map(status => (
                 <Pressable
                   key={status}
                   onPress={() => setStatusFilter(status)}
-                  className={`mr-2 px-4 py-3 rounded-lg ${statusFilter === status ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+                  className={`mr-2 px-3 py-4 rounded-lg ${statusFilter === status ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
                 >
                   <Text
                     className={`${statusFilter === status ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
@@ -120,7 +120,7 @@ export default function CampaignsScreen() {
                 </Pressable>
               ))}
             </View>
-          </ScrollView>
+          </View>
         }
       />
       {loading ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import { getTaskTargetRoute } from '@/lib/taskNavigation';
 import adminTasksService from '@/services/adminTasks.service';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
-import { Button } from '@/components/ui/Button';
+import { ActionSelectionModal } from '@/components/common/ActionSelectionModal';
 
 type AllTasksScreenProps = {
   title: string;
@@ -220,67 +220,44 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
         onCancel={() => setDeleteTaskId(null)}
         onConfirm={confirmDeleteTask}
       />
-      <Modal
-        animationType="fade"
-        transparent
+      <ActionSelectionModal
         visible={statusTask !== null}
-        onRequestClose={() => setStatusTask(null)}
-      >
-        <Pressable
-          onPress={() => setStatusTask(null)}
-          className="flex-1 justify-center items-center bg-black/50 px-4"
-        >
-          <Pressable onPress={() => {}} className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-sm shadow-xl">
-            <Text className="text-lg font-bold text-gray-900 dark:text-white">Update Task Status</Text>
-            <Text className="text-sm text-gray-600 dark:text-gray-400 mt-1 mb-5">
-              Choose the next status for this task.
-            </Text>
-
-            <View className="gap-3">
-              <Button
-                title="Mark In Progress"
-                variant="primary"
-                size="small"
-                onPress={() => {
-                  if (!statusTask) return;
-                  setStatusTask(null);
-                  updateTaskStatus(statusTask.id, 'IN_PROGRESS');
-                }}
-                disabled={busyTaskId === statusTask?.id}
-              />
-              <Button
-                title="Mark Resolved"
-                variant="success"
-                size="small"
-                onPress={() => {
-                  if (!statusTask) return;
-                  setStatusTask(null);
-                  updateTaskStatus(statusTask.id, 'RESOLVED');
-                }}
-                disabled={busyTaskId === statusTask?.id}
-              />
-              <Button
-                title="Mark Rejected"
-                variant="danger"
-                size="small"
-                onPress={() => {
-                  if (!statusTask) return;
-                  setStatusTask(null);
-                  updateTaskStatus(statusTask.id, 'REJECTED');
-                }}
-                disabled={busyTaskId === statusTask?.id}
-              />
-              <Button
-                title="Cancel"
-                variant="outline"
-                size="small"
-                onPress={() => setStatusTask(null)}
-                disabled={busyTaskId === statusTask?.id}
-              />
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        title="Update Task Status"
+        description="Choose the next status for this task."
+        onClose={() => setStatusTask(null)}
+        options={[
+          {
+            label: 'Mark In Progress',
+            variant: 'primary',
+            disabled: busyTaskId === statusTask?.id,
+            onPress: () => {
+              if (!statusTask) return;
+              setStatusTask(null);
+              updateTaskStatus(statusTask.id, 'IN_PROGRESS');
+            },
+          },
+          {
+            label: 'Mark Resolved',
+            variant: 'success',
+            disabled: busyTaskId === statusTask?.id,
+            onPress: () => {
+              if (!statusTask) return;
+              setStatusTask(null);
+              updateTaskStatus(statusTask.id, 'RESOLVED');
+            },
+          },
+          {
+            label: 'Mark Rejected',
+            variant: 'danger',
+            disabled: busyTaskId === statusTask?.id,
+            onPress: () => {
+              if (!statusTask) return;
+              setStatusTask(null);
+              updateTaskStatus(statusTask.id, 'REJECTED');
+            },
+          },
+        ]}
+      />
     </SafeAreaView>
   );
 }

@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import api from '@/services/newPhone.service';
 import { StoreSelector } from '../common/StoreSelector';
 import { Button } from '../ui/Button';
+import { AdminExportModal } from '../common/AdminExportModal';
 
 interface PhoneVariant {
   id: number;
@@ -173,6 +174,17 @@ const PhonesByBrand = () => {
   const data = phonesData.phones.map(p => p.totalStock);
   const totalStock = phonesData.phones.reduce((acc, p) => acc + p.totalStock, 0);
   const totalModels = phonesData.phones.length;
+  const exportRows = phonesData.phones.map((phone) => ({
+    brand: phone.brand,
+    model: phone.model,
+    storeName: phone.store.name,
+    totalStock: phone.totalStock,
+    basePrice: phone.basePrice,
+    availability: phone.availability ? 'Available' : 'Unavailable',
+    variantCount: phone.variants.length,
+    selectedBrand: selectedBrand || '',
+    selectedStoreId: selectedStore || '',
+  }));
 
   const chartConfig = {
     backgroundGradientFrom: isDark ? '#111827' : '#ffffff',
@@ -227,6 +239,16 @@ const PhonesByBrand = () => {
           <View className="flex-1">
             <StoreSelector selectedStoreId={selectedStore} onSelectStore={setSelectedStore} />
           </View>
+        </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Inventory"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'INVENTORY_STATS', rows: exportRows }}
+            fullWidth
+            title="Export New Phone Inventory"
+            description="Exports the current new phone inventory view for the selected brand and store."
+          />
         </View>
       </View>
 

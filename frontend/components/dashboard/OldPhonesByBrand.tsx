@@ -23,6 +23,7 @@ import { BrandSelector } from '@/components/common/BrandSelector';
 import { StoreSelector } from '@/components/common/StoreSelector';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/oldPhone.service';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -129,6 +130,20 @@ export const OldPhonesByBrand = () => {
   const chartLabels = isGrouped ? brands.map(b => b.brand) : allPhones.map(p => p.model.slice(0, 12));
 
   const chartData = isGrouped ? brands.map(b => b.count) : allPhones.map(p => 1); // Count per model
+  const exportRows = allPhones.map((phone) => ({
+    brand: phone.brand,
+    model: phone.model,
+    color: phone.color || '',
+    ram: phone.ram || '',
+    storage: phone.storage || '',
+    condition: phone.condition || '',
+    purchaseStatus: phone.purchaseStatus,
+    isPurchased: phone.isPurchased ? 'Yes' : 'No',
+    finalPurchasePrice: phone.finalPurchasePrice ?? '',
+    storeName: phone.store.name,
+    selectedBrand: selectedBrand || 'ALL',
+    selectedStoreId: selectedStoreId || '',
+  }));
 
   const chartConfig = {
     backgroundGradientFrom: isDark ? '#111827' : '#ffffff',
@@ -190,6 +205,16 @@ export const OldPhonesByBrand = () => {
           <View className="flex-1">
             <StoreSelector selectedStoreId={selectedStoreId} onSelectStore={setSelectedStoreId} />
           </View>
+        </View>
+        <View className="mt-4">
+          <AdminExportModal
+            buttonLabel="Export Old Phones"
+            endpoint="/salesAnalytics/export"
+            filters={{ reportType: 'OLD_PHONE_INVENTORY_STATS', rows: exportRows }}
+            fullWidth
+            title="Export Old Phone Inventory"
+            description="Exports the current old phone inventory view for the selected brand and store."
+          />
         </View>
 
         {/* Clear Filters */}

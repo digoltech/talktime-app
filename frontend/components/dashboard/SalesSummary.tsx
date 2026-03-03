@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { FontAwesome } from '@expo/vector-icons';
 import { notifyError } from '@/lib/toast';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import { AdminExportModal } from '@/components/common/AdminExportModal';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -102,6 +103,31 @@ export const SalesSummary = () => {
     }));
 
   const getSelectedData = () => categories.find(cat => cat.key === selectedCategory)?.data.stores || [];
+  const summaryRows = [
+    {
+      section: 'TOTAL',
+      category: 'All Categories',
+      storeName: 'All Stores',
+      totalSales: summary.totalSummary.totalSales,
+      totalRevenue: summary.totalSummary.totalRevenue,
+      totalQuantity: summary.totalSummary.totalQuantity,
+      startDate: summary.startDate || '',
+      endDate: summary.endDate || '',
+    },
+    ...categories.flatMap((category) =>
+      category.data.stores.map((store) => ({
+        section: 'BREAKDOWN',
+        category: category.key,
+        storeName: store.storeName,
+        inventoryType: store.inventoryType,
+        totalSales: store.totalSales,
+        totalRevenue: store.totalRevenue,
+        totalQuantity: store.totalQuantity,
+        startDate: summary.startDate || '',
+        endDate: summary.endDate || '',
+      }))
+    ),
+  ];
 
   return (
     <>
@@ -112,10 +138,23 @@ export const SalesSummary = () => {
       >
         {/* Header */}
         <View className="px-5 pt-5 pb-4 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 mb-5">
-          <Text className="text-2xl font-bold text-gray-900 dark:text-white">Sales Summary</Text>
-          <Text className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Comprehensive sales insights by category
-          </Text>
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1">
+              <Text className="text-2xl font-bold text-gray-900 dark:text-white">Sales Summary</Text>
+              <Text className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                Comprehensive sales insights by category
+              </Text>
+            </View>
+            <View style={{ minWidth: 118 }}>
+              <AdminExportModal
+                buttonLabel="Export"
+                endpoint="/salesAnalytics/export"
+                filters={{ reportType: 'SALES_SUMMARY', rows: summaryRows }}
+                title="Export Sales Summary"
+                description="Exports the current summary totals and store breakdown."
+              />
+            </View>
+          </View>
         </View>
 
         {/* Summary Cards */}

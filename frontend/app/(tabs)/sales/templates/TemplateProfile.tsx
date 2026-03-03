@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import templatesService from '@/services/crm/templates.service';
+import { Button } from '@/components/ui/Button';
 
 export default function TemplateProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -74,13 +75,9 @@ export default function TemplateProfileScreen() {
               placeholderTextColor="#9CA3AF"
               className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-800"
             />
-            <Pressable onPress={submit} className="bg-violet-600 rounded-lg py-3 mb-3">
-              <Text className="text-center text-white font-semibold">Submit for Approval</Text>
-            </Pressable>
+            <Button title="Submit for Approval" variant="primary" size="small" onPress={submit} style={{ marginBottom: 12 }} />
 
-            <Pressable onPress={preview} className="bg-emerald-600 rounded-lg py-3 mb-3">
-              <Text className="text-center text-white font-semibold">Preview</Text>
-            </Pressable>
+            <Button title="Preview" variant="success" size="small" onPress={preview} style={{ marginBottom: 12 }} />
 
             {!!previewText && (
               <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800">

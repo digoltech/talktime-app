@@ -2,11 +2,13 @@ import { useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { Button } from '@/components/ui/Button';
+import { FormModal } from '@/components/common/FormModal';
 
 type LeadImportModalProps = {
   buttonLabel?: string;
@@ -93,60 +95,62 @@ export function LeadImportModal({
 
   return (
     <>
-      <Pressable
-        className={`rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-4 dark:border-indigo-800 dark:bg-indigo-950/40 ${
-          fullWidth ? 'w-full' : 'ml-2'
-        }`}
+      <Button
+        title={buttonLabel}
+        icon={icon as keyof typeof FontAwesome.glyphMap}
+        variant="secondary"
+        size="small"
         onPress={() => setVisible(true)}
+        style={fullWidth ? { width: '100%' } : { marginLeft: 8 }}
+      />
+
+      <FormModal
+        visible={visible}
+        title="Import Leads File"
+        description="Supported: CSV, Excel (.xlsx/.xls), JSON"
+        onClose={() => {
+          setVisible(false);
+          setSelectedFile(null);
+        }}
       >
-        <View className="flex-row items-center justify-center">
-          <FontAwesome name={icon} size={16} color="#4338ca" style={{ marginRight: 8 }} />
-          <Text className="font-bold text-indigo-700 dark:text-indigo-300">{buttonLabel}</Text>
-        </View>
-      </Pressable>
+        <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+          Columns: customerId or customerPhone, customerName, brand, model, color, nextFollowUp,
+          preferredPaymentMethod, preferredPaymentBank
+        </Text>
 
-      <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
-        <View className="flex-1 bg-black/40 justify-end">
-          <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-5 border border-gray-200 dark:border-gray-800">
-            <Text className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Import Leads File</Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-              Supported: CSV, Excel (.xlsx/.xls), JSON
-            </Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-              Columns: customerId or customerPhone, customerName, brand, model, color, nextFollowUp,
-              preferredPaymentMethod, preferredPaymentBank
-            </Text>
+        <Pressable
+          onPress={pickFile}
+          className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 mb-3"
+        >
+          <Text className="text-sm text-gray-700 dark:text-gray-200">
+            {selectedFile ? selectedFile.name : 'Choose file'}
+          </Text>
+        </Pressable>
 
-            <Pressable
-              onPress={pickFile}
-              className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 mb-3"
-            >
-              <Text className="text-sm text-gray-700 dark:text-gray-200">
-                {selectedFile ? selectedFile.name : 'Choose file'}
-              </Text>
-            </Pressable>
-
-            <View className="flex-row">
-              <Pressable
-                onPress={() => {
-                  setVisible(false);
-                  setSelectedFile(null);
-                }}
-                className="flex-1 rounded-lg border border-gray-300 px-4 py-3 mr-2"
-              >
-                <Text className="text-center text-gray-700 font-semibold">Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={importFile}
-                disabled={!selectedFile || importing}
-                className={`flex-1 rounded-lg px-4 py-3 ${!selectedFile || importing ? 'bg-gray-300' : 'bg-violet-600'}`}
-              >
-                <Text className="text-center text-white font-semibold">{importing ? 'Importing...' : 'Import'}</Text>
-              </Pressable>
-            </View>
+        <View className="flex-row">
+          <View className="flex-1 mr-2">
+            <Button
+              title="Cancel"
+              variant="outline"
+              size="small"
+              onPress={() => {
+                setVisible(false);
+                setSelectedFile(null);
+              }}
+            />
+          </View>
+          <View className="flex-1">
+            <Button
+              title={importing ? 'Importing...' : 'Import'}
+              variant="secondary"
+              size="small"
+              onPress={importFile}
+              loading={importing}
+              disabled={!selectedFile || importing}
+            />
           </View>
         </View>
-      </Modal>
+      </FormModal>
     </>
   );
 }

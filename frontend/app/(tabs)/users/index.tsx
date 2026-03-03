@@ -180,7 +180,7 @@ export default function UserIndex() {
           filters.search || filters.role || filters.storeId ? 'No users found matching your criteria' : 'No users found'
         }
         header={
-          <View className="px-4 pb-4 bg-gradient-to-b from-primary/20 to-transparent">
+          <View className="px-1 pb-4 bg-gradient-to-b from-primary/20 to-transparent">
             <IndexActionBar
               addAction={{
                 title: 'Add',
@@ -191,11 +191,6 @@ export default function UserIndex() {
                     router.push('/(tabs)/users/AddUser');
                   }
                 },
-              }}
-              analysisAction={{
-                title: 'Analysis',
-                icon: 'line-chart',
-                onPress: () => router.push(getAnalysisRoute(role, 'general') as any),
               }}
               exportAction={{
                 buttonLabel: 'Export',

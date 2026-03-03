@@ -24,8 +24,11 @@ export function DeleteConfirmationModal({
 }: DeleteConfirmationModalProps) {
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onCancel}>
-      <Pressable onPress={onCancel} className="flex-1 justify-center items-center bg-black/50 px-4">
-        <Pressable onPress={() => {}} className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-sm shadow-xl">
+      <Pressable onPress={onCancel} className="flex-1 justify-center items-center bg-black/55 px-4">
+        <Pressable
+          onPress={() => {}}
+          className="bg-white dark:bg-gray-900 rounded-3xl border border-gray-200 dark:border-gray-800 p-6 w-full max-w-md shadow-xl"
+        >
           <View className="flex-row items-center">
             <View className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 items-center justify-center mr-4">
               <MaterialIcons name="warning" size={24} color="#ef4444" />
@@ -40,7 +43,7 @@ export function DeleteConfirmationModal({
             <View className="flex-1">
               <Button
                 title="Cancel"
-                variant="primary"
+                variant="outline"
                 size="small"
                 onPress={onCancel}
                 disabled={loading}

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Modal } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +8,8 @@ import { Platform, Text, View, ScrollView, Pressable } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { CommonHeader } from '@/components/common/CommonHeader';
+import { Button } from '@/components/ui/Button';
+import { FormModal } from '@/components/common/FormModal';
 
 const Settings = () => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -225,44 +226,34 @@ const Settings = () => {
 
       <StatusBar style={Platform.OS === 'ios' ? 'light' : 'auto'} />
 
-      {/* Logout Modal */}
-      <Modal
+      <FormModal
         visible={showLogoutModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowLogoutModal(false)}
+        title="Log Out"
+        description="Are you sure you want to log out of your account?"
+        onClose={() => setShowLogoutModal(false)}
       >
-        <View className="flex-1 justify-center items-center bg-black/60 px-6">
-          <View className="w-full max-w-sm bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800">
-            <View className="items-center mb-4">
-              <View className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900 items-center justify-center mb-3">
-                <FontAwesome name="sign-out" size={24} color="#EF4444" />
-              </View>
-              <Text className="text-xl font-bold text-gray-900 dark:text-white mb-2">Log Out</Text>
-              <Text className="text-base text-gray-600 dark:text-gray-300 text-center leading-5">
-                Are you sure you want to log out of your account?
-              </Text>
-            </View>
-            <View className="flex-row justify-center space-x-6 mt-4">
-              <Pressable
-                onPress={() => setShowLogoutModal(false)}
-                className="flex-1 px-6 py-3 mx-2 rounded-xl bg-gray-100 dark:bg-gray-800"
-              >
-                <Text className="text-base font-semibold text-gray-800 dark:text-white text-center">Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={async () => {
-                  setShowLogoutModal(false);
-                  await handleLogout();
-                }}
-                className="flex-1 px-6 py-3 mx-2 rounded-xl bg-red-500"
-              >
-                <Text className="text-base font-bold text-white text-center">Log Out</Text>
-              </Pressable>
-            </View>
+        <View className="items-center mb-5">
+          <View className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900 items-center justify-center mb-1">
+            <FontAwesome name="sign-out" size={24} color="#EF4444" />
           </View>
         </View>
-      </Modal>
+        <View className="flex-row gap-3">
+          <View className="flex-1">
+            <Button title="Cancel" variant="outline" size="small" onPress={() => setShowLogoutModal(false)} />
+          </View>
+          <View className="flex-1">
+            <Button
+              title="Log Out"
+              variant="danger"
+              size="small"
+              onPress={async () => {
+                setShowLogoutModal(false);
+                await handleLogout();
+              }}
+            />
+          </View>
+        </View>
+      </FormModal>
     </SafeAreaView>
   );
 };

@@ -23,7 +23,7 @@ type ExportConfig = {
 
 type IndexActionBarProps = {
   addAction: ActionConfig;
-  analysisAction: ActionConfig;
+  analysisAction?: ActionConfig;
   exportAction: ExportConfig;
 };
 
@@ -49,9 +49,9 @@ export const getAnalysisRoute = (role: string | null, context: AnalysisContext):
 
 export function IndexActionBar({ addAction, analysisAction, exportAction }: IndexActionBarProps) {
   return (
-    <View className="mx-4 mt-4 mb-4">
-      <View className="flex-row">
-        <View style={{ flex: 1, marginRight: 10 }}>
+    <View className="mx-4 mt-0 mb-4">
+      <View className="flex-row" style={{ gap: 10 }}>
+        <View style={{ flex: 1 }}>
           <Button
             title={addAction.title}
             icon={addAction.icon}
@@ -62,17 +62,19 @@ export function IndexActionBar({ addAction, analysisAction, exportAction }: Inde
             style={{ width: '100%' }}
           />
         </View>
-        <View style={{ flex: 1, marginRight: 10 }}>
-          <Button
-            title={analysisAction.title}
-            icon={analysisAction.icon}
-            variant={analysisAction.variant ?? (analysisAction.disabled ? 'disabled' : 'secondary')}
-            size="small"
-            disabled={analysisAction.disabled}
-            onPress={analysisAction.onPress}
-            style={{ width: '100%' }}
-          />
-        </View>
+        {analysisAction ? (
+          <View style={{ flex: 1 }}>
+            <Button
+              title={analysisAction.title}
+              icon={analysisAction.icon}
+              variant={analysisAction.variant ?? (analysisAction.disabled ? 'disabled' : 'secondary')}
+              size="small"
+              disabled={analysisAction.disabled}
+              onPress={analysisAction.onPress}
+              style={{ width: '100%' }}
+            />
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <AdminExportModal
             buttonLabel={exportAction.buttonLabel ?? 'Export'}

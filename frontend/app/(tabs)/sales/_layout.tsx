@@ -14,7 +14,7 @@ export default function StoreLayout() {
     <Stack
       screenOptions={{
         contentStyle: { backgroundColor: isDark ? '#1F2937' : '#f5f5ff' },
-        headerShown: false,
+        headerShown: true,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Active Sales' }} />
