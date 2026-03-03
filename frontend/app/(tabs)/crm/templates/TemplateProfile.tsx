@@ -24,6 +24,7 @@ export default function TemplateProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const load = async () => {
     if (!accessToken || !id) return;
@@ -35,6 +36,7 @@ export default function TemplateProfileScreen() {
       setWaName((t?.whatsappTemplateName || '') as string);
       setDisplayName(t?.displayName || '');
       setBodyContent(t?.bodyContent || '');
+      setLastUpdatedAt(new Date());
     } catch (error) {
       notifyError(error, { title: 'Failed to load template' });
     } finally {
@@ -45,6 +47,18 @@ export default function TemplateProfileScreen() {
   useEffect(() => {
     load();
   }, [id, accessToken]);
+
+  useEffect(() => {
+    if (template?.whatsappStatus !== 'PENDING_APPROVAL') {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      void load();
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [template?.whatsappStatus, id, accessToken]);
 
   const save = async () => {
     if (!accessToken || !id) return;
@@ -68,7 +82,7 @@ export default function TemplateProfileScreen() {
     if (!accessToken || !id || !waName) return;
     try {
       await templatesService.submitForApproval(id, waName, { accessToken });
-      notifySuccess('Submitted for approval');
+      notifySuccess('Submitted for approval. Simulated approval will complete shortly.');
       load();
     } catch (error) {
       notifyError(error, { title: 'Failed to submit template' });
@@ -167,6 +181,33 @@ export default function TemplateProfileScreen() {
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">WhatsApp Approval</Text>
+              <View className="flex-row items-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 mb-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+                <MaterialIcons name="auto-awesome" size={16} color="#B45309" />
+                <Text className="flex-1 ml-2 text-xs leading-5 text-amber-800 dark:text-amber-200">
+                  WhatsApp approval is currently simulated. After submission, this template will briefly show as
+                  pending, then auto-approve in a few seconds.
+                </Text>
+              </View>
+              {template.whatsappStatus === 'PENDING_APPROVAL' && (
+                <View className="flex-row items-start rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 mb-3 dark:border-sky-900/50 dark:bg-sky-950/30">
+                  <MaterialIcons name="hourglass-top" size={16} color="#0369A1" />
+                  <View className="ml-2 flex-1">
+                    <Text className="text-xs leading-5 text-sky-800 dark:text-sky-200">
+                      Approval has been queued. This screen checks again automatically every few seconds.
+                    </Text>
+                    <View className="mt-2 flex-row items-center justify-between">
+                      <View className="flex-row items-center">
+                        <View className="mr-2 h-2 w-2 rounded-full bg-emerald-500" />
+                        <Text className="mr-3 text-[11px] text-emerald-700 dark:text-emerald-300">Auto-refreshing</Text>
+                        <Text className="text-[11px] text-sky-700 dark:text-sky-300">
+                          Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
+                        </Text>
+                      </View>
+                      <Button title="Refresh" variant="outline" size="small" onPress={() => void load()} />
+                    </View>
+                  </View>
+                </View>
+              )}
               <TextInput
                 value={waName}
                 onChangeText={setWaName}

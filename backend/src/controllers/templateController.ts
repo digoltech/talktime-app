@@ -12,6 +12,7 @@ import {
   unauthorizedResponse,
 } from '../utils/apiResponse';
 import { buildExportPayload } from '../utils/exportFile';
+import { scheduleTemplateApproval } from '../services/whatsappSimulatorService';
 
 /**
  * Create a new message template
@@ -221,6 +222,7 @@ export const submitTemplateForApproval = async (req: Request, res: Response): Pr
     }
 
     const template = await templateService.submitForApproval(id, whatsappTemplateName);
+    void scheduleTemplateApproval(id);
 
     successResponse(
       res,

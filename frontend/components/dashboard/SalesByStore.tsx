@@ -60,6 +60,7 @@ export const SalesByStore = () => {
   const [isBreakdownVisible, setIsBreakdownVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [inventoryType, setInventoryType] = useState<'all' | 'NEW_PHONE' | 'OLD_PHONE' | 'OTHER_INVENTORY'>('all');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -82,6 +83,7 @@ export const SalesByStore = () => {
 
       const result: ApiResponse = response.data;
       setSalesData(result.stores || []);
+      setLastUpdatedAt(new Date());
     } catch (error: any) {
       notifyError('Failed to load sales data', { title: 'Error' });
       setSalesData([]);
@@ -153,6 +155,14 @@ export const SalesByStore = () => {
       <View className="px-5 pt-6 pb-4 border-b border-gray-100 dark:border-gray-800">
         <View className="flex-row justify-between items-center mb-2">
           <Text className="text-2xl font-bold text-gray-900 dark:text-white">Sales by Store</Text>
+        </View>
+        <View className="mb-3 flex-row items-center justify-between">
+          <Text className="text-[11px] text-gray-500 dark:text-gray-400">
+            Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
+          </Text>
+          <View style={{ width: 86 }}>
+            <Button title="Refresh" variant="outline" size="small" onPress={() => void fetchData()} />
+          </View>
         </View>
 
         {/* Filters */}

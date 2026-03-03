@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, Dimensions, ScrollView, Pressable, Modal, FlatList } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { PieChart } from 'react-native-chart-kit';
@@ -8,6 +8,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { notifyError } from '@/lib/toast';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { AdminExportModal } from '@/components/common/AdminExportModal';
+import { Button } from '@/components/ui/Button';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -59,24 +60,27 @@ export const SalesSummary = () => {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+
+  const fetchSummary = useCallback(async () => {
+    if (!accessToken) return;
+    setLoading(true);
+    try {
+      const response = await api.get('/salesAnalytics/summary', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      setSummary(response.data);
+      setLastUpdatedAt(new Date());
+    } catch (error: any) {
+      notifyError('Failed to load sales summary', { title: 'Error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken]);
 
   useEffect(() => {
-    const fetchSummary = async () => {
-      if (!accessToken) return;
-      setLoading(true);
-      try {
-        const response = await api.get('/salesAnalytics/summary', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        setSummary(response.data);
-      } catch (error: any) {
-        notifyError('Failed to load sales summary', { title: 'Error' });
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchSummary();
-  }, [accessToken]);
+    void fetchSummary();
+  }, [fetchSummary]);
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -144,6 +148,14 @@ export const SalesSummary = () => {
               <Text className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                 Comprehensive sales insights by category
               </Text>
+              <View className="mt-2 flex-row items-center">
+                <Text className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
+                </Text>
+                <View className="ml-3" style={{ width: 86 }}>
+                  <Button title="Refresh" variant="outline" size="small" onPress={() => void fetchSummary()} />
+                </View>
+              </View>
             </View>
             <View style={{ minWidth: 118 }}>
               <AdminExportModal

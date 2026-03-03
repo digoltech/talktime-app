@@ -24,6 +24,7 @@ export default function CampaignProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const load = async () => {
     if (!accessToken || !id) return;
@@ -34,6 +35,7 @@ export default function CampaignProfileScreen() {
       setCampaign(c);
       setTitle(c?.title || '');
       setMessage(c?.message || '');
+      setLastUpdatedAt(new Date());
     } catch (error) {
       notifyError(error, { title: 'Failed to load campaign' });
     } finally {
@@ -44,6 +46,18 @@ export default function CampaignProfileScreen() {
   useEffect(() => {
     load();
   }, [id, accessToken]);
+
+  useEffect(() => {
+    if (campaign?.status !== 'SENDING') {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      void load();
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [campaign?.status, id, accessToken]);
 
   const save = async () => {
     if (!accessToken || !id) return;
@@ -85,7 +99,11 @@ export default function CampaignProfileScreen() {
       } else {
         await campaignsService.send(id, { accessToken });
       }
-      notifySuccess(whatsapp ? 'WhatsApp queue started' : 'Campaign sent');
+      notifySuccess(
+        whatsapp
+          ? 'WhatsApp queue started. Delivery updates are running in simulated mode.'
+          : 'Campaign sent'
+      );
       load();
     } catch (error) {
       notifyError(error, { title: 'Failed to send campaign' });
@@ -188,6 +206,33 @@ export default function CampaignProfileScreen() {
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Actions</Text>
+              <View className="flex-row items-start rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 mb-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                <MaterialIcons name="bolt" size={16} color="#047857" />
+                <Text className="flex-1 ml-2 text-xs leading-5 text-emerald-800 dark:text-emerald-200">
+                  WhatsApp sends are currently simulated. Counters and recipient delivery states will update
+                  automatically after queueing, without an external provider.
+                </Text>
+              </View>
+              {campaign.status === 'SENDING' && (
+                <View className="flex-row items-start rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 mb-3 dark:border-sky-900/50 dark:bg-sky-950/30">
+                  <MaterialIcons name="sync" size={16} color="#0369A1" />
+                  <View className="ml-2 flex-1">
+                    <Text className="text-xs leading-5 text-sky-800 dark:text-sky-200">
+                      This campaign is progressing through simulated sent, delivered, and read states.
+                    </Text>
+                    <View className="mt-2 flex-row items-center justify-between">
+                      <View className="flex-row items-center">
+                        <View className="mr-2 h-2 w-2 rounded-full bg-emerald-500" />
+                        <Text className="mr-3 text-[11px] text-emerald-700 dark:text-emerald-300">Auto-refreshing</Text>
+                        <Text className="text-[11px] text-sky-700 dark:text-sky-300">
+                          Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
+                        </Text>
+                      </View>
+                      <Button title="Refresh" variant="outline" size="small" onPress={() => void load()} />
+                    </View>
+                  </View>
+                </View>
+              )}
               <View className="flex-row">
                 <View className="flex-1 mr-2">
                   <Button title="Send" icon="send" variant="primary" size="small" onPress={() => send(false)} />

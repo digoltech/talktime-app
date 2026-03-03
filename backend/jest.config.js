@@ -6,6 +6,7 @@ export default {
   testMatch: ['**/*.test.ts'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
+    '^@src/(.*)$': '<rootDir>/src/$1',
     '^.*/configs/database$': '<rootDir>/src/configs/__mocks__/database.ts',
     '^.*/configs/env$': '<rootDir>/src/configs/__mocks__/env.ts',
   },

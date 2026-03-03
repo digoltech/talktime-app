@@ -9,6 +9,8 @@ type Props = {
 };
 
 export function CampaignCard({ item, onPress }: Props) {
+  const showSimulationHint = item.status === 'SENDING';
+
   return (
     <Pressable
       onPress={onPress}
@@ -31,6 +33,14 @@ export function CampaignCard({ item, onPress }: Props) {
       <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">
         Recipients: {item._count?.recipients ?? item.sentToCount ?? 0}
       </Text>
+      {showSimulationHint && (
+        <View className="mt-3 flex-row items-start rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+          <MaterialIcons name="bolt" size={14} color="#047857" />
+          <Text className="ml-2 flex-1 text-[11px] leading-4 text-emerald-800 dark:text-emerald-200">
+            Simulated WhatsApp delivery is updating this campaign now.
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 }

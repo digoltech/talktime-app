@@ -2,7 +2,7 @@
 // Template Controller Tests
 import { jest } from '@jest/globals';
 
-import * as templateController from '../../src/controllers/templateController';
+import * as templateController from '@src/controllers/templateController';
 import {
   createMockRequest,
   createMockResponse,
@@ -11,15 +11,15 @@ import {
 } from '../utils/testHelpers';
 
 // Mock template service
-jest.mock('../../src/services/crm/templateService', () => ({
+jest.mock('@src/services/crm/templateService', () => ({
   templateService: {
-    create: jest.fn().mockResolvedValue({
+    create: jest.fn(async () => ({
       id: 1,
       name: 'test_template',
       displayName: 'Test Template',
       type: 'WHATSAPP',
-    }),
-    getById: jest.fn().mockResolvedValue({
+    })),
+    getById: jest.fn(async () => ({
       id: 1,
       name: 'test_template',
       displayName: 'Test Template',
@@ -27,40 +27,44 @@ jest.mock('../../src/services/crm/templateService', () => ({
       bodyContent: 'Hello {{name}}',
       whatsappStatus: 'DRAFT',
       _count: { campaigns: 0 },
-    }),
-    getByName: jest.fn().mockResolvedValue(null),
-    list: jest.fn().mockResolvedValue({
+    })),
+    getByName: jest.fn(async () => null),
+    list: jest.fn(async () => ({
       templates: [{ id: 1, name: 'test_template' }],
       total: 1,
       page: 1,
       limit: 15,
       totalPages: 1,
-    }),
-    update: jest.fn().mockResolvedValue({
+    })),
+    update: jest.fn(async () => ({
       id: 1,
       name: 'test_template',
       displayName: 'Updated Template',
-    }),
-    delete: jest.fn().mockResolvedValue({ id: 1 }),
-    submitForApproval: jest.fn().mockResolvedValue({
+    })),
+    delete: jest.fn(async () => ({ id: 1 })),
+    submitForApproval: jest.fn(async () => ({
       id: 1,
       whatsappTemplateName: 'test_template',
       whatsappStatus: 'PENDING_APPROVAL',
-    }),
-    getApprovedWhatsAppTemplates: jest.fn().mockResolvedValue([
+    })),
+    getApprovedWhatsAppTemplates: jest.fn(async () => [
       { id: 1, name: 'approved_template', whatsappStatus: 'APPROVED' },
     ]),
-    duplicate: jest.fn().mockResolvedValue({
+    duplicate: jest.fn(async () => ({
       id: 2,
       name: 'test_template_copy',
       displayName: 'Test Template Copy',
-    }),
+    })),
     previewTemplate: jest.fn().mockReturnValue({
       header: undefined,
       body: 'Hello John, check out our offer!',
       footer: undefined,
     }),
   },
+}));
+
+jest.mock('@src/services/whatsappSimulatorService', () => ({
+  scheduleTemplateApproval: jest.fn(async () => undefined),
 }));
 
 describe('TemplateController', () => {
@@ -96,7 +100,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 409 if template name already exists', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getByName.mockResolvedValueOnce(sampleTemplate());
 
       const req = createAuthenticatedRequest(1, 'ADMIN', 1, {
@@ -144,7 +148,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 404 if template not found', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(null);
 
       const req = createMockRequest({ params: { id: '999' } });
@@ -170,7 +174,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 404 if template not found', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(null);
 
       const req = createMockRequest({
@@ -196,7 +200,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 404 if template not found', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(null);
 
       const req = createMockRequest({ params: { id: '999' } });
@@ -210,7 +214,7 @@ describe('TemplateController', () => {
 
   describe('submitTemplateForApproval', () => {
     it('should submit template for approval', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(sampleTemplate());
 
       const req = createMockRequest({
@@ -225,7 +229,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 400 if template is not WHATSAPP type', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(sampleTemplate({ type: 'EMAIL' }));
 
       const req = createMockRequest({
@@ -240,7 +244,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 400 if already pending approval', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(
         sampleTemplate({ whatsappStatus: 'PENDING_APPROVAL' })
       );
@@ -294,7 +298,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 409 if new name already exists', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getByName.mockResolvedValueOnce(sampleTemplate());
 
       const req = createMockRequest({
@@ -311,7 +315,7 @@ describe('TemplateController', () => {
 
   describe('previewTemplate', () => {
     it('should return template preview', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(sampleTemplate());
 
       const req = createMockRequest({
@@ -331,7 +335,7 @@ describe('TemplateController', () => {
     });
 
     it('should return 404 if template not found', async () => {
-      const { templateService } = require('../../src/services/crm/templateService');
+      const { templateService } = require('@src/services/crm/templateService');
       templateService.getById.mockResolvedValueOnce(null);
 
       const req = createMockRequest({

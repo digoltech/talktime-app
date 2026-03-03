@@ -7,7 +7,7 @@
 
 import type { Request, Response } from 'express';
 
-import { prisma } from '../configs/database';
+import { applyDeliveryStatusByMessageId } from '../services/whatsappStatusService';
 import type { GupShupWebhookEvent } from '../workers/gupshup/gupshupTypes';
 
 export const handleWebhook = async (req: Request, res: Response): Promise<void> => {
@@ -46,7 +46,7 @@ export const handleWebhook = async (req: Request, res: Response): Promise<void> 
 // But if they require GET verification, we can add it. typically they don't.
 
 async function processStatusUpdate(event: GupShupWebhookEvent): Promise<void> {
-    const messageId = event.externalId || event.id; // GupShup uses 'id' or 'externalId'
+    const messageId = event.externalId || (event as GupShupWebhookEvent & { id?: string }).id;
     if (!messageId) return;
     
     // Status mapping
@@ -62,97 +62,21 @@ async function processStatusUpdate(event: GupShupWebhookEvent): Promise<void> {
     // Normalize status string (GupShup sends uppercased usually)
     const rawStatus = (event.status || '').toUpperCase();
     
-    // GupShup's 'id' maps to our 'messageId' column which we stored when sending.
-    // Important: 'externalId' in webhook usually matches the 'messageId' returned by send API.
-    
-    const log = await prisma.whatsAppMessageLog.findFirst({
-        where: { messageId: messageId }
-    });
-    
-    if (!log) {
-        console.warn(`Message log not found for GupShup ID: ${messageId}`);
+    const newStatus = statusMap[rawStatus];
+    const timestamp = new Date(event.timestamp || Date.now());
+
+    if (!newStatus || newStatus === 'PENDING') {
         return;
     }
-    
-    const newStatus = statusMap[rawStatus] || log.status;
-    const timestamp = new Date(event.timestamp || Date.now());
-    
-    const updateData: any = {
-        status: newStatus
-    };
-    
-    if (newStatus === 'DELIVERED') updateData.deliveredAt = timestamp;
-    if (newStatus === 'READ') updateData.readAt = timestamp;
-    if (newStatus === 'FAILED') {
-        updateData.failedAt = timestamp;
-        updateData.failureReason = JSON.stringify(event.cause || 'Unknown failure');
+
+    const applied = await applyDeliveryStatusByMessageId(
+      messageId,
+      newStatus,
+      timestamp,
+      event.cause ? JSON.stringify(event.cause) : undefined
+    );
+
+    if (!applied) {
+        console.warn(`Message log not found for GupShup ID: ${messageId}`);
     }
-    
-    await prisma.whatsAppMessageLog.update({
-        where: { id: log.id },
-        data: updateData
-    });
-    
-    // Update campaign recipient
-    if (log.campaignId) {
-        await updateCampaignRecipientStatus(log.campaignId, log.customerId, newStatus, timestamp);
-        await updateCampaignCounters(log.campaignId, newStatus);
-    }
-}
-
-async function updateCampaignRecipientStatus(
-  campaignId: number,
-  customerId: number,
-  status: string,
-  timestamp: Date
-): Promise<void> {
-  const updateData: Record<string, unknown> = {};
-
-  switch (status) {
-    case 'DELIVERED':
-      updateData.deliveryStatus = 'DELIVERED';
-      updateData.deliveredAt = timestamp;
-      break;
-    case 'READ':
-      updateData.deliveryStatus = 'READ';
-      updateData.readAt = timestamp;
-      break;
-    case 'FAILED':
-      updateData.deliveryStatus = 'FAILED';
-      updateData.status = 'FAILED';
-      break;
-  }
-
-  if (Object.keys(updateData).length > 0) {
-    await prisma.campaignRecipient.updateMany({
-      where: {
-        campaignId,
-        customerId,
-      },
-      data: updateData,
-    });
-  }
-}
-
-async function updateCampaignCounters(campaignId: number, status: string): Promise<void> {
-  switch (status) {
-    case 'DELIVERED':
-      await prisma.campaign.update({
-        where: { id: campaignId },
-        data: { deliveredCount: { increment: 1 } },
-      });
-      break;
-    case 'READ':
-      await prisma.campaign.update({
-        where: { id: campaignId },
-        data: { readCount: { increment: 1 } },
-      });
-      break;
-    case 'FAILED':
-      await prisma.campaign.update({
-        where: { id: campaignId },
-        data: { failedCount: { increment: 1 } },
-      });
-      break;
-  }
 }

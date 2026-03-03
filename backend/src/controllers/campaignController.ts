@@ -27,6 +27,7 @@ import {
   paginatedResponse,
 } from '../utils/apiResponse';
 import { buildExportPayload } from '../utils/exportFile';
+import { processPendingMessages } from '../services/whatsappSimulatorService';
 import { queueCampaignMessages } from '../workers/gupshup/gupshupDispatcher';
 
 export const createCampaign = async (req: Request, res: Response): Promise<void> => {
@@ -318,8 +319,14 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
       where: { id: campaignId },
       include: {
         messageTemplate: true,
-        _count: {
-          select: { recipients: true },
+        recipients: {
+          where: {
+            status: 'PENDING',
+            isActive: true,
+          },
+          select: {
+            customerId: true,
+          },
         },
       },
     });
@@ -334,7 +341,7 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
       return;
     }
 
-    if (campaign._count.recipients === 0) {
+    if (campaign.recipients.length === 0) {
       badRequestResponse(res, 'Campaign has no recipients. Add recipients first.');
       return;
     }
@@ -361,15 +368,31 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
       effectiveStoreId
     );
 
+    if (campaign.recipients.length > 0) {
+      await prisma.customerActivity.createMany({
+        data: campaign.recipients.map((recipient) => ({
+          customerId: recipient.customerId,
+          activityType: 'CAMPAIGN_WHATSAPP_QUEUED',
+          entity: 'Campaign',
+          entityId: campaignId,
+          description: `Queued WhatsApp campaign: ${campaign.title}`,
+        })),
+      });
+    }
+
+    void processPendingMessages().catch((error) => {
+      console.error(`Failed to process simulated WhatsApp messages for campaign ${campaignId}:`, error);
+    });
+
     successResponse(
       res,
       {
         campaignId,
         queuedCount,
         status: 'SENDING',
-        message: 'Campaign messages queued for WhatsApp delivery',
+        message: 'Campaign messages queued for simulated WhatsApp delivery',
       },
-      `${queuedCount} messages queued for WhatsApp delivery`
+      `${queuedCount} messages queued for simulated WhatsApp delivery`
     );
   } catch (error) {
     errorResponse(res, 'Failed to send campaign via WhatsApp', 500, 'INTERNAL_ERROR', error as Error);

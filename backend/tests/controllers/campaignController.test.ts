@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Campaign Controller Tests
-import * as campaignController from '../../src/controllers/campaignController';
+import { jest } from '@jest/globals';
+
+import * as campaignController from '@src/controllers/campaignController';
 import { prismaMock } from '../setup';
 import {
   createMockRequest,
@@ -10,58 +12,67 @@ import {
 } from '../utils/testHelpers';
 
 // Mock campaign service
-jest.mock('../../src/services/crm/campaignService', () => ({
-  createCampaignService: jest.fn().mockResolvedValue({
+jest.mock('@src/services/crm/campaignService', () => ({
+  createCampaignService: jest.fn(async () => ({
     id: 1,
     title: 'Test Campaign',
     message: 'Test message',
-  }),
-  listCampaignsService: jest.fn().mockResolvedValue({
+  })),
+  listCampaignsService: jest.fn(async () => ({
     campaigns: [{ id: 1, title: 'Campaign 1' }],
     total: 1,
     page: 1,
     limit: 15,
-  }),
-  getCampaignByIdService: jest.fn().mockResolvedValue({
+  })),
+  getCampaignByIdService: jest.fn(async () => ({
     id: 1,
     title: 'Test Campaign',
     recipients: [{ id: 1, status: 'SENT' }],
-  }),
-  addRecipientsService: jest.fn().mockResolvedValue({ added: 5 }),
-  sendCampaignService: jest.fn().mockResolvedValue({ sentCount: 10 }),
-  deleteCampaignService: jest.fn().mockResolvedValue(true),
+  })),
+  addRecipientsService: jest.fn(async () => ({ added: 5 })),
+  sendCampaignService: jest.fn(async () => ({ sentCount: 10 })),
+  deleteCampaignService: jest.fn(async () => true),
 }));
 
 // Mock customer filter service
-jest.mock('../../src/services/crm/customerFilterService', () => ({
-  filterCustomers: jest.fn().mockResolvedValue({
+jest.mock('@src/services/crm/customerFilterService', () => ({
+  filterCustomers: jest.fn(async () => ({
     customers: [
       { id: 1, name: 'Customer 1', phoneNumber: '9876543210', role: 'CUSTOMER', tags: [] },
       { id: 2, name: 'Customer 2', phoneNumber: '9876543211', role: 'CUSTOMER', tags: [] },
     ],
     totalCount: 2,
     filter: {},
-  }),
-  previewFilterCount: jest.fn().mockResolvedValue({
+  })),
+  previewFilterCount: jest.fn(async () => ({
     count: 50,
     filter: { cities: ['Mumbai'] },
-  }),
-  getFilterOptions: jest.fn().mockResolvedValue({
+  })),
+  getFilterOptions: jest.fn(async () => ({
     cities: ['Mumbai', 'Delhi'],
     states: ['Maharashtra', 'Delhi'],
     districts: [],
     tags: ['VIP', 'New'],
     leadStatuses: ['NEW', 'CONTACTED'],
-  }),
-  addFilteredCustomersToCampaign: jest.fn().mockResolvedValue({
+  })),
+  addFilteredCustomersToCampaign: jest.fn(async () => ({
     added: 45,
     skipped: 5,
-  }),
+  })),
 }));
 
-// Mock WhatsApp dispatcher
-jest.mock('../../src/workers/whatsapp/whatsappDispatcher', () => ({
-  queueCampaignMessages: jest.fn().mockResolvedValue(50),
+// Mock WhatsApp queue dispatcher
+jest.mock('@src/workers/gupshup/gupshupDispatcher', () => ({
+  queueCampaignMessages: jest.fn(async () => 50),
+}));
+
+jest.mock('@src/services/whatsappSimulatorService', () => ({
+  processPendingMessages: jest.fn(async () => ({
+    total: 50,
+    sent: 50,
+    failed: 0,
+    errors: [],
+  })),
 }));
 
 describe('CampaignController', () => {
@@ -310,7 +321,7 @@ describe('CampaignController', () => {
       prismaMock.campaign.findUnique.mockResolvedValue({
         ...sampleCampaign(),
         messageTemplate: { whatsappTemplateName: 'test_template' },
-        _count: { recipients: 50 },
+        recipients: [{ customerId: 1 }, { customerId: 2 }],
       } as any);
 
       await campaignController.sendCampaignViaWhatsApp(req as any, res as any);
@@ -355,7 +366,7 @@ describe('CampaignController', () => {
       prismaMock.campaign.findUnique.mockResolvedValue({
         ...sampleCampaign(),
         messageTemplate: { whatsappTemplateName: 'test_template' },
-        _count: { recipients: 0 },
+        recipients: [],
       } as any);
 
       await campaignController.sendCampaignViaWhatsApp(req as any, res as any);
@@ -372,7 +383,7 @@ describe('CampaignController', () => {
       prismaMock.campaign.findUnique.mockResolvedValue({
         ...sampleCampaign({ whatsappTemplateName: null }),
         messageTemplate: null,
-        _count: { recipients: 50 },
+        recipients: [{ customerId: 1 }],
       } as any);
 
       await campaignController.sendCampaignViaWhatsApp(req as any, res as any);
@@ -389,7 +400,7 @@ describe('CampaignController', () => {
       prismaMock.campaign.findUnique.mockResolvedValue({
         ...sampleCampaign({ status: 'SENDING' }),
         messageTemplate: { whatsappTemplateName: 'test_template' },
-        _count: { recipients: 50 },
+        recipients: [{ customerId: 1 }],
       } as any);
 
       await campaignController.sendCampaignViaWhatsApp(req as any, res as any);
