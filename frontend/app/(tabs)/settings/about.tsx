@@ -24,7 +24,7 @@ export default function AboutScreen() {
 
   return (
     <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6" showsVerticalScrollIndicator={false}>
-      <CommonHeader title="About" description="Version and app information" showBackButton />
+      {/* <CommonHeader title="About" description="Version and app information" showBackButton /> */}
       {/* Brand Header */}
       <View className="items-center mb-10">
         <View className="w-24 h-24 bg-white dark:bg-gray-900 rounded-3xl items-center justify-center shadow-sm border border-gray-200 dark:border-gray-800 mb-6">

@@ -69,7 +69,7 @@ export default function NotificationsScreen() {
 
   return (
     <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6">
-      <CommonHeader title="Notifications" description="Manage alerts and sounds" showBackButton />
+      {/* <CommonHeader title="Notifications" description="Manage alerts and sounds" showBackButton /> */}
       <View className="bg-white dark:bg-gray-900 rounded-2xl px-5 py-2 shadow-sm border border-gray-100 dark:border-gray-800 mb-6">
         <ToggleItem
           title="Allow Notifications"

@@ -80,7 +80,7 @@ export default function TermsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
-        <CommonHeader title="Terms & Conditions" description="Rules for using TalkTime" showBackButton />
+        {/* <CommonHeader title="Terms & Conditions" description="Rules for using TalkTime" showBackButton /> */}
         {/* Banner */}
 
         {/* Sections */}

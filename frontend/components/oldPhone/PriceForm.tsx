@@ -1,6 +1,7 @@
 import { Card } from '@/components/ui/Kit';
 import { Text, TextInput, useColorScheme } from 'react-native';
 import type { OldPhoneFormData } from '@/types/oldPhone.types';
+import OldPhoneImageField from '@/components/oldPhone/OldPhoneImageField';
 
 export default function PriceStep({
   value,
@@ -23,6 +24,13 @@ export default function PriceStep({
         value={value.cashifyPrice || ''}
         onChangeText={t => setField('cashifyPrice', t)}
         keyboardType="numeric"
+      />
+      <OldPhoneImageField
+        label="Purchase Receipt / Invoice"
+        helperText="Optional: attach the purchase receipt image before saving this phone."
+        value={typeof value.purchaseReceipt === 'string' ? value.purchaseReceipt : undefined}
+        onChange={(uri) => setField('purchaseReceipt', uri)}
+        onClear={() => setField('purchaseReceipt', '')}
       />
     </Card>
   );

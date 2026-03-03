@@ -160,7 +160,7 @@ export default function HelpScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
-        <CommonHeader title="Help Center" description="FAQs and support" showBackButton />
+        {/* <CommonHeader title="Help Center" description="FAQs and support" showBackButton /> */}
         {/* Hero banner */}
         <View className="bg-white dark:bg-gray-800 px-6 pt-8 pb-4">
           {/* Search */}

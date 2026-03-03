@@ -158,7 +158,7 @@ export function toApiPayload(form: OldPhoneFormData, opts?: { stringifyNested?: 
     storeId: Number(form.storeId),
 
     purchaseReceipt: Array.isArray(form.purchaseReceipt)
-      ? form.purchaseReceipt.join(',')
+      ? form.purchaseReceipt.find((uri) => !!uri?.trim())
       : form.purchaseReceipt || undefined,
     paymentProof: form.paymentProof || undefined,
   };

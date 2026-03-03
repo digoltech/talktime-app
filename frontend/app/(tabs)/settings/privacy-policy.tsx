@@ -62,7 +62,7 @@ export default function PrivacyPolicyScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
-        <CommonHeader title="Privacy Policy" description="How we collect and use your data" showBackButton />
+        {/* <CommonHeader title="Privacy Policy" description="How we collect and use your data" showBackButton /> */}
         
 
         {/* Sections */}

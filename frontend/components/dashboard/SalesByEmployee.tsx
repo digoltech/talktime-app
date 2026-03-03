@@ -9,7 +9,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
-  FlatList,
 } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { PieChart } from 'react-native-chart-kit';
@@ -287,18 +286,16 @@ export const SalesByEmployee = () => {
             paddingLeft="20"
             absolute
           />
-          <FlatList
-            data={allEmployees}
-            keyExtractor={item => item.employeeId.toString()}
-            renderItem={({ item }) => (
+          <View>
+            {allEmployees.map(item => (
               <View className="mt-4 p-4 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-100 dark:border-gray-700">
                 <Text className="text-base font-bold text-gray-900 dark:text-white">{item.employeeName}</Text>
                 <Text className="text-sm text-gray-500 dark:text-gray-400">Sales: {item.totalSales}</Text>
                 <Text className="text-sm text-gray-500 dark:text-gray-400">Revenue: {currency(item.totalRevenue)}</Text>
                 <Text className="text-sm text-gray-500 dark:text-gray-400">Quantity: {item.totalQuantity}</Text>
               </View>
-            )}
-          />
+            ))}
+          </View>
         </ScrollView>
       ) : (
         <View className="px-5 py-8 items-center">

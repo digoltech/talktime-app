@@ -6,7 +6,7 @@ import { useColorScheme } from 'nativewind';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
-import type { OldPhoneFormData as FormData } from '@/types/oldPhone.types';
+import { toApiPayload, type OldPhoneFormData as FormData } from '@/types/oldPhone.types';
 import { useWizard, StepConfig } from '@/components/wizard/useWizard';
 import { Button } from '@/components/ui/Button';
 
@@ -119,11 +119,7 @@ export default function AddOldPhone() {
   const onSubmit = async (payload: FormData) => {
     try {
       const body = {
-        ...payload,
-        cashifyPrice: payload.cashifyPrice ? Number(payload.cashifyPrice) : undefined,
-        basePrice: payload.basePrice ? Number(payload.basePrice) : undefined,
-        customerId: payload.customerId ? Number(payload.customerId) : undefined,
-        storeId: Number(payload.storeId),
+        ...toApiPayload(payload),
         cashifyForm1: payload.cashifyForm1 || undefined,
         cashifyForm2: payload.cashifyForm2 || undefined,
         cashifyForm3: payload.cashifyForm3 || undefined,

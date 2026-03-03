@@ -2,7 +2,7 @@ import { useColorScheme } from 'nativewind';
 import { FontAwesome } from '@expo/vector-icons';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ScrollView, Pressable, View, Text, Modal, ActivityIndicator, TextInput } from 'react-native';
+import { ScrollView, Pressable, View, Text, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import { CustomerFormData, CustomerRole, CustomerDetails } from '@/types/customer.types';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 export default function EditCustomer() {
   const [customer, setCustomer] = useState<CustomerDetails | null>(null);
@@ -313,32 +314,13 @@ export default function EditCustomer() {
           </View>
         </View>
       </ScrollView>
-      <Modal
-        animationType="fade"
-        transparent={true}
+      <DeleteConfirmationModal
         visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View className="flex-1 justify-center items-center bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-11/12 max-w-md">
-            <Text className="text-2xl font-bold text-gray-900 dark:text-white mb-4 text-center">Confirm Deletion</Text>
-            <Text className="text-gray-600 dark:text-gray-400 mb-6 text-center">
-              Are you sure you want to delete this customer? This action is irreversible.
-            </Text>
-            <View className="flex-row justify-between">
-              <Pressable
-                className="flex-1 mr-2 bg-gray-200 dark:bg-gray-700 rounded-xl p-3 shadow-sm"
-                onPress={() => setModalVisible(false)}
-              >
-                <Text className="text-center text-gray-900 dark:text-gray-200 font-semibold">Cancel</Text>
-              </Pressable>
-              <Pressable className="flex-1 ml-2 bg-red-600 rounded-xl p-3 shadow-sm" onPress={confirmDelete}>
-                <Text className="text-center text-white font-semibold">Delete</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title="Confirm Customer Deletion"
+        message="Are you sure you want to delete this customer? This action is irreversible."
+        onCancel={() => setModalVisible(false)}
+        onConfirm={confirmDelete}
+      />
     </SafeAreaView>
   );
 }

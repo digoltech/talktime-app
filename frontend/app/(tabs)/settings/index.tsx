@@ -63,8 +63,6 @@ const Settings = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 100 }}
       >
-        <CommonHeader title="Settings" description="Customize your app experience" />
-
         {/* Preferences Section */}
         <View className="mx-4 mb-6">
           <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3 px-1 tracking-wide uppercase">

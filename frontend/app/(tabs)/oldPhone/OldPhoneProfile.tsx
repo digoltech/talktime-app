@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, Text, ActivityIndicator, ScrollView, Image, Pressable } from 'react-native';
+import { View, Text, ActivityIndicator, ScrollView, Image, Pressable, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
@@ -45,6 +45,12 @@ interface OldPhone {
   boughtBy: { id: number; name: string } | null;
   customer: { id: number; name: string } | null;
 }
+
+const parseDocumentUris = (documentValue: string | null) =>
+  (documentValue || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 /** Routes (adjust if your app uses different paths) */
 const CUSTOMER_PROFILE_ROUTE = '/(tabs)/sales/customers/CustomerProfile';
@@ -186,6 +192,7 @@ export default function OldPhoneProfile() {
   const [loading, setLoading] = useState(true);
   const [pricingModalVisible, setPricingModalVisible] = useState(false);
   const [purchaseModalVisible, setPurchaseModalVisible] = useState(false);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
@@ -648,33 +655,41 @@ export default function OldPhoneProfile() {
             <SectionHeader title="Receipts & Proofs" icon="file-text-o" />
             <InfoCard noPadding>
               <View className="px-6 py-4">
-                {phone.purchaseReceipt && (
-                  <Pressable
-                    className="flex-row items-center justify-between py-3 border-b border-gray-100 dark:border-gray-700"
-                    onPress={() => {
-                      /* Open receipt */
-                    }}
-                  >
-                    <View className="flex-row items-center">
+                {parseDocumentUris(phone.purchaseReceipt).length > 0 && (
+                  <View className="py-3 border-b border-gray-100 dark:border-gray-700">
+                    <View className="flex-row items-center mb-3">
                       <FontAwesome name="file-text" size={20} color="#8b5cf6" />
                       <Text className="text-base text-gray-900 dark:text-white ml-3">Purchase Receipt</Text>
                     </View>
-                    <FontAwesome name="chevron-right" size={16} color="#9ca3af" />
-                  </Pressable>
+                    <View className="flex-row flex-wrap gap-3">
+                      {parseDocumentUris(phone.purchaseReceipt).map((uri, index) => (
+                        <Pressable key={`${uri}-${index}`} onPress={() => setPreviewImageUri(uri)}>
+                          <Image
+                            source={{ uri }}
+                            className="w-24 h-24 rounded-xl border border-gray-200 dark:border-gray-700"
+                          />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
                 )}
-                {phone.paymentProof && (
-                  <Pressable
-                    className="flex-row items-center justify-between py-3"
-                    onPress={() => {
-                      /* Open proof */
-                    }}
-                  >
-                    <View className="flex-row items-center">
+                {parseDocumentUris(phone.paymentProof).length > 0 && (
+                  <View className="py-3">
+                    <View className="flex-row items-center mb-3">
                       <FontAwesome name="credit-card" size={20} color="#10b981" />
                       <Text className="text-base text-gray-900 dark:text-white ml-3">Payment Proof</Text>
                     </View>
-                    <FontAwesome name="chevron-right" size={16} color="#9ca3af" />
-                  </Pressable>
+                    <View className="flex-row flex-wrap gap-3">
+                      {parseDocumentUris(phone.paymentProof).map((uri, index) => (
+                        <Pressable key={`${uri}-${index}`} onPress={() => setPreviewImageUri(uri)}>
+                          <Image
+                            source={{ uri }}
+                            className="w-24 h-24 rounded-xl border border-gray-200 dark:border-gray-700"
+                          />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
                 )}
               </View>
             </InfoCard>
@@ -745,6 +760,26 @@ export default function OldPhoneProfile() {
           isDark={isDark}
         />
       )}
+      <Modal visible={!!previewImageUri} transparent animationType="fade" onRequestClose={() => setPreviewImageUri(null)}>
+        <Pressable
+          className="flex-1 bg-black/90 items-center justify-center px-4"
+          onPress={() => setPreviewImageUri(null)}
+        >
+          <Pressable
+            className="absolute top-14 right-6 z-10 w-10 h-10 rounded-full bg-white/20 items-center justify-center"
+            onPress={() => setPreviewImageUri(null)}
+          >
+            <FontAwesome name="times" size={20} color="#fff" />
+          </Pressable>
+          {previewImageUri ? (
+            <Image
+              source={{ uri: previewImageUri }}
+              className="w-full h-[70%]"
+              resizeMode="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </ScrollView>
   );
 }

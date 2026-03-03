@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import type { Lead, LeadIntelligence } from '@/types/crm/lead.types';
 import type { Customer } from '@/types/customer.types';
@@ -11,6 +11,7 @@ import leadsService from '@/services/crm/leads.service';
 import customersService from '@/services/crm/customers.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 const statuses = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 
@@ -28,6 +29,7 @@ export default function LeadProfileScreen() {
   const [customerLoading, setCustomerLoading] = useState(false);
   const [intelligence, setIntelligence] = useState<LeadIntelligence | null>(null);
   const [actingRecommendationId, setActingRecommendationId] = useState<number | null>(null);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
 
   const load = async () => {
     if (!accessToken || !id) return;
@@ -88,22 +90,19 @@ export default function LeadProfileScreen() {
 
   const deleteLead = () => {
     if (!accessToken || !id) return;
-    Alert.alert('Delete Lead', 'This will remove the lead permanently from active CRM flow.', [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        style: 'destructive',
-        text: 'Delete',
-        onPress: async () => {
-          try {
-            await leadsService.remove(id, { accessToken });
-            notifySuccess('Lead deleted');
-            router.replace('/(tabs)/crm/leads' as any);
-          } catch (error) {
-            notifyError(error, { title: 'Failed to delete lead' });
-          }
-        },
-      },
-    ]);
+    setDeleteModalVisible(true);
+  };
+
+  const confirmDeleteLead = async () => {
+    if (!accessToken || !id) return;
+    try {
+      await leadsService.remove(id, { accessToken });
+      notifySuccess('Lead deleted');
+      setDeleteModalVisible(false);
+      router.replace('/(tabs)/crm/leads' as any);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to delete lead' });
+    }
   };
 
   const recomputeScore = async () => {
@@ -388,6 +387,13 @@ export default function LeadProfileScreen() {
           </>
         )}
       </ScrollView>
+      <DeleteConfirmationModal
+        visible={deleteModalVisible}
+        title="Confirm Lead Deletion"
+        message="Are you sure you want to delete this lead? This action is irreversible."
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={confirmDeleteLead}
+      />
     </View>
   );
 }

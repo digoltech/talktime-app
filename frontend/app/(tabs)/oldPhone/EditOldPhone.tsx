@@ -2,14 +2,16 @@ import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, Text, ActivityIndicator, ScrollView, Pressable, TextInput, Modal } from 'react-native';
+import { View, Text, ActivityIndicator, ScrollView, Pressable, TextInput, Modal, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import * as z from 'zod';
 import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import OldPhoneImageField from '@/components/oldPhone/OldPhoneImageField';
 
 export const updateOldPhoneBodySchema = z.object({
   imei: z.string().max(15, 'IMEI is too long').optional(),
@@ -44,6 +46,24 @@ export const updatePricingBodySchema = z.object({
 
 type OldPhoneFormData = z.infer<typeof updateOldPhoneBodySchema>;
 type PricingFormData = z.infer<typeof updatePricingBodySchema>;
+
+const toOptionalNumber = (value: unknown) => {
+  if (value === '' || value === null || value === undefined) {
+    return undefined;
+  }
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const normalizeReceiptValue = (value: unknown) => {
+  if (Array.isArray(value)) {
+    return value.find((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  }
+  if (typeof value === 'string') {
+    return value.trim() || undefined;
+  }
+  return undefined;
+};
 
 interface OldPhone {
   id: number;
@@ -246,6 +266,7 @@ export default function EditOldPhoneProfile() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pricingModalVisible, setPricingModalVisible] = useState(false);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
@@ -315,19 +336,82 @@ export default function EditOldPhoneProfile() {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const handlePhotoPick = async (fromCamera: boolean) => {
+    const result = fromCamera
+      ? await ImagePicker.launchCameraAsync({ quality: 1 })
+      : await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsMultipleSelection: !fromCamera,
+          quality: 1,
+        });
+
+    if (!result.canceled) {
+      const photoUris = result.assets.map(asset => asset.uri);
+      setFormData(prev => ({
+        ...prev,
+        photos: fromCamera ? [...(prev.photos || []), photoUris[0]] : [...(prev.photos || []), ...photoUris],
+      }));
+    }
+  };
+
+  const handleRemovePhoto = (photoIndex: number) => {
+    setFormData(prev => ({
+      ...prev,
+      photos: (prev.photos || []).filter((_, index) => index !== photoIndex),
+    }));
+  };
+
+  const clearDocument = (field: 'purchaseReceipt' | 'paymentProof') => {
+    setFormData(prev => ({ ...prev, [field]: '' }));
+  };
+
   const handleSave = async () => {
     try {
-      console.log('Submitting form data:', formData); // Debug log
       setSaving(true);
-      const validationResult = updateOldPhoneBodySchema.safeParse(formData);
+      const normalizedCustomerId = toOptionalNumber(formData.customerId);
+      const normalizedFormData = {
+        imei: formData.imei?.trim() || undefined,
+        brand: formData.brand?.trim() || undefined,
+        model: formData.model?.trim() || undefined,
+        color: formData.color?.trim() || undefined,
+        storage: formData.storage?.trim() || undefined,
+        ram: formData.ram?.trim() || undefined,
+        condition: formData.condition?.trim() || undefined,
+        photos: formData.photos,
+        cashifyForm1: formData.cashifyForm1,
+        cashifyForm2: formData.cashifyForm2,
+        cashifyForm3: formData.cashifyForm3,
+        cashifyForm4: formData.cashifyForm4,
+        cashifyPrice: toOptionalNumber(formData.cashifyPrice),
+        customerId: normalizedCustomerId ?? null,
+        accessories: formData.accessories,
+        basePrice: toOptionalNumber(pricingData.basePrice),
+        storeId: toOptionalNumber(formData.storeId),
+        purchaseReceipt: normalizeReceiptValue(formData.purchaseReceipt),
+        paymentProof: typeof formData.paymentProof === 'string' ? formData.paymentProof.trim() || undefined : undefined,
+        comment: formData.comment?.trim() || undefined,
+      };
+
+      const validationResult = updateOldPhoneBodySchema.safeParse(normalizedFormData);
       if (!validationResult.success) {
         notifyError(validationResult.error.errors[0].message, { title: 'Validation Error' });
         return;
       }
 
-      await api.patch(`/oldPhones/${id}`, formData, {
+      const response = await api.patch(`/oldPhones/${id}`, validationResult.data, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
+      if (response.data?.oldPhone) {
+        setPhone(prev =>
+          prev
+            ? {
+                ...prev,
+                ...validationResult.data,
+                ...response.data.oldPhone,
+              }
+            : prev,
+        );
+      }
       notifySuccess('Success', 'Phone details updated successfully');
       router.push('/(tabs)/oldPhone');
     } catch (error: any) {
@@ -360,10 +444,51 @@ export default function EditOldPhoneProfile() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
+      const updatedPricing = response.data?.oldPhone;
+
       setPricingData(prev => ({
         ...prev,
-        ...response.data,
+        ...(updatedPricing
+          ? {
+              basePrice: updatedPricing.basePrice ?? prev.basePrice,
+              cashifyPrice: updatedPricing.cashifyPrice ?? prev.cashifyPrice,
+              pricingMin:
+                updatedPricing.pricingMin !== null && updatedPricing.pricingMin !== undefined
+                  ? Number(updatedPricing.pricingMin)
+                  : prev.pricingMin,
+              pricingMax:
+                updatedPricing.pricingMax !== null && updatedPricing.pricingMax !== undefined
+                  ? Number(updatedPricing.pricingMax)
+                  : prev.pricingMax,
+              finalPurchasePrice:
+                updatedPricing.finalPurchasePrice !== null && updatedPricing.finalPurchasePrice !== undefined
+                  ? Number(updatedPricing.finalPurchasePrice)
+                  : prev.finalPurchasePrice,
+            }
+          : {}),
       }));
+      if (updatedPricing) {
+        setPhone(prev =>
+          prev
+            ? {
+                ...prev,
+                ...updatedPricing,
+                pricingMin:
+                  updatedPricing.pricingMin !== null && updatedPricing.pricingMin !== undefined
+                    ? String(updatedPricing.pricingMin)
+                    : prev.pricingMin,
+                pricingMax:
+                  updatedPricing.pricingMax !== null && updatedPricing.pricingMax !== undefined
+                    ? String(updatedPricing.pricingMax)
+                    : prev.pricingMax,
+                finalPurchasePrice:
+                  updatedPricing.finalPurchasePrice !== null && updatedPricing.finalPurchasePrice !== undefined
+                    ? String(updatedPricing.finalPurchasePrice)
+                    : prev.finalPurchasePrice,
+              }
+            : prev,
+        );
+      }
       setPricingModalVisible(false);
       notifySuccess('Success', 'Pricing updated successfully');
     } catch (error: any) {
@@ -443,7 +568,51 @@ export default function EditOldPhoneProfile() {
               editable
               onChangeText={text => handleInputChange('condition', text)}
             />
-            <InfoRow label="Photos" value={formData.photos?.join(', ') || 'N/A'} editable={false} />
+            <View className="py-3 border-b border-gray-100 dark:border-gray-700">
+              <Text className="text-sm text-gray-500 dark:text-gray-400 mb-3">Photos</Text>
+              <View className="flex-row gap-2 mb-3">
+                <View className="flex-1">
+                  <Button
+                    title="Add Photo"
+                    icon="camera"
+                    variant="primary"
+                    size="small"
+                    onPress={() => handlePhotoPick(true)}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Button
+                    title="Upload"
+                    icon="image"
+                    variant="success"
+                    size="small"
+                    onPress={() => handlePhotoPick(false)}
+                  />
+                </View>
+              </View>
+              {formData.photos && formData.photos.length > 0 ? (
+                <View className="flex-row flex-wrap gap-3">
+                  {formData.photos.map((photo, index) => (
+                    <View key={`${photo}-${index}`} className="relative">
+                      <Pressable onPress={() => setPreviewImageUri(photo)}>
+                        <Image
+                          source={{ uri: photo }}
+                          className="w-20 h-20 rounded-xl border border-gray-200 dark:border-gray-700"
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => handleRemovePhoto(index)}
+                        className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 items-center justify-center"
+                      >
+                        <FontAwesome name="times" size={12} color="#fff" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text className="text-xs text-gray-500 dark:text-gray-400">No photos selected</Text>
+              )}
+            </View>
             <InfoRow
               label="Cashify Price"
               value={pricingData.cashifyPrice ? `₹${pricingData.cashifyPrice}` : 'N/A'}
@@ -496,18 +665,22 @@ export default function EditOldPhoneProfile() {
               editable
               onChangeText={text => handleInputChange('storeId', text)}
             />
-            <InfoRow
-              label="Purchase Receipt"
-              value={formData.purchaseReceipt || ''}
-              editable
-              onChangeText={text => handleInputChange('purchaseReceipt', text)}
-            />
-            <InfoRow
-              label="Payment Proof"
-              value={formData.paymentProof || ''}
-              editable
-              onChangeText={text => handleInputChange('paymentProof', text)}
-            />
+            <View className="py-3 border-b border-gray-100 dark:border-gray-700">
+              <OldPhoneImageField
+                label="Purchase Receipt"
+                value={typeof formData.purchaseReceipt === 'string' ? formData.purchaseReceipt : undefined}
+                onChange={(uri) => setFormData(prev => ({ ...prev, purchaseReceipt: uri }))}
+                onClear={() => clearDocument('purchaseReceipt')}
+              />
+            </View>
+            <View className="py-3 border-b border-gray-100 dark:border-gray-700">
+              <OldPhoneImageField
+                label="Payment Proof"
+                value={typeof formData.paymentProof === 'string' ? formData.paymentProof : undefined}
+                onChange={(uri) => setFormData(prev => ({ ...prev, paymentProof: uri }))}
+                onClear={() => clearDocument('paymentProof')}
+              />
+            </View>
             <InfoRow
               label="Comment"
               value={formData.comment || ''}
@@ -538,6 +711,22 @@ export default function EditOldPhoneProfile() {
           onSave={handlePricingSave}
           saving={saving}
         />
+        <Modal visible={!!previewImageUri} transparent animationType="fade" onRequestClose={() => setPreviewImageUri(null)}>
+          <Pressable
+            className="flex-1 bg-black/90 items-center justify-center px-4"
+            onPress={() => setPreviewImageUri(null)}
+          >
+            <Pressable
+              className="absolute top-14 right-6 z-10 w-10 h-10 rounded-full bg-white/20 items-center justify-center"
+              onPress={() => setPreviewImageUri(null)}
+            >
+              <FontAwesome name="times" size={20} color="#fff" />
+            </Pressable>
+            {previewImageUri ? (
+              <Image source={{ uri: previewImageUri }} className="w-full h-[70%]" resizeMode="contain" />
+            ) : null}
+          </Pressable>
+        </Modal>
       </SafeAreaView>
     </ScrollView>
   );

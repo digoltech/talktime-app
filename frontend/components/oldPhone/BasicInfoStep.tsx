@@ -222,28 +222,6 @@ export default function BasicInfoStep({
         </Section>
 
         <Section title="Documents" subtitle="Receipt & payment proof">
-          {/* Purchase Receipt */}
-          <View className="mb-6">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">
-              Purchase Receipt / Invoice (optional)
-            </Text>
-            <Pressable
-              onPress={() => takePhoto('purchaseReceipt')}
-              className="h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center mb-2"
-            >
-              <Text className="text-blue-800 dark:text-blue-100 font-medium">Take Photo</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => pickImage('purchaseReceipt')}
-              className="h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
-            >
-              <Text className="text-green-800 dark:text-green-100 font-medium">Upload from Gallery</Text>
-            </Pressable>
-            {value.purchaseReceipt && (
-              <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">Image selected</Text>
-            )}
-          </View>
-
           {/* Payment Proof */}
           <View className="mb-6">
             <Text className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">
@@ -270,20 +248,20 @@ export default function BasicInfoStep({
         <Section title="Upload Real Mobile Images" subtitle="Add multiple images of the mobile device">
           <View className="flex flex-row justify-between mb-6">
             <Pressable
-              onPress={() => takePhoto('purchaseReceipt', true)}
+              onPress={() => takePhoto('photos', true)}
               className="w-24 h-12 bg-blue-600 rounded-xl justify-center items-center mb-2"
             >
               <Text className="text-white font-bold">Take Photo</Text>
             </Pressable>
             <Pressable
-              onPress={() => pickImage('purchaseReceipt', true)}
+              onPress={() => pickImage('photos', true)}
               className="w-48 h-12 bg-green-600 rounded-xl justify-center items-center"
             >
               <Text className="text-white font-bold">Upload from Gallery</Text>
             </Pressable>
-            {(value.purchaseReceipt as string[])?.length > 0 && (
+            {value.photos?.length > 0 && (
               <Text className="text-xs text-gray-500 mt-2">
-                {(value.purchaseReceipt as string[]).length} images selected
+                {value.photos.length} images selected
               </Text>
             )}
           </View>

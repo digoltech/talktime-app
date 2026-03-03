@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ScrollView, Pressable, View, Text, ActivityIndicator, Modal } from 'react-native';
+import { ScrollView, Pressable, View, Text, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
@@ -357,47 +358,14 @@ export default function DiscountRequestProfile() {
         </Animated.View>
       </ScrollView>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
+      <DeleteConfirmationModal
         visible={deleteModalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setDeleteModalVisible(false)}
-      >
-        <View className="flex-1 bg-black/50 items-center justify-center px-5">
-          <Animated.View
-            entering={FadeInDown.duration(300)}
-            className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-md"
-          >
-            <View className="flex-row items-center gap-2 mb-4">
-              <FontAwesome name="exclamation-triangle" size={24} color={isDark ? '#f87171' : '#dc2626'} />
-              <Text className="text-lg font-bold text-gray-900 dark:text-white">Confirm Deletion</Text>
-            </View>
-            <Text className="text-sm text-gray-600 dark:text-gray-300 mb-6">
-              Are you sure you want to delete Discount Request #{id}? This action cannot be undone.
-            </Text>
-            <View className="flex-row justify-end gap-3">
-              <Pressable
-                onPress={() => setDeleteModalVisible(false)}
-                className="bg-gray-200 dark:bg-gray-700 rounded-xl py-3 px-5 active:opacity-70"
-              >
-                <Text className="text-gray-900 dark:text-white font-semibold">Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleDelete}
-                disabled={deleteLoading}
-                className="bg-red-600 dark:bg-red-500 rounded-xl py-3 px-5 active:opacity-70"
-              >
-                {deleteLoading ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text className="text-white font-semibold">Delete</Text>
-                )}
-              </Pressable>
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
+        title="Confirm Request Deletion"
+        message={`Are you sure you want to delete Discount Request #${id}? This action is irreversible.`}
+        loading={deleteLoading}
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={handleDelete}
+      />
 
       {/* Review Modal */}
       {isAdminOrManager && (

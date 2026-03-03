@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 export default function TemplateProfileScreen() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function TemplateProfileScreen() {
   const [previewText, setPreviewText] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
 
   const load = async () => {
     if (!accessToken || !id) return;
@@ -74,22 +76,19 @@ export default function TemplateProfileScreen() {
 
   const remove = () => {
     if (!accessToken || !id) return;
-    Alert.alert('Delete Template', 'This will delete the template from active CRM usage.', [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        style: 'destructive',
-        text: 'Delete',
-        onPress: async () => {
-          try {
-            await templatesService.remove(id, { accessToken });
-            notifySuccess('Template deleted');
-            router.replace('/(tabs)/crm/templates' as any);
-          } catch (error) {
-            notifyError(error, { title: 'Failed to delete template' });
-          }
-        },
-      },
-    ]);
+    setDeleteModalVisible(true);
+  };
+
+  const confirmRemove = async () => {
+    if (!accessToken || !id) return;
+    try {
+      await templatesService.remove(id, { accessToken });
+      notifySuccess('Template deleted');
+      setDeleteModalVisible(false);
+      router.replace('/(tabs)/crm/templates' as any);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to delete template' });
+    }
   };
 
   const preview = async () => {
@@ -187,6 +186,13 @@ export default function TemplateProfileScreen() {
           </>
         )}
       </ScrollView>
+      <DeleteConfirmationModal
+        visible={deleteModalVisible}
+        title="Confirm Template Deletion"
+        message="Are you sure you want to delete this template? This action is irreversible."
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={confirmRemove}
+      />
     </View>
   );
 }

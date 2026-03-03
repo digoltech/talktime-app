@@ -8,7 +8,6 @@ export const unstable_settings = {
 
 export default function HomeLayout() {
   const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
 
   return (
     <Stack

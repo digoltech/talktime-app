@@ -77,7 +77,7 @@ export default function PrivacyScreen() {
 
   return (
     <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6">
-      <CommonHeader title="Privacy & Security" description="Data protection and account security" showBackButton />
+      {/* <CommonHeader title="Privacy & Security" description="Data protection and account security" showBackButton /> */}
 
       <View className="mb-6">
         <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-3 px-1 uppercase">Security</Text>

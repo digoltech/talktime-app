@@ -20,7 +20,7 @@ interface EmployeeSelectorProps {
 }
 
 const EmployeeSelector = ({ selectedEmployee, onSelectEmployee }: EmployeeSelectorProps) => {
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const [employees, setEmployees] = useState<User[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,13 +35,25 @@ const EmployeeSelector = ({ selectedEmployee, onSelectEmployee }: EmployeeSelect
     if (!accessToken) return;
     setLoading(true);
     try {
-      const response = await api.get('/users', {
+      const isAdmin = role === 'ADMIN';
+      const endpoint = isAdmin ? '/users' : storeId ? `/users/store/${storeId}` : null;
+
+      if (!endpoint) {
+        setEmployees([]);
+        setTotalPages(1);
+        return;
+      }
+
+      const response = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { search, limit, page: pageNum },
       });
-      const { users, totalPages } = response.data;
-      setEmployees(users || []);
-      setTotalPages(totalPages || 1);
+
+      const users = response.data?.users || [];
+      const pages = response.data?.pagination?.totalPages || 1;
+
+      setEmployees(users);
+      setTotalPages(pages);
     } catch (error: any) {
       notifyError('Failed to fetch employees', { title: 'Error' });
       setEmployees([]);
@@ -52,7 +64,7 @@ const EmployeeSelector = ({ selectedEmployee, onSelectEmployee }: EmployeeSelect
 
   useEffect(() => {
     fetchUsers(searchQuery, page);
-  }, [accessToken, page]);
+  }, [accessToken, page, role, storeId]);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);

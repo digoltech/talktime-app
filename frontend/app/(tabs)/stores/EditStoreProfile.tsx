@@ -2,7 +2,7 @@ import { useColorScheme } from 'nativewind';
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
@@ -12,6 +12,7 @@ import api from '@/services/stores.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 const EditStoreProfile = () => {
   const { accessToken, role, storeId } = useAuth();
@@ -239,37 +240,14 @@ const EditStoreProfile = () => {
         </View>
       </ScrollView>
 
-      <Modal
-        animationType="fade"
-        transparent={true}
+      <DeleteConfirmationModal
         visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View className="flex-1 justify-center items-center bg-black/50">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-11/12 max-w-md">
-            <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4 text-center">
-              Confirm Deactivation
-            </Text>
-            <Text className="text-gray-600 dark:text-gray-400 mb-6 text-center">
-              Are you sure you want to deactivate this store? This action is irreversible.
-            </Text>
-            <View className="flex-row justify-between">
-              <Pressable
-                className="flex-1 mr-2 bg-gray-200 dark:bg-gray-700 rounded-xl p-3 shadow-sm"
-                onPress={() => setModalVisible(false)}
-              >
-                <Text className="text-center text-gray-900 dark:text-gray-200 font-semibold">Cancel</Text>
-              </Pressable>
-              <Pressable
-                className="flex-1 ml-2 bg-red-600 dark:bg-red-700 rounded-xl p-3 shadow-sm"
-                onPress={confirmDelete}
-              >
-                <Text className="text-center text-white font-semibold">Deactivate</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title="Confirm Deactivation"
+        message="Are you sure you want to deactivate this store? This action is irreversible."
+        confirmLabel="Deactivate"
+        onCancel={() => setModalVisible(false)}
+        onConfirm={confirmDelete}
+      />
     </SafeAreaView>
   );
 };

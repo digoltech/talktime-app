@@ -39,6 +39,12 @@ router.get(
 );
 
 router.get(
+  '/by-store',
+  authorize(['ADMIN', 'STORE_MANAGER']),
+  getSalesByStore
+);
+
+router.get(
   '/by-store/:storeId',
   authorize(['ADMIN', 'STORE_MANAGER']),
   // validateRequest({ params: getSalesByStoreParamsSchema }),
@@ -48,6 +54,8 @@ router.get(
 router.get('/by-brand/:brandName', authorize(['ADMIN', 'STORE_MANAGER']), getSalesByBrand);
 
 router.get('/by-all-brands', authorize(['ADMIN', 'STORE_MANAGER']), getSalesByAllBrands);
+
+router.get('/by-employee', authorize(['ADMIN', 'STORE_MANAGER']), getSalesByEmployee);
 
 router.get('/by-employee/:employeeId', authorize(['ADMIN', 'STORE_MANAGER']), getSalesByEmployee);
 

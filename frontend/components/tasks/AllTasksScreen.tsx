@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +9,8 @@ import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { getTaskTargetRoute } from '@/lib/taskNavigation';
 import adminTasksService from '@/services/adminTasks.service';
-import { CommonHeader } from '@/components/common/CommonHeader';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { Button } from '@/components/ui/Button';
 
 type AllTasksScreenProps = {
   title: string;
@@ -37,6 +38,8 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [selectedView, setSelectedView] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
+  const [deleteTaskId, setDeleteTaskId] = useState<number | null>(null);
+  const [statusTask, setStatusTask] = useState<AdminTask | null>(null);
 
   const loadTasks = async () => {
     if (!accessToken) return;
@@ -63,21 +66,7 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
   };
 
   const onUpdateStatus = (task: AdminTask) => {
-    Alert.alert('Update Task', 'Select new status', [
-      {
-        text: 'In Progress',
-        onPress: () => updateTaskStatus(task.id, 'IN_PROGRESS'),
-      },
-      {
-        text: 'Resolved',
-        onPress: () => updateTaskStatus(task.id, 'RESOLVED'),
-      },
-      {
-        text: 'Rejected',
-        onPress: () => updateTaskStatus(task.id, 'REJECTED'),
-      },
-      { style: 'cancel', text: 'Cancel' },
-    ]);
+    setStatusTask(task);
   };
 
   const updateTaskStatus = async (taskId: number, status: TaskStatus) => {
@@ -95,26 +84,22 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
   };
 
   const onDeleteTask = (taskId: number) => {
-    Alert.alert('Delete Task', 'Are you sure you want to delete this task?', [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        style: 'destructive',
-        text: 'Delete',
-        onPress: async () => {
-          if (!accessToken) return;
-          setBusyTaskId(taskId);
-          try {
-            await adminTasksService.remove(taskId, { accessToken });
-            notifySuccess('Task deleted');
-            await loadTasks();
-          } catch (error) {
-            notifyError(error, { title: 'Failed to delete task' });
-          } finally {
-            setBusyTaskId(null);
-          }
-        },
-      },
-    ]);
+    setDeleteTaskId(taskId);
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!accessToken || !deleteTaskId) return;
+    setBusyTaskId(deleteTaskId);
+    try {
+      await adminTasksService.remove(deleteTaskId, { accessToken });
+      notifySuccess('Task deleted');
+      setDeleteTaskId(null);
+      await loadTasks();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to delete task' });
+    } finally {
+      setBusyTaskId(null);
+    }
   };
 
   const openTaskEntity = (task: AdminTask) => {
@@ -227,6 +212,75 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
           </View>
         )}
       </ScrollView>
+      <DeleteConfirmationModal
+        visible={deleteTaskId !== null}
+        title="Confirm Task Deletion"
+        message="Are you sure you want to delete this task? This action is irreversible."
+        loading={deleteTaskId !== null && busyTaskId === deleteTaskId}
+        onCancel={() => setDeleteTaskId(null)}
+        onConfirm={confirmDeleteTask}
+      />
+      <Modal
+        animationType="fade"
+        transparent
+        visible={statusTask !== null}
+        onRequestClose={() => setStatusTask(null)}
+      >
+        <Pressable
+          onPress={() => setStatusTask(null)}
+          className="flex-1 justify-center items-center bg-black/50 px-4"
+        >
+          <Pressable onPress={() => {}} className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-sm shadow-xl">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white">Update Task Status</Text>
+            <Text className="text-sm text-gray-600 dark:text-gray-400 mt-1 mb-5">
+              Choose the next status for this task.
+            </Text>
+
+            <View className="gap-3">
+              <Button
+                title="Mark In Progress"
+                variant="primary"
+                size="small"
+                onPress={() => {
+                  if (!statusTask) return;
+                  setStatusTask(null);
+                  updateTaskStatus(statusTask.id, 'IN_PROGRESS');
+                }}
+                disabled={busyTaskId === statusTask?.id}
+              />
+              <Button
+                title="Mark Resolved"
+                variant="success"
+                size="small"
+                onPress={() => {
+                  if (!statusTask) return;
+                  setStatusTask(null);
+                  updateTaskStatus(statusTask.id, 'RESOLVED');
+                }}
+                disabled={busyTaskId === statusTask?.id}
+              />
+              <Button
+                title="Mark Rejected"
+                variant="danger"
+                size="small"
+                onPress={() => {
+                  if (!statusTask) return;
+                  setStatusTask(null);
+                  updateTaskStatus(statusTask.id, 'REJECTED');
+                }}
+                disabled={busyTaskId === statusTask?.id}
+              />
+              <Button
+                title="Cancel"
+                variant="outline"
+                size="small"
+                onPress={() => setStatusTask(null)}
+                disabled={busyTaskId === statusTask?.id}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }

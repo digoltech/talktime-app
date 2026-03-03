@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useColorScheme } from 'nativewind';
 import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ScrollView, Pressable, View, Text, Modal } from 'react-native';
+import { ScrollView, Pressable, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
@@ -14,6 +14,7 @@ import api from '@/services/sales.service';
 import discountRequestApi from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 const InfoCard = ({
   icon,
@@ -521,53 +522,14 @@ export default function SaleProfileScreen() {
         </View>
       </ScrollView>
 
-      <Modal
-        animationType="fade"
-        transparent
+      <DeleteConfirmationModal
         visible={isDeleteModalVisible}
-        onRequestClose={() => setDeleteModalVisible(false)}
-      >
-        <Pressable
-          onPress={() => setDeleteModalVisible(false)}
-          className="flex-1 justify-center items-center bg-black/50 px-4"
-        >
-          <Pressable onPress={() => {}} className="bg-white dark:bg-gray-900 rounded-2xl p-6 w-full max-w-sm shadow-xl">
-            <View className="flex-row items-center">
-              <View className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 items-center justify-center mr-4">
-                <MaterialIcons name="warning" size={24} color="#ef4444" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-lg font-bold text-gray-900 dark:text-white">Confirm Deletion</Text>
-                <Text className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                  Are you sure you want to delete this sale? This action is irreversible.
-                </Text>
-              </View>
-            </View>
-
-            <View className="flex-row justify-end gap-3 mt-6">
-              <View className="flex-1">
-                <Button
-                  title="Cancel"
-                  variant="primary"
-                  size="small"
-                  onPress={() => setDeleteModalVisible(false)}
-                  disabled={deleteLoading}
-                />
-              </View>
-              <View className="flex-1">
-                <Button
-                  title={deleteLoading ? 'Deleting...' : 'Delete'}
-                  variant="danger"
-                  size="small"
-                  onPress={handleDelete}
-                  loading={deleteLoading}
-                  disabled={deleteLoading}
-                />
-              </View>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        title="Confirm Sale Deletion"
+        message="Are you sure you want to delete this sale? This action is irreversible."
+        loading={deleteLoading}
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={handleDelete}
+      />
     </SafeAreaView>
   );
 }

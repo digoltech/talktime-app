@@ -1,7 +1,7 @@
 import { useColorScheme } from 'nativewind';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, ActivityIndicator, ScrollView, Pressable, TextInput, Alert } from 'react-native';
+import { View, ActivityIndicator, ScrollView, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
@@ -16,6 +16,7 @@ import { VariantModal } from '@/components/newPhone/VariantModal';
 import { VariantsSection } from '@/components/newPhone/VariantsSection';
 import { PhoneDetailsSection } from '@/components/newPhone/PhoneDetailsSection';
 import { SpecificationsSection } from '@/components/newPhone/SpecificationsSection';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 interface NewPhone {
   id: number;
@@ -112,6 +113,7 @@ export default function EditNewPhone() {
   });
   const [loading, setLoading] = useState(true);
   const [variantModalVisible, setVariantModalVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [currentVariant, setCurrentVariant] = useState<Variant>({
     color: '',
     discountId: '',
@@ -431,32 +433,16 @@ export default function EditNewPhone() {
   };
 
   const handleDeletePhone = async () => {
-    Alert.alert(
-      'Confirm Deletion',
-      `Are you sure you want to delete ${phone?.brand} ${phone?.model}? This action cannot be undone.`,
-      [
-        {
-          style: 'cancel',
-          text: 'Cancel',
-        },
-        {
-          onPress: async () => {
-            try {
-              await api.delete(`/newPhones/${id}`, {
-                headers: { Authorization: `Bearer ${accessToken}` },
-              });
-              notifySuccess('Phone Deleted', 'Phone deactivated successfully');
-              router.push('/(tabs)/newPhone');
-            } catch (error: any) {
-              notifyError('Failed to delete phone.', { title: 'Error' });
-            }
-          },
-          style: 'destructive',
-          text: 'Delete',
-        },
-      ],
-      { cancelable: true },
-    );
+    try {
+      await api.delete(`/newPhones/${id}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      notifySuccess('Phone Deleted', 'Phone deactivated successfully');
+      setDeleteModalVisible(false);
+      router.push('/(tabs)/newPhone');
+    } catch (error: any) {
+      notifyError('Failed to delete phone.', { title: 'Error' });
+    }
   };
 
   if (loading) return <DetailSkeleton />;
@@ -508,13 +494,13 @@ export default function EditNewPhone() {
             style={{ marginBottom: 12 }}
           />
           <Button
-            title="Delete Phone"
+            title="Deactivate Phone"
             icon="trash"
             iconSize={18}
             variant="danger"
             size="small"
-            onPress={handleDeletePhone}
-            accessibilityLabel="Delete phone"
+            onPress={() => setDeleteModalVisible(true)}
+            accessibilityLabel="Deactivate phone"
             disabled={loading}
           />
         </View>
@@ -536,6 +522,14 @@ export default function EditNewPhone() {
             stockThreshold: variantStockThresholdRef as React.RefObject<TextInput>,
             storage: variantStorageRef as React.RefObject<TextInput>,
           }}
+        />
+        <DeleteConfirmationModal
+          visible={deleteModalVisible}
+          title="Confirm Deactivation"
+          message={`Are you sure you want to deactivate ${phone.brand} ${phone.model}? This action is irreversible.`}
+          confirmLabel="Deactivate"
+          onCancel={() => setDeleteModalVisible(false)}
+          onConfirm={handleDeletePhone}
         />
       </SafeAreaView>
     </ScrollView>

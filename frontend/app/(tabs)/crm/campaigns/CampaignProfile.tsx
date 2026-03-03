@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
 
@@ -10,6 +10,7 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 export default function CampaignProfileScreen() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function CampaignProfileScreen() {
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
 
   const load = async () => {
     if (!accessToken || !id) return;
@@ -91,22 +93,19 @@ export default function CampaignProfileScreen() {
 
   const remove = () => {
     if (!accessToken || !id) return;
-    Alert.alert('Delete Campaign', 'This action cannot be undone.', [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        style: 'destructive',
-        text: 'Delete',
-        onPress: async () => {
-          try {
-            await campaignsService.remove(id, { accessToken });
-            notifySuccess('Campaign deleted');
-            router.replace('/(tabs)/crm/campaigns' as any);
-          } catch (error) {
-            notifyError(error, { title: 'Failed to delete campaign' });
-          }
-        },
-      },
-    ]);
+    setDeleteModalVisible(true);
+  };
+
+  const confirmRemove = async () => {
+    if (!accessToken || !id) return;
+    try {
+      await campaignsService.remove(id, { accessToken });
+      notifySuccess('Campaign deleted');
+      setDeleteModalVisible(false);
+      router.replace('/(tabs)/crm/campaigns' as any);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to delete campaign' });
+    }
   };
 
   return (
@@ -203,6 +202,13 @@ export default function CampaignProfileScreen() {
           </>
         )}
       </ScrollView>
+      <DeleteConfirmationModal
+        visible={deleteModalVisible}
+        title="Confirm Campaign Deletion"
+        message="Are you sure you want to delete this campaign? This action is irreversible."
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={confirmRemove}
+      />
     </View>
   );
 }

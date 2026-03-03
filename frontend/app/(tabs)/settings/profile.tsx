@@ -97,13 +97,13 @@ export default function ProfileScreen() {
       className="flex-1 bg-gray-50 dark:bg-gray-950"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#8B5CF6" />}
     >
-      <CommonHeader
+      {/* <CommonHeader
         title="My Profile"
-        description="View and edit your profile information"
+        // description="View and edit your profile information"
         showBackButton
-        rightActionIcon="pencil"
+        // rightActionIcon="pencil"
         onRightActionPress={() => router.push('/(tabs)/settings/edit-profile')}
-      />
+      /> */}
       {/* Header Card */}
       <View className="bg-white dark:bg-gray-900 pb-8 pt-6 mb-6 rounded-b-3xl shadow-sm border-b border-gray-100 dark:border-gray-800 items-center">
         <View className="relative">
