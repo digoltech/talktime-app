@@ -1,14 +1,11 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMemo, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, Text, View, Animated } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useAuth } from '@/context/AuthContext';
-import leadsService from '@/services/crm/leads.service';
-import campaignsService from '@/services/crm/campaigns.service';
 import followUpsService from '@/services/crm/followUps.service';
-import templatesService from '@/services/crm/templates.service';
 import notificationsService from '@/services/crm/notifications.service';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 
@@ -27,14 +24,6 @@ type DashboardFilters = {
 
 type ModuleItem = { icon: string; route: string; title: string };
 type Metric = { icon: string; label: string; value: number };
-
-const inDateRange = (date: string, from?: string, to?: string) => {
-  const current = new Date(date).getTime();
-  if (Number.isNaN(current)) return false;
-  if (from && current < new Date(from).getTime()) return false;
-  if (to && current > new Date(to).getTime()) return false;
-  return true;
-};
 
 // ─── Sub-components ────────────────────────────────────────────────────────
 
@@ -147,7 +136,7 @@ function ModuleTile({ icon, title, onPress }: { icon: string; title: string; onP
 export default function CRMDashboardPage() {
   const router = useRouter();
   const params = useLocalSearchParams<DashboardFilters>();
-  const { accessToken, role, storeId } = useAuth();
+  const { accessToken, role, storeId, userId } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [metrics, setMetrics] = useState<Metric[]>([]);
@@ -156,7 +145,9 @@ export default function CRMDashboardPage() {
 
   const isManager = role === 'STORE_MANAGER';
   const isAdmin = role === 'ADMIN';
+  const isEmployee = role === 'EMPLOYEE';
   const effectiveStoreId = isManager ? storeId || '' : params.storeId || '';
+  const effectiveEmployeeId = isEmployee ? userId || '' : isAdmin ? params.employeeId || '' : '';
 
   const modules = useMemo<ModuleItem[]>(
     () =>
@@ -180,12 +171,13 @@ export default function CRMDashboardPage() {
     () =>
       [
         effectiveStoreId ? `Store #${effectiveStoreId}` : null,
+        isEmployee ? 'My CRM' : null,
         params.dateFrom ? `From: ${params.dateFrom}` : null,
         params.dateTo ? `To: ${params.dateTo}` : null,
         params.brand ? `Brand: ${params.brand}` : null,
         params.source ? `Source: ${params.source}` : null,
         params.paymentPref ? `Payment: ${params.paymentPref}` : null,
-        params.employeeId ? `Employee #${params.employeeId}` : null,
+        !isEmployee && effectiveEmployeeId ? `Employee #${effectiveEmployeeId}` : null,
         params.leadStatus ? `Lead: ${params.leadStatus}` : null,
         params.templateStatus ? `Template: ${params.templateStatus}` : null,
       ].filter(Boolean) as string[],
@@ -194,7 +186,8 @@ export default function CRMDashboardPage() {
       params.brand,
       params.dateFrom,
       params.dateTo,
-      params.employeeId,
+      effectiveEmployeeId,
+      isEmployee,
       params.leadStatus,
       params.paymentPref,
       params.source,
@@ -207,26 +200,29 @@ export default function CRMDashboardPage() {
       if (!accessToken) return;
       setLoading(true);
       try {
-        const leadsParams: Record<string, unknown> = { limit: 300, page: 1 };
-        if (effectiveStoreId) leadsParams.storeId = Number(effectiveStoreId);
-        if (params.leadStatus) leadsParams.status = params.leadStatus;
-        if (params.search) leadsParams.search = params.search;
-
         const [
-          leadsRes,
+          overviewRes,
           followSummaryRes,
-          campaignsRes,
-          templatesRes,
           unreadRes,
           todayRes,
           overdueRes,
           missedRes,
           funnelRes,
         ] = await Promise.all([
-          leadsService.list<any>(leadsParams, { accessToken }),
+          crmIntelligenceService.getOverview<any>(
+            {
+              ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
+              ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
+              ...(params.dateTo ? { dateTo: params.dateTo } : {}),
+              ...(effectiveEmployeeId ? { employeeId: Number(effectiveEmployeeId) } : {}),
+              ...(params.paymentPref ? { paymentPref: params.paymentPref } : {}),
+              ...(params.source ? { source: params.source } : {}),
+              ...(params.templateStatus ? { templateStatus: params.templateStatus } : {}),
+              ...(params.leadStatus ? { leadStage: params.leadStatus } : {}),
+            },
+            { accessToken },
+          ),
           followUpsService.summary<any>({ accessToken }),
-          campaignsService.list<any>({ limit: 300, page: 1 }, { accessToken }),
-          templatesService.list<any>({ limit: 300, page: 1 }, { accessToken }),
           notificationsService.getUnreadCount<any>({ accessToken }),
           followUpsService.today<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
           followUpsService.overdue<any>({ accessToken }).catch(() => ({ data: { data: { followUps: [] } } })),
@@ -237,7 +233,7 @@ export default function CRMDashboardPage() {
                 ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
                 ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
                 ...(params.dateTo ? { dateTo: params.dateTo } : {}),
-                ...(params.employeeId ? { employeeId: Number(params.employeeId) } : {}),
+                ...(effectiveEmployeeId ? { employeeId: Number(effectiveEmployeeId) } : {}),
                 ...(params.paymentPref ? { paymentPref: params.paymentPref } : {}),
                 ...(params.source ? { source: params.source } : {}),
               },
@@ -246,25 +242,7 @@ export default function CRMDashboardPage() {
             .catch(() => ({ data: { data: null } })),
         ]);
 
-        const leads = ((leadsRes.data?.data?.leads || []) as any[]).filter(l => {
-          if (params.brand && !(l.brand || '').toLowerCase().includes(params.brand.toLowerCase())) return false;
-          if ((params.dateFrom || params.dateTo) && !inDateRange(l.createdAt, params.dateFrom, params.dateTo))
-            return false;
-          return true;
-        });
-
-        const campaigns = ((campaignsRes.data?.data?.campaigns || []) as any[]).filter(c => {
-          if ((params.dateFrom || params.dateTo) && !inDateRange(c.createdAt, params.dateFrom, params.dateTo))
-            return false;
-          return true;
-        });
-
-        const templates = ((templatesRes.data?.data || []) as any[]).filter(t => {
-          if (params.templateStatus && t.whatsappStatus !== params.templateStatus) return false;
-          if ((params.dateFrom || params.dateTo) && !inDateRange(t.createdAt, params.dateFrom, params.dateTo))
-            return false;
-          return true;
-        });
+        const overview = overviewRes.data?.data || null;
 
         const pending = Number(followSummaryRes.data?.data?.pending || 0);
         const completed = Number(followSummaryRes.data?.data?.completed || 0);
@@ -273,10 +251,10 @@ export default function CRMDashboardPage() {
         const missed = Number(missedRes.data?.data?.followUps?.length || 0);
 
         setMetrics([
-          { icon: 'person-search', label: 'Leads', value: leads.length },
-          { icon: 'event-note', label: 'Pending', value: pending },
-          { icon: 'record-voice-over', label: 'Campaigns', value: campaigns.length },
-          { icon: 'article', label: 'Templates', value: templates.length },
+          { icon: 'person-search', label: 'Leads', value: Number(overview?.overview?.totalLeads || 0) },
+          { icon: 'event-note', label: 'Pending', value: Number(overview?.overview?.openFollowUps || pending) },
+          { icon: 'record-voice-over', label: 'Campaigns', value: Number(overview?.overview?.campaigns || 0) },
+          { icon: 'article', label: 'Templates', value: Number(overview?.overview?.activeTemplates || 0) },
           { icon: 'notifications', label: 'Unread Alerts', value: Number(unreadRes.data?.data?.unreadCount || 0) },
         ]);
 
@@ -304,7 +282,7 @@ export default function CRMDashboardPage() {
     params.brand,
     params.dateFrom,
     params.dateTo,
-    params.employeeId,
+    effectiveEmployeeId,
     params.leadStatus,
     params.paymentPref,
     params.search,
@@ -347,32 +325,42 @@ export default function CRMDashboardPage() {
           <View className="flex-row items-center justify-between mb-3">
             <View className="flex-row items-center gap-2">
               <View className="w-7 h-7 rounded-full bg-white/20 items-center justify-center">
-                <MaterialIcons name={isAdmin ? 'admin-panel-settings' : 'store'} size={14} color="#fff" />
+                <MaterialIcons
+                  name={isAdmin ? 'admin-panel-settings' : isEmployee ? 'person' : 'store'}
+                  size={14}
+                  color="#fff"
+                />
               </View>
               <Text className="text-xs font-semibold text-white uppercase tracking-widest">
-                {isAdmin ? 'Admin · All CRM' : 'Store-bound'}
+                {isAdmin ? 'Admin · All CRM' : isEmployee ? 'Employee · My CRM' : 'Store-bound'}
               </Text>
             </View>
             <View className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
               <Text className="text-[10px] font-bold text-white uppercase tracking-widest">
-                {isAdmin ? 'Global' : 'My Store'}
+                {isAdmin ? 'Global' : isEmployee ? 'My Activity' : 'My Store'}
               </Text>
             </View>
           </View>
 
           <Text className="text-2xl font-bold text-white leading-tight">
-            {isAdmin ? 'Cross-Store\nPerformance' : 'My Store\nPerformance'}
+            {isAdmin ? 'Cross-Store\nPerformance' : isEmployee ? 'My CRM\nPerformance' : 'My Store\nPerformance'}
           </Text>
           <Text className="text-xs text-white mt-2 leading-relaxed">
             {isAdmin
               ? 'Filter by store, date, brand or status for deeper analysis.'
-              : 'Date, brand and status filters available. Store is fixed.'}
+              : isEmployee
+                ? 'Your analytics are locked to your own assigned CRM work.'
+                : 'Date, brand and status filters available. Store is fixed.'}
           </Text>
           <Pressable
             onPress={() =>
               router.push({
                 pathname: '/(tabs)/crm/dashboard/analysis',
-                params: { ...params, ...(isManager ? {} : { storeId: effectiveStoreId || params.storeId || '' }) },
+                params: {
+                  ...params,
+                  ...(isManager ? {} : { storeId: effectiveStoreId || params.storeId || '' }),
+                  ...(isEmployee ? { employeeId: effectiveEmployeeId } : {}),
+                },
               } as any)
             }
             className="mt-4 self-start rounded-2xl border border-white/20 bg-white/15 px-4 py-2.5"
@@ -387,7 +375,11 @@ export default function CRMDashboardPage() {
           action="Manage"
           onAction={() =>
             router.push({
-              params: { ...(isManager ? { ...params } : { ...params, storeId: effectiveStoreId }), target: 'dashboard' },
+              params: {
+                ...(isManager ? { ...params } : { ...params, storeId: effectiveStoreId }),
+                ...(isEmployee ? { employeeId: effectiveEmployeeId } : {}),
+                target: 'dashboard',
+              },
               pathname: '/(tabs)/crm/dashboard/filters',
             } as any)
           }

@@ -1,13 +1,24 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
-import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
-import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
+import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
+import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+
+const isValidHttpUrl = (value: string) => {
+  if (!value.trim()) return true;
+
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 export default function TemplateAddScreen() {
   const router = useRouter();
@@ -16,16 +27,18 @@ export default function TemplateAddScreen() {
   const [name, setName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [body, setBody] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'PREAPPROVED' | 'CUSTOM'>('PREAPPROVED');
-  const [errors, setErrors] = useState<{ body?: string; displayName?: string; name?: string }>({});
+  const [errors, setErrors] = useState<{ body?: string; displayName?: string; imageUrl?: string; name?: string }>({});
 
   const validate = () => {
-    const next: { body?: string; displayName?: string; name?: string } = {};
+    const next: { body?: string; displayName?: string; imageUrl?: string; name?: string } = {};
     if (!name.trim()) next.name = 'Template name is required';
     if (name && !/^[a-z0-9_]+$/.test(name)) next.name = 'Use lowercase letters, numbers, and underscores only';
     if (!displayName.trim()) next.displayName = 'Display name is required';
     if (!body.trim()) next.body = 'Body content is required';
+    if (!isValidHttpUrl(imageUrl)) next.imageUrl = 'Enter a valid image URL';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -43,6 +56,13 @@ export default function TemplateAddScreen() {
           bodyContent: body,
           category: 'MARKETING',
           displayName,
+          ...(imageUrl.trim()
+            ? {
+                headerType: 'IMAGE' as const,
+                mediaType: 'image' as const,
+                mediaUrl: imageUrl.trim(),
+              }
+            : {}),
           name,
           type: 'WHATSAPP',
         },
@@ -57,14 +77,26 @@ export default function TemplateAddScreen() {
     }
   };
 
-  const createFromPreset = async (preset: typeof DEFAULT_WHATSAPP_TEMPLATES[number]) => {
+  const createFromPreset = async (preset: (typeof DEFAULT_WHATSAPP_TEMPLATES)[number]) => {
     if (!accessToken) return;
+    if (!isValidHttpUrl(imageUrl)) {
+      setErrors(prev => ({ ...prev, imageUrl: 'Enter a valid image URL' }));
+      notifyError('Please fix highlighted fields', { title: 'Validation error' });
+      return;
+    }
     setSaving(true);
     try {
       const uniqueName = `${preset.name}_${Date.now().toString().slice(-6)}`;
       const res = await templatesService.create<any>(
         {
           ...preset,
+          ...(imageUrl.trim()
+            ? {
+                headerType: 'IMAGE' as const,
+                mediaType: 'image' as const,
+                mediaUrl: imageUrl.trim(),
+              }
+            : {}),
           name: uniqueName,
         },
         { accessToken },
@@ -95,6 +127,24 @@ export default function TemplateAddScreen() {
           <Text className="text-xs text-gray-500 dark:text-gray-400">
             Use lowercase underscores for internal name to pass WhatsApp naming rules.
           </Text>
+          <TextInput
+            value={imageUrl}
+            onChangeText={text => {
+              setImageUrl(text);
+              if (errors.imageUrl) setErrors(prev => ({ ...prev, imageUrl: undefined }));
+            }}
+            placeholder="Image URL (optional)"
+            placeholderTextColor="#9CA3AF"
+            autoCapitalize="none"
+            autoCorrect={false}
+            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+          />
+          {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
+          {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (
+            <View className="mt-3 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+              <Image source={{ uri: imageUrl.trim() }} resizeMode="cover" style={{ height: 160, width: '100%' }} />
+            </View>
+          )}
         </View>
 
         <View className="mb-4 flex-row rounded-2xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
@@ -102,7 +152,9 @@ export default function TemplateAddScreen() {
             onPress={() => setMode('PREAPPROVED')}
             className={`mr-2 flex-1 rounded-xl px-3 py-3 ${mode === 'PREAPPROVED' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
           >
-            <Text className={`text-center text-sm font-semibold ${mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}>
+            <Text
+              className={`text-center text-sm font-semibold ${mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}
+            >
               Preapproved Templates
             </Text>
           </Pressable>
@@ -110,7 +162,9 @@ export default function TemplateAddScreen() {
             onPress={() => setMode('CUSTOM')}
             className={`flex-1 rounded-xl px-3 py-3 ${mode === 'CUSTOM' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
           >
-            <Text className={`text-center text-sm font-semibold ${mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}>
+            <Text
+              className={`text-center text-sm font-semibold ${mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}
+            >
               Custom Templates
             </Text>
           </Pressable>
@@ -118,11 +172,13 @@ export default function TemplateAddScreen() {
 
         {mode === 'PREAPPROVED' ? (
           <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Choose a Preapproved Template</Text>
+            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">
+              Choose a Preapproved Template
+            </Text>
             <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
               These starter templates are created and immediately submitted for simulated approval.
             </Text>
-            {DEFAULT_WHATSAPP_TEMPLATES.map((preset) => (
+            {DEFAULT_WHATSAPP_TEMPLATES.map(preset => (
               <View
                 key={preset.name}
                 className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800"
@@ -185,7 +241,9 @@ export default function TemplateAddScreen() {
             </View>
 
             <Pressable onPress={create} disabled={saving} className="bg-violet-600 rounded-lg py-3">
-              <Text className="text-center text-white font-semibold">{saving ? 'Creating...' : 'Create Custom Template'}</Text>
+              <Text className="text-center text-white font-semibold">
+                {saving ? 'Creating...' : 'Create Custom Template'}
+              </Text>
             </Pressable>
           </>
         )}

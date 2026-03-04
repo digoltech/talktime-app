@@ -31,6 +31,9 @@ export default function CRMDashboardFiltersPage() {
   const router = useRouter();
   const params = useLocalSearchParams<FilterParams>();
   const { role, storeId } = useAuth();
+  const isAdmin = role === 'ADMIN';
+  const isManager = role === 'STORE_MANAGER';
+  const isEmployee = role === 'EMPLOYEE';
 
   const [storeFilter, setStoreFilter] = useState<string>(params.storeId || storeId || '');
   const [dateFrom, setDateFrom] = useState(params.dateFrom || '');
@@ -45,7 +48,7 @@ export default function CRMDashboardFiltersPage() {
 
   const apply = () => {
     const nextParams: Record<string, string> = {};
-    const effectiveStore = role === 'STORE_MANAGER' ? '' : storeFilter;
+    const effectiveStore = isAdmin ? storeFilter : '';
     const targetPath =
       params.target === 'analysis'
         ? params.namespace === 'sales'
@@ -62,7 +65,7 @@ export default function CRMDashboardFiltersPage() {
     if (templateStatus) nextParams.templateStatus = templateStatus;
     if (source) nextParams.source = source;
     if (paymentPref) nextParams.paymentPref = paymentPref;
-    if (employeeId) nextParams.employeeId = employeeId;
+    if (employeeId && isAdmin) nextParams.employeeId = employeeId;
     if (params.target === 'analysis' && params.namespace) nextParams.namespace = params.namespace;
 
     router.replace({ params: nextParams, pathname: targetPath } as any);
@@ -77,25 +80,25 @@ export default function CRMDashboardFiltersPage() {
     setTemplateStatus('');
     setSource('');
     setPaymentPref('');
-    setEmployeeId(undefined);
-    if (role !== 'STORE_MANAGER') setStoreFilter('');
+    if (isAdmin) setEmployeeId(undefined);
+    if (isAdmin) setStoreFilter('');
   };
 
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        {role === 'ADMIN' && (
+        {isAdmin && (
           <View className="mb-4">
             <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Store</Text>
             <StoreSelector selectedStoreId={storeFilter} onSelectStore={setStoreFilter} />
           </View>
         )}
 
-        {role === 'STORE_MANAGER' && (
+        {isManager && (
           <View className="mb-4 px-3 py-3 rounded-lg bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
             <Text className="text-xs text-gray-500 dark:text-gray-400">Store scope</Text>
             <Text className="text-sm font-semibold text-gray-900 dark:text-white mt-1">
-              Fixed to your store ({storeId || 'N/A'})
+              Fixed to your store-wide CRM analytics ({storeId || 'N/A'})
             </Text>
           </View>
         )}
@@ -185,10 +188,21 @@ export default function CRMDashboardFiltersPage() {
           ))}
         </View>
 
-        <View className="mb-4">
-          <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Employee</Text>
-          <EmployeeSelector selectedEmployee={employeeId} onSelectEmployee={id => setEmployeeId(id)} />
-        </View>
+        {isAdmin && (
+          <View className="mb-4">
+            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Employee</Text>
+            <EmployeeSelector selectedEmployee={employeeId} onSelectEmployee={id => setEmployeeId(id)} />
+          </View>
+        )}
+
+        {!isAdmin && (
+          <View className="mb-4 px-3 py-3 rounded-lg bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+            <Text className="text-xs text-gray-500 dark:text-gray-400">{isEmployee ? 'Employee scope' : 'Scope'}</Text>
+            <Text className="text-sm font-semibold text-gray-900 dark:text-white mt-1">
+              {isEmployee ? 'Fixed to your own CRM activity' : 'Employee drill-down is available only for admins'}
+            </Text>
+          </View>
+        )}
 
         <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Template Status</Text>
         <View className="flex-row flex-wrap mb-4">

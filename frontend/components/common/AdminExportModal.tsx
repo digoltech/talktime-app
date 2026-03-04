@@ -35,10 +35,30 @@ export function AdminExportModal({
   icon = 'download',
   title = 'Export Data',
 }: AdminExportModalProps) {
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const [visible, setVisible] = useState(false);
   const [format, setFormat] = useState<ExportFormat>('csv');
   const [exporting, setExporting] = useState(false);
+  const isAnalyticsExport = endpoint.startsWith('/salesAnalytics/') || endpoint.startsWith('/crm/analytics/');
+  const resolvedButtonLabel =
+    !isAnalyticsExport || role === 'ADMIN'
+      ? buttonLabel
+      : role === 'EMPLOYEE'
+        ? 'Export My Analytics'
+        : 'Export Store Analytics';
+  const scopeNote =
+    !isAnalyticsExport || role === 'ADMIN'
+      ? ''
+      : role === 'EMPLOYEE'
+        ? ' Scope: this export includes only your own analytics data.'
+        : ` Scope: this export includes only store-wide analytics for Store #${storeId || 'N/A'}.`;
+  const resolvedDescription = `${description}${scopeNote}`;
+  const scopeBadgeLabel =
+    !isAnalyticsExport || role === 'ADMIN'
+      ? null
+      : role === 'EMPLOYEE'
+        ? 'My Analytics'
+        : `Store #${storeId || 'N/A'}`;
 
   const onExport = async () => {
     if (!accessToken) return;
@@ -81,7 +101,7 @@ export function AdminExportModal({
   return (
     <>
       <Button
-        title={buttonLabel}
+        title={resolvedButtonLabel}
         icon={icon}
         variant="success"
         size="small"
@@ -93,9 +113,18 @@ export function AdminExportModal({
       <FormModal
         visible={visible}
         title={title}
-        description={description}
+        description={resolvedDescription}
         onClose={() => setVisible(false)}
       >
+        {scopeBadgeLabel && (
+          <View className="mb-4 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 dark:border-violet-800 dark:bg-violet-900/20">
+            <Text className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+              Fixed Scope
+            </Text>
+            <Text className="mt-1 text-xs text-violet-700 dark:text-violet-300">{scopeBadgeLabel}</Text>
+          </View>
+        )}
+
         <View className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
           <View className="flex-row items-center">
             <View className="mr-3 h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-gray-900">

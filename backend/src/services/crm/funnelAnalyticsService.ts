@@ -22,6 +22,9 @@ export async function getFunnelAnalytics(input: {
   if (input.paymentPref) {
     leadWhere.preferredPaymentMethod = input.paymentPref;
   }
+  if (input.source) {
+    leadWhere.leadSource = input.source;
+  }
 
   if (input.dateFrom || input.dateTo) {
     leadWhere.createdAt = {

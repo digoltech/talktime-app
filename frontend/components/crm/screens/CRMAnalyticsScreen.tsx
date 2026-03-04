@@ -92,12 +92,16 @@ function BarList({
 export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }) {
   const router = useRouter();
   const params = useLocalSearchParams<AnalyticsParams>();
-  const { accessToken, role, storeId } = useAuth();
+  const { accessToken, role, storeId, userId } = useAuth();
+  const isAdmin = role === 'ADMIN';
+  const isManager = role === 'STORE_MANAGER';
+  const isEmployee = role === 'EMPLOYEE';
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
-  const effectiveStoreId = role === 'STORE_MANAGER' ? storeId || '' : params.storeId || '';
+  const effectiveStoreId = isManager ? storeId || '' : params.storeId || '';
+  const effectiveEmployeeId = isEmployee ? userId || '' : isAdmin ? params.employeeId || '' : '';
   const resolvedLeadStage = params.leadStage || params.leadStatus || '';
 
   const query = useMemo(
@@ -105,7 +109,7 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
       ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
       ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
       ...(params.dateTo ? { dateTo: params.dateTo } : {}),
-      ...(params.employeeId ? { employeeId: Number(params.employeeId) } : {}),
+      ...(effectiveEmployeeId ? { employeeId: Number(effectiveEmployeeId) } : {}),
       ...(resolvedLeadStage ? { leadStage: resolvedLeadStage } : {}),
       ...(params.paymentPref ? { paymentPref: params.paymentPref } : {}),
       ...(params.source ? { source: params.source } : {}),
@@ -113,9 +117,9 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
     }),
     [
       effectiveStoreId,
+      effectiveEmployeeId,
       params.dateFrom,
       params.dateTo,
-      params.employeeId,
       params.paymentPref,
       params.source,
       params.templateStatus,
@@ -126,8 +130,16 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
   const activeFilters = useMemo(
     () =>
       [
-        effectiveStoreId ? `Store #${effectiveStoreId}` : null,
-        params.employeeId ? `Employee #${params.employeeId}` : null,
+        isManager
+          ? `My Store #${effectiveStoreId}`
+          : effectiveStoreId
+            ? `Store #${effectiveStoreId}`
+            : null,
+        isEmployee
+          ? 'My CRM'
+          : effectiveEmployeeId
+            ? `Employee #${effectiveEmployeeId}`
+            : null,
         params.dateFrom ? `From: ${params.dateFrom}` : null,
         params.dateTo ? `To: ${params.dateTo}` : null,
         params.source ? `Source: ${params.source.replaceAll('_', ' ')}` : null,
@@ -137,9 +149,11 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
       ].filter(Boolean) as string[],
     [
       effectiveStoreId,
+      effectiveEmployeeId,
       params.dateFrom,
       params.dateTo,
-      params.employeeId,
+      isEmployee,
+      isManager,
       params.paymentPref,
       params.source,
       params.templateStatus,
@@ -172,6 +186,16 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
   const homePath = namespace === 'crm' ? '/(tabs)/crm/dashboard' : '/(tabs)/sales';
   const screenTitle = namespace === 'crm' ? 'CRM Analytics' : 'Sales CRM Analytics';
   const backLabel = namespace === 'crm' ? 'Dashboard' : 'Sales Home';
+  const exportTitle = isEmployee
+    ? 'Export My CRM Analytics'
+    : isManager
+      ? 'Export Store CRM Analytics'
+      : 'Export CRM Analytics';
+  const exportDescription = isEmployee
+    ? 'Exports only your own CRM analytics with the current active filters.'
+    : isManager
+      ? `Exports store-wide CRM analytics for Store #${effectiveStoreId || 'N/A'} with the current active filters.`
+      : 'Exports the currently visible CRM analytics summary with active filters.';
 
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -206,13 +230,25 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
               <Button title={backLabel} variant="outline" size="small" onPress={() => router.push(homePath as any)} />
             </View>
           </View>
+          {!isAdmin && (
+            <View className="mt-3 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-3 dark:border-violet-800 dark:bg-violet-900/20">
+              <Text className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                Fixed Scope
+              </Text>
+              <Text className="mt-1 text-xs text-violet-700 dark:text-violet-300">
+                {isEmployee
+                  ? 'You are viewing only your own CRM analytics.'
+                  : `You are viewing store-wide CRM analytics for Store #${effectiveStoreId || 'N/A'}.`}
+              </Text>
+            </View>
+          )}
           <View className="mt-3">
             <AdminExportModal
               buttonLabel="Export Analytics"
               endpoint="/crm/analytics/export"
               filters={query}
-              title="Export CRM Analytics"
-              description="Exports the currently visible CRM analytics summary with active filters."
+              title={exportTitle}
+              description={exportDescription}
               fullWidth
             />
           </View>

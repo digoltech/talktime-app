@@ -1,19 +1,30 @@
+import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { CampaignFilter, CampaignSegmentRecommendation } from '@/types/crm/campaign.types';
 import type { MessageTemplate } from '@/types/crm/template.types';
+import type { CampaignFilter, CampaignSegmentRecommendation } from '@/types/crm/campaign.types';
 
 import { useAuth } from '@/context/AuthContext';
-import { FilterBuilder } from '@/components/crm/FilterBuilder';
-import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
-import crmIntelligenceService from '@/services/crm/intelligence.service';
 import templatesService from '@/services/crm/templates.service';
+import crmIntelligenceService from '@/services/crm/intelligence.service';
+import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+
+const isValidHttpUrl = (value: string) => {
+  if (!value.trim()) return true;
+
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 export default function CampaignAddScreen() {
   const router = useRouter();
@@ -21,9 +32,10 @@ export default function CampaignAddScreen() {
   const { baseHref } = useCrmRouteBase();
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [creating, setCreating] = useState(false);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
-  const [errors, setErrors] = useState<{ message?: string; title?: string }>({});
+  const [errors, setErrors] = useState<{ imageUrl?: string; message?: string; title?: string }>({});
   const [recommendedSegments, setRecommendedSegments] = useState<CampaignSegmentRecommendation[]>([]);
   const [selectedPreset, setSelectedPreset] = useState<CampaignFilter | null>(null);
   const [activeFilter, setActiveFilter] = useState<CampaignFilter | null>(null);
@@ -32,18 +44,17 @@ export default function CampaignAddScreen() {
   const [selectedTemplateLabel, setSelectedTemplateLabel] = useState('');
 
   const templateOptions = useMemo(() => {
+    const labels: string[] = [];
     const labelToId = new Map<string, number>();
-    const labels = templates.map((template) => {
+    templates.forEach(template => {
       const label = `${template.displayName} [#${template.id}]${template.whatsappStatus === 'APPROVED' ? ' (Preapproved)' : ' (Custom)'}`;
+      labels.push(label);
       labelToId.set(label, template.id);
-      return label;
     });
-    return { labelToId, labels };
+    return { labels, labelToId };
   }, [templates]);
 
-  const selectedTemplateId = selectedTemplateLabel
-    ? templateOptions.labelToId.get(selectedTemplateLabel)
-    : undefined;
+  const selectedTemplateId = selectedTemplateLabel ? templateOptions.labelToId.get(selectedTemplateLabel) : undefined;
 
   useEffect(() => {
     if (!accessToken) return;
@@ -82,13 +93,15 @@ export default function CampaignAddScreen() {
 
     setTitle(selectedTemplate.displayName || selectedTemplate.name || '');
     setMessage(selectedTemplate.bodyContent || '');
-    setErrors(prev => ({ ...prev, title: undefined, message: undefined }));
+    setImageUrl(selectedTemplate.mediaUrl || '');
+    setErrors(prev => ({ ...prev, imageUrl: undefined, message: undefined, title: undefined }));
   }, [selectedTemplateId, templates]);
 
   const validate = () => {
-    const next: { message?: string; title?: string } = {};
+    const next: { imageUrl?: string; message?: string; title?: string } = {};
     if (!title.trim()) next.title = 'Title is required';
     if (!message.trim()) next.message = 'Message is required';
+    if (!isValidHttpUrl(imageUrl)) next.imageUrl = 'Enter a valid image URL';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -104,8 +117,9 @@ export default function CampaignAddScreen() {
     try {
       const createPayload = {
         message,
-        title,
+        ...(imageUrl.trim() ? { mediaType: 'IMAGE' as const, mediaUrl: imageUrl.trim() } : {}),
         ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
+        title,
       };
       const res = await campaignsService.create<any>(createPayload, { accessToken });
       const campaignId = res.data?.data?.id;
@@ -158,13 +172,14 @@ export default function CampaignAddScreen() {
             <Text className="text-sm font-semibold text-gray-900 dark:text-white">Campaign Content</Text>
           </View>
           <Text className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            Use an existing template or write a custom message. New custom campaign content is saved as a reusable template automatically.
+            Use an existing template or write a custom message. New custom campaign content is saved as a reusable
+            template automatically.
           </Text>
           <Dropdown
             options={['Create Custom Content', ...templateOptions.labels]}
             placeholder={loadingTemplates ? 'Loading templates...' : 'Select Template (optional)'}
             selectedValue={selectedTemplateLabel || 'Create Custom Content'}
-            onSelect={(value) => {
+            onSelect={value => {
               const nextValue = String(value);
               if (nextValue === 'Create Custom Content') {
                 setSelectedTemplateLabel('');
@@ -198,6 +213,24 @@ export default function CampaignAddScreen() {
             className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
           />
           {!!errors.message && <Text className="text-xs text-rose-500 mt-1">{errors.message}</Text>}
+          <TextInput
+            value={imageUrl}
+            onChangeText={text => {
+              setImageUrl(text);
+              if (errors.imageUrl) setErrors(prev => ({ ...prev, imageUrl: undefined }));
+            }}
+            placeholder="Image URL (optional)"
+            placeholderTextColor="#9CA3AF"
+            autoCapitalize="none"
+            autoCorrect={false}
+            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+          />
+          {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
+          {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (
+            <View className="mt-3 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+              <Image source={{ uri: imageUrl.trim() }} resizeMode="cover" style={{ height: 160, width: '100%' }} />
+            </View>
+          )}
         </View>
 
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
@@ -238,7 +271,8 @@ export default function CampaignAddScreen() {
               >
                 <Text className="text-sm font-semibold text-gray-900 dark:text-white">{segment.segmentName}</Text>
                 <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Reach {segment.estimatedReach} • Conv {segment.recentConversionRate}% • Confidence {segment.confidence}%
+                  Reach {segment.estimatedReach} • Conv {segment.recentConversionRate}% • Confidence{' '}
+                  {segment.confidence}%
                 </Text>
                 <Text className="text-xs text-gray-600 dark:text-gray-300 mt-1">{segment.recommendedUseCase}</Text>
               </Pressable>

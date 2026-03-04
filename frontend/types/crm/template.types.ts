@@ -8,12 +8,17 @@ export type MessageTemplate = {
   type: 'WHATSAPP' | 'EMAIL' | 'PUSH' | 'SMS' | string;
   category: TemplateCategory | string;
   language: string;
+  headerType?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | string | null;
+  headerContent?: string | null;
   whatsappStatus: TemplateStatus | string;
   whatsappTemplateName?: string | null;
   isActive: boolean;
   storeId?: number | null;
   bodyContent?: string;
+  footerContent?: string | null;
   variables?: string[];
+  mediaUrl?: string | null;
+  mediaType?: 'image' | 'video' | 'document' | string | null;
   createdAt: string;
   updatedAt: string;
   _count?: { campaigns: number };

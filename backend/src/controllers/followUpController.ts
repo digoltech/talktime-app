@@ -157,6 +157,7 @@ export const getTodayFollowUps = async (req: Request, res: Response): Promise<vo
         storeId: user.storeId,
         followUpDate: { gte: start, lte: end },
         status: 'PENDING',
+        ...(user.role === 'EMPLOYEE' ? { assignedToId: user.id } : {}),
       },
       include: {
         customer: true,
@@ -188,6 +189,7 @@ export const getOverdueFollowUps = async (req: Request, res: Response): Promise<
         storeId: user.storeId,
         followUpDate: { lt: now },
         status: 'PENDING',
+        ...(user.role === 'EMPLOYEE' ? { assignedToId: user.id } : {}),
       },
       include: {
         customer: true,
@@ -216,6 +218,7 @@ export const getMissedFollowUps = async (req: Request, res: Response): Promise<v
       where: {
         storeId: user.storeId,
         status: 'MISSED',
+        ...(user.role === 'EMPLOYEE' ? { assignedToId: user.id } : {}),
       },
       include: {
         customer: true,
@@ -267,10 +270,15 @@ export const getFollowUpSummary = async (req: Request, res: Response): Promise<v
       return;
     }
 
+    const scope = {
+      storeId,
+      ...(req.user?.role === 'EMPLOYEE' ? { assignedToId: req.user.id } : {}),
+    };
+
     const [pending, missed, completed] = await Promise.all([
-      prisma.followUp.count({ where: { storeId, status: 'PENDING' } }),
-      prisma.followUp.count({ where: { storeId, status: 'MISSED' } }),
-      prisma.followUp.count({ where: { storeId, status: 'COMPLETED' } }),
+      prisma.followUp.count({ where: { ...scope, status: 'PENDING' } }),
+      prisma.followUp.count({ where: { ...scope, status: 'MISSED' } }),
+      prisma.followUp.count({ where: { ...scope, status: 'COMPLETED' } }),
     ]);
 
     successResponse(

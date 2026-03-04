@@ -1,17 +1,17 @@
 import { CRMRuleScopeType } from '@prisma/client';
 import type { Request, Response } from 'express';
 
+import { generateCampaignRecommendations } from '../services/crm/campaignRecommendationService';
+import { getCRMAnalyticsOverview } from '../services/crm/crmAnalyticsOverviewService';
 import {
   getRuleConfigDetails,
   saveRuleConfig,
   type ActionThresholds,
   type ScoreWeights,
 } from '../services/crm/crmRuleConfigService';
-import { getCRMAnalyticsOverview } from '../services/crm/crmAnalyticsOverviewService';
 import { getFunnelAnalytics } from '../services/crm/funnelAnalyticsService';
-import { buildExportPayload, type ExportFormat } from '../utils/exportFile';
-import { generateCampaignRecommendations } from '../services/crm/campaignRecommendationService';
 import { badRequestResponse, errorResponse, successResponse, unauthorizedResponse } from '../utils/apiResponse';
+import { buildExportPayload, type ExportFormat } from '../utils/exportFile';
 
 const toExportRows = (analytics: Awaited<ReturnType<typeof getCRMAnalyticsOverview>>) => {
   const rows: Record<string, unknown>[] = [];
@@ -155,14 +155,20 @@ export const campaignRecommendationPreview = async (req: Request, res: Response)
 
 export const getCRMFunnelAnalytics = async (req: Request, res: Response): Promise<void> => {
   try {
+    const role = req.user?.role;
+    const userId = req.user?.id;
+    const userStoreId = req.user?.storeId;
+    const forcedStoreId = role === 'STORE_MANAGER' ? userStoreId ?? undefined : undefined;
+    const forcedEmployeeId = role === 'EMPLOYEE' ? userId ?? undefined : undefined;
+
     const analytics = await getFunnelAnalytics({
       dateFrom: req.query.dateFrom ? new Date(String(req.query.dateFrom)) : undefined,
       dateTo: req.query.dateTo ? new Date(String(req.query.dateTo)) : undefined,
-      employeeId: req.query.employeeId ? Number(req.query.employeeId) : undefined,
+      employeeId: forcedEmployeeId ?? (req.query.employeeId ? Number(req.query.employeeId) : undefined),
       inventoryType: req.query.inventoryType ? String(req.query.inventoryType) : undefined,
       paymentPref: req.query.paymentPref ? String(req.query.paymentPref) : undefined,
       source: req.query.source ? String(req.query.source) : undefined,
-      storeId: req.query.storeId ? Number(req.query.storeId) : undefined,
+      storeId: forcedStoreId ?? (req.query.storeId ? Number(req.query.storeId) : undefined),
     });
 
     successResponse(res, analytics, 'CRM funnel analytics retrieved');
@@ -173,18 +179,24 @@ export const getCRMFunnelAnalytics = async (req: Request, res: Response): Promis
 
 export const getCRMAnalyticsOverviewSummary = async (req: Request, res: Response): Promise<void> => {
   try {
-    const requesterIsAdmin = req.user?.role === 'ADMIN';
-    const scopedStoreId = requesterIsAdmin ? undefined : req.user?.storeId ?? undefined;
+    const requesterRole = req.user?.role;
+    const requesterIsAdmin = requesterRole === 'ADMIN';
+    const requesterIsEmployee = requesterRole === 'EMPLOYEE';
+    const scopedStoreId = requesterRole === 'STORE_MANAGER' ? req.user?.storeId ?? undefined : undefined;
+    const scopedEmployeeId = requesterIsEmployee ? req.user?.id ?? undefined : undefined;
     const requestedStoreId = req.query.storeId ? Number(req.query.storeId) : undefined;
 
     const analytics = await getCRMAnalyticsOverview({
       dateFrom: req.query.dateFrom ? new Date(String(req.query.dateFrom)) : undefined,
       dateTo: req.query.dateTo ? new Date(String(req.query.dateTo)) : undefined,
-      employeeId: req.query.employeeId ? Number(req.query.employeeId) : undefined,
+      employeeId:
+        requesterIsAdmin
+          ? (req.query.employeeId ? Number(req.query.employeeId) : undefined)
+          : scopedEmployeeId,
       leadStage: req.query.leadStage ? String(req.query.leadStage) : undefined,
       paymentPref: req.query.paymentPref ? String(req.query.paymentPref) : undefined,
       source: req.query.source ? String(req.query.source) : undefined,
-      storeId: scopedStoreId ?? requestedStoreId,
+      storeId: requesterIsAdmin ? requestedStoreId : (scopedStoreId ?? req.user?.storeId ?? undefined),
       templateStatus: req.query.templateStatus ? String(req.query.templateStatus) : undefined,
     });
 
@@ -214,17 +226,20 @@ export const exportCRMAnalyticsOverview = async (req: Request, res: Response): P
       return;
     }
 
-    const requesterIsAdmin = req.user?.role === 'ADMIN';
-    const scopedStoreId = requesterIsAdmin ? undefined : req.user?.storeId ?? undefined;
+    const requesterRole = req.user?.role;
+    const requesterIsAdmin = requesterRole === 'ADMIN';
+    const requesterIsEmployee = requesterRole === 'EMPLOYEE';
+    const scopedStoreId = requesterRole === 'STORE_MANAGER' ? req.user?.storeId ?? undefined : undefined;
+    const scopedEmployeeId = requesterIsEmployee ? req.user?.id ?? undefined : undefined;
 
     const analytics = await getCRMAnalyticsOverview({
       dateFrom: dateFrom ? new Date(dateFrom) : undefined,
       dateTo: dateTo ? new Date(dateTo) : undefined,
-      employeeId: employeeId || undefined,
+      employeeId: requesterIsAdmin ? (employeeId ? Number(employeeId) : undefined) : scopedEmployeeId,
       leadStage: leadStage || undefined,
       paymentPref: paymentPref || undefined,
       source: source || undefined,
-      storeId: scopedStoreId ?? storeId,
+      storeId: requesterIsAdmin ? storeId : (scopedStoreId ?? req.user?.storeId ?? undefined),
       templateStatus: templateStatus || undefined,
     });
 

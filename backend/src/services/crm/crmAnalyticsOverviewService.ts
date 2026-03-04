@@ -83,6 +83,9 @@ export async function getCRMAnalyticsOverview(input: Input) {
   if (input.storeId) {
     campaignWhere.storeId = input.storeId;
   }
+  if (input.employeeId) {
+    campaignWhere.createdById = input.employeeId;
+  }
 
   const templateWhere: any = { isActive: true };
   if (createdAtFilter) {
@@ -93,6 +96,9 @@ export async function getCRMAnalyticsOverview(input: Input) {
   }
   if (input.templateStatus) {
     templateWhere.whatsappStatus = input.templateStatus;
+  }
+  if (input.employeeId) {
+    templateWhere.createdById = input.employeeId;
   }
 
   const activityWhere: any = { isActive: true };

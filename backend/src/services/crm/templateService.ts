@@ -48,11 +48,47 @@ interface ListTemplatesQuery {
   isActive?: boolean;
 }
 
+type TemplateMediaType = 'image' | 'video' | 'document';
+type TemplateHeaderType = 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+
+const normalizeTemplateMediaType = (value?: string | null): TemplateMediaType | undefined => {
+  switch ((value || '').toLowerCase()) {
+    case 'image':
+      return 'image';
+    case 'video':
+      return 'video';
+    case 'document':
+      return 'document';
+    default:
+      return undefined;
+  }
+};
+
+const resolveMediaHeaderType = (mediaType?: TemplateMediaType): TemplateHeaderType | undefined => {
+  switch (mediaType) {
+    case 'image':
+      return 'IMAGE';
+    case 'video':
+      return 'VIDEO';
+    case 'document':
+      return 'DOCUMENT';
+    default:
+      return undefined;
+  }
+};
+
 export const templateService = {
   /**
    * Create a new message template
    */
   async create(data: CreateTemplateInput) {
+    const normalizedMediaType = data.mediaUrl
+      ? normalizeTemplateMediaType(data.mediaType)
+      : undefined;
+    const resolvedHeaderType = normalizedMediaType
+      ? resolveMediaHeaderType(normalizedMediaType)
+      : data.headerType;
+
     return prisma.messageTemplate.create({
       data: {
         name: data.name,
@@ -60,7 +96,7 @@ export const templateService = {
         type: data.type,
         category: data.category ?? 'MARKETING',
         language: data.language ?? 'en',
-        headerType: data.headerType,
+        headerType: resolvedHeaderType,
         headerContent: data.headerContent,
         bodyContent: data.bodyContent,
         footerContent: data.footerContent,
@@ -68,7 +104,7 @@ export const templateService = {
         sampleValues: data.sampleValues ?? Prisma.JsonNull,
         buttons: data.buttons ?? Prisma.JsonNull,
         mediaUrl: data.mediaUrl,
-        mediaType: data.mediaType,
+        mediaType: normalizedMediaType,
         storeId: data.storeId,
         createdById: data.createdById,
         whatsappStatus: 'DRAFT',
@@ -82,11 +118,19 @@ export const templateService = {
   async update(id: number, data: UpdateTemplateInput) {
     // Build update data, only include defined fields
     const updateData: Prisma.MessageTemplateUpdateInput = {};
+    const normalizedMediaType =
+      data.mediaUrl === undefined && data.mediaType === undefined
+        ? undefined
+        : data.mediaUrl
+          ? normalizeTemplateMediaType(data.mediaType)
+          : null;
 
     if (data.displayName !== undefined) updateData.displayName = data.displayName;
     if (data.category !== undefined) updateData.category = data.category;
     if (data.language !== undefined) updateData.language = data.language;
-    if (data.headerType !== undefined) updateData.headerType = data.headerType;
+    if (data.headerType !== undefined) {
+      updateData.headerType = data.headerType;
+    }
     if (data.headerContent !== undefined) updateData.headerContent = data.headerContent;
     if (data.bodyContent !== undefined) updateData.bodyContent = data.bodyContent;
     if (data.footerContent !== undefined) updateData.footerContent = data.footerContent;
@@ -98,7 +142,14 @@ export const templateService = {
       updateData.buttons = data.buttons ?? Prisma.JsonNull;
     }
     if (data.mediaUrl !== undefined) updateData.mediaUrl = data.mediaUrl;
-    if (data.mediaType !== undefined) updateData.mediaType = data.mediaType;
+    if (data.mediaType !== undefined || data.mediaUrl !== undefined) {
+      updateData.mediaType = normalizedMediaType;
+      if (data.headerType === undefined) {
+        updateData.headerType = normalizedMediaType
+          ? resolveMediaHeaderType(normalizedMediaType)
+          : null;
+      }
+    }
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
 
     // If content is being updated, reset WhatsApp status to DRAFT
@@ -179,10 +230,14 @@ export const templateService = {
           type: true,
           category: true,
           language: true,
+          headerType: true,
           whatsappStatus: true,
           whatsappTemplateName: true,
           isActive: true,
           storeId: true,
+          bodyContent: true,
+          mediaUrl: true,
+          mediaType: true,
           createdAt: true,
           updatedAt: true,
           _count: {
@@ -285,6 +340,8 @@ export const templateService = {
         bodyContent: true,
         variables: true,
         buttons: true,
+        mediaUrl: true,
+        mediaType: true,
       },
     });
   },

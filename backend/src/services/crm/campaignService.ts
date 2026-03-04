@@ -13,6 +13,9 @@ interface CreateCampaignInput {
   templateId?: number;
 }
 
+type TemplateMediaType = 'image' | 'video' | 'document';
+type TemplateHeaderType = 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+
 const slugifyTemplateName = (value: string) =>
   value
     .toLowerCase()
@@ -21,10 +24,41 @@ const slugifyTemplateName = (value: string) =>
     .replace(/_+/g, '_')
     .slice(0, 70) || 'campaign_template';
 
+const normalizeTemplateMediaType = (value?: string | null): TemplateMediaType | undefined => {
+  switch ((value || '').toLowerCase()) {
+    case 'image':
+      return 'image';
+    case 'video':
+      return 'video';
+    case 'document':
+      return 'document';
+    default:
+      return undefined;
+  }
+};
+
+const resolveTemplateHeaderType = (
+  mediaType?: TemplateMediaType
+): TemplateHeaderType | undefined => {
+  switch (mediaType) {
+    case 'image':
+      return 'IMAGE';
+    case 'video':
+      return 'VIDEO';
+    case 'document':
+      return 'DOCUMENT';
+    default:
+      return undefined;
+  }
+};
+
 export async function createCampaignService(data: CreateCampaignInput) {
   return prisma.$transaction(async (tx) => {
     let messageTemplateId = data.templateId;
     let whatsappTemplateName: string | undefined;
+    const normalizedMediaType = data.mediaUrl
+      ? normalizeTemplateMediaType(data.mediaType)
+      : undefined;
 
     if (messageTemplateId) {
       const existingTemplate = await tx.messageTemplate.findUnique({
@@ -42,11 +76,7 @@ export async function createCampaignService(data: CreateCampaignInput) {
         throw new Error('Selected template not found');
       }
 
-      if (
-        existingTemplate.storeId &&
-        data.storeId &&
-        existingTemplate.storeId !== data.storeId
-      ) {
+      if (existingTemplate.storeId && data.storeId && existingTemplate.storeId !== data.storeId) {
         throw new Error('Selected template does not belong to this store');
       }
 
@@ -63,14 +93,10 @@ export async function createCampaignService(data: CreateCampaignInput) {
           type: 'WHATSAPP',
           category: 'MARKETING',
           language: 'en',
+          headerType: resolveTemplateHeaderType(normalizedMediaType),
           bodyContent: data.message,
           mediaUrl: data.mediaUrl,
-          mediaType:
-            data.mediaType?.toLowerCase() === 'image' ||
-            data.mediaType?.toLowerCase() === 'video' ||
-            data.mediaType?.toLowerCase() === 'document'
-              ? (data.mediaType.toLowerCase() as 'image' | 'video' | 'document')
-              : undefined,
+          mediaType: normalizedMediaType,
           storeId: data.storeId,
           createdById: data.createdById,
           whatsappStatus: 'DRAFT',
