@@ -232,6 +232,37 @@ export default function CampaignProfileScreen() {
               </View>
             </View>
 
+            {!!campaign.messageTemplate && (
+              <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-sm font-semibold text-gray-900 dark:text-white">Linked Template</Text>
+                    <Text className="mt-1 text-sm text-gray-700 dark:text-gray-200">
+                      {campaign.messageTemplate.displayName}
+                    </Text>
+                    <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {campaign.messageTemplate.whatsappStatus || 'DRAFT'}
+                      {campaign.messageTemplate.whatsappTemplateName
+                        ? ` • ${campaign.messageTemplate.whatsappTemplateName}`
+                        : ''}
+                    </Text>
+                  </View>
+                  <View style={{ width: 120 }}>
+                    <Button
+                      title="Open Template"
+                      variant="outline"
+                      size="small"
+                      onPress={() =>
+                        router.push(
+                          `/(tabs)/sales/templates/TemplateProfile?id=${campaign.messageTemplate?.id}` as any
+                        )
+                      }
+                    />
+                  </View>
+                </View>
+              </View>
+            )}
+
             <View className="flex-row mb-4">
               <View className="flex-1 mr-2 bg-white dark:bg-gray-900 rounded-xl p-3 border border-gray-200 dark:border-gray-800">
                 <Text className="text-xs text-gray-500 dark:text-gray-400">Recipients</Text>

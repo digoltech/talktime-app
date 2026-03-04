@@ -6,6 +6,7 @@ export const createCampaignSchema = z.object({
   offerLink: z.string().url('Invalid URL format').nullable().optional(),
   mediaUrl: z.string().url('Invalid media URL format').nullable().optional(),
   mediaType: z.enum(['IMAGE', 'VIDEO', 'AUDIO']).nullable().optional(),
+  templateId: z.number().int().positive().optional(),
 });
 
 export const campaignParamsSchema = z.object({

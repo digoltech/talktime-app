@@ -10,19 +10,94 @@ interface CreateCampaignInput {
   mediaType?: string;
   createdById: number;
   storeId?: number;
+  templateId?: number;
 }
 
+const slugifyTemplateName = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/_+/g, '_')
+    .slice(0, 70) || 'campaign_template';
+
 export async function createCampaignService(data: CreateCampaignInput) {
-  return prisma.campaign.create({
-    data: {
-      title: data.title,
-      message: data.message,
-      offerLink: data.offerLink,
-      mediaUrl: data.mediaUrl,
-      mediaType: data.mediaType,
-      createdById: data.createdById,
-      storeId: data.storeId,
-    },
+  return prisma.$transaction(async (tx) => {
+    let messageTemplateId = data.templateId;
+    let whatsappTemplateName: string | undefined;
+
+    if (messageTemplateId) {
+      const existingTemplate = await tx.messageTemplate.findUnique({
+        where: { id: messageTemplateId },
+        select: {
+          id: true,
+          bodyContent: true,
+          whatsappTemplateName: true,
+          isActive: true,
+          storeId: true,
+        },
+      });
+
+      if (!existingTemplate || !existingTemplate.isActive) {
+        throw new Error('Selected template not found');
+      }
+
+      if (
+        existingTemplate.storeId &&
+        data.storeId &&
+        existingTemplate.storeId !== data.storeId
+      ) {
+        throw new Error('Selected template does not belong to this store');
+      }
+
+      whatsappTemplateName = existingTemplate.whatsappTemplateName || undefined;
+    } else {
+      const baseName = slugifyTemplateName(data.title);
+      const uniqueSuffix = Date.now().toString().slice(-6);
+      const generatedName = `${baseName}_${uniqueSuffix}`.slice(0, 100);
+
+      const createdTemplate = await tx.messageTemplate.create({
+        data: {
+          name: generatedName,
+          displayName: data.title,
+          type: 'WHATSAPP',
+          category: 'MARKETING',
+          language: 'en',
+          bodyContent: data.message,
+          mediaUrl: data.mediaUrl,
+          mediaType:
+            data.mediaType?.toLowerCase() === 'image' ||
+            data.mediaType?.toLowerCase() === 'video' ||
+            data.mediaType?.toLowerCase() === 'document'
+              ? (data.mediaType.toLowerCase() as 'image' | 'video' | 'document')
+              : undefined,
+          storeId: data.storeId,
+          createdById: data.createdById,
+          whatsappStatus: 'DRAFT',
+        },
+        select: {
+          id: true,
+          whatsappTemplateName: true,
+        },
+      });
+
+      messageTemplateId = createdTemplate.id;
+      whatsappTemplateName = createdTemplate.whatsappTemplateName || undefined;
+    }
+
+    return tx.campaign.create({
+      data: {
+        title: data.title,
+        message: data.message,
+        offerLink: data.offerLink,
+        mediaUrl: data.mediaUrl,
+        mediaType: data.mediaType,
+        createdById: data.createdById,
+        storeId: data.storeId,
+        messageTemplateId,
+        ...(whatsappTemplateName ? { whatsappTemplateName } : {}),
+      },
+    });
   });
 }
 
@@ -71,6 +146,15 @@ export async function getCampaignByIdService(id: number) {
     include: {
       createdBy: {
         select: { id: true, name: true },
+      },
+      messageTemplate: {
+        select: {
+          id: true,
+          name: true,
+          displayName: true,
+          whatsappStatus: true,
+          whatsappTemplateName: true,
+        },
       },
       recipients: {
         include: {

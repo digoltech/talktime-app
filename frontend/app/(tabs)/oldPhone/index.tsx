@@ -15,7 +15,7 @@ import { ItemList } from '@/components/common/ItemList';
 import { SearchBar } from '@/components/common/SearchBar';
 import { FilterModal } from '@/components/common/FilterModal';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { IndexActionBar, getAnalysisRoute } from '@/components/common/IndexActionBar';
+import { IndexActionBar } from '@/components/common/IndexActionBar';
 import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
@@ -250,11 +250,6 @@ export default function OldPhoneIndex() {
                 title: 'Add',
                 icon: 'plus',
                 onPress: () => router.push('/(tabs)/oldPhone/AddOldPhone'),
-              }}
-              analysisAction={{
-                title: 'Analysis',
-                icon: 'line-chart',
-                onPress: () => router.push(getAnalysisRoute(role, 'old-phone') as any),
               }}
               exportAction={{
                 buttonLabel: 'Export',

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
 
@@ -16,6 +17,7 @@ export default function TemplateAddScreen() {
   const [displayName, setDisplayName] = useState('');
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<'PREAPPROVED' | 'CUSTOM'>('PREAPPROVED');
   const [errors, setErrors] = useState<{ body?: string; displayName?: string; name?: string }>({});
 
   const validate = () => {
@@ -55,6 +57,31 @@ export default function TemplateAddScreen() {
     }
   };
 
+  const createFromPreset = async (preset: typeof DEFAULT_WHATSAPP_TEMPLATES[number]) => {
+    if (!accessToken) return;
+    setSaving(true);
+    try {
+      const uniqueName = `${preset.name}_${Date.now().toString().slice(-6)}`;
+      const res = await templatesService.create<any>(
+        {
+          ...preset,
+          name: uniqueName,
+        },
+        { accessToken },
+      );
+      const templateId = res.data?.data?.id;
+      if (templateId) {
+        await templatesService.submitForApproval(templateId, uniqueName, { accessToken });
+      }
+      notifySuccess('Preapproved template added');
+      router.replace(`${baseHref}/templates/TemplateProfile?id=${templateId}` as any);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to add preapproved template' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
@@ -70,47 +97,98 @@ export default function TemplateAddScreen() {
           </Text>
         </View>
 
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Template Content</Text>
-          <TextInput
-            value={name}
-            onChangeText={text => {
-              setName(text);
-              if (errors.name) setErrors(prev => ({ ...prev, name: undefined }));
-            }}
-            placeholder="name (lowercase_with_underscores)"
-            placeholderTextColor="#9CA3AF"
-            className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.name ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
-          />
-          {!!errors.name && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.name}</Text>}
-          <TextInput
-            value={displayName}
-            onChangeText={text => {
-              setDisplayName(text);
-              if (errors.displayName) setErrors(prev => ({ ...prev, displayName: undefined }));
-            }}
-            placeholder="Display name"
-            placeholderTextColor="#9CA3AF"
-            className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.displayName ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
-          />
-          {!!errors.displayName && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.displayName}</Text>}
-          <TextInput
-            value={body}
-            onChangeText={text => {
-              setBody(text);
-              if (errors.body) setErrors(prev => ({ ...prev, body: undefined }));
-            }}
-            placeholder="Body content"
-            placeholderTextColor="#9CA3AF"
-            multiline
-            className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.body ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
-          />
-          {!!errors.body && <Text className="text-xs text-rose-500 mt-1">{errors.body}</Text>}
+        <View className="mb-4 flex-row rounded-2xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+          <Pressable
+            onPress={() => setMode('PREAPPROVED')}
+            className={`mr-2 flex-1 rounded-xl px-3 py-3 ${mode === 'PREAPPROVED' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
+          >
+            <Text className={`text-center text-sm font-semibold ${mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}>
+              Preapproved Templates
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setMode('CUSTOM')}
+            className={`flex-1 rounded-xl px-3 py-3 ${mode === 'CUSTOM' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
+          >
+            <Text className={`text-center text-sm font-semibold ${mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}>
+              Custom Templates
+            </Text>
+          </Pressable>
         </View>
 
-        <Pressable onPress={create} disabled={saving} className="bg-violet-600 rounded-lg py-3">
-          <Text className="text-center text-white font-semibold">{saving ? 'Creating...' : 'Create Template'}</Text>
-        </Pressable>
+        {mode === 'PREAPPROVED' ? (
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Choose a Preapproved Template</Text>
+            <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+              These starter templates are created and immediately submitted for simulated approval.
+            </Text>
+            {DEFAULT_WHATSAPP_TEMPLATES.map((preset) => (
+              <View
+                key={preset.name}
+                className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800"
+              >
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white">{preset.displayName}</Text>
+                <Text className="mt-1 text-xs font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-300">
+                  {preset.category}
+                </Text>
+                <Text className="mt-2 text-xs text-gray-600 dark:text-gray-300">{preset.bodyContent}</Text>
+                <Pressable
+                  onPress={() => void createFromPreset(preset)}
+                  disabled={saving}
+                  className="mt-3 rounded-lg bg-violet-600 px-4 py-2"
+                >
+                  <Text className="text-center text-xs font-semibold text-white">
+                    {saving ? 'Adding...' : 'Use This Template'}
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Custom Template Content</Text>
+              <TextInput
+                value={name}
+                onChangeText={text => {
+                  setName(text);
+                  if (errors.name) setErrors(prev => ({ ...prev, name: undefined }));
+                }}
+                placeholder="name (lowercase_with_underscores)"
+                placeholderTextColor="#9CA3AF"
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.name ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+              />
+              {!!errors.name && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.name}</Text>}
+              <TextInput
+                value={displayName}
+                onChangeText={text => {
+                  setDisplayName(text);
+                  if (errors.displayName) setErrors(prev => ({ ...prev, displayName: undefined }));
+                }}
+                placeholder="Display name"
+                placeholderTextColor="#9CA3AF"
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.displayName ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+              />
+              {!!errors.displayName && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.displayName}</Text>}
+              <TextInput
+                value={body}
+                onChangeText={text => {
+                  setBody(text);
+                  if (errors.body) setErrors(prev => ({ ...prev, body: undefined }));
+                }}
+                placeholder="Body content"
+                placeholderTextColor="#9CA3AF"
+                multiline
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.body ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+              />
+              {!!errors.body && <Text className="text-xs text-rose-500 mt-1">{errors.body}</Text>}
+            </View>
+
+            <Pressable onPress={create} disabled={saving} className="bg-violet-600 rounded-lg py-3">
+              <Text className="text-center text-white font-semibold">{saving ? 'Creating...' : 'Create Custom Template'}</Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
     </View>
   );

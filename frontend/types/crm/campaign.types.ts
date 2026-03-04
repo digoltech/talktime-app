@@ -18,6 +18,13 @@ export type Campaign = {
   scheduledAt?: string | null;
   sentAt?: string | null;
   createdBy?: { id: number; name: string };
+  messageTemplate?: {
+    id: number;
+    name: string;
+    displayName: string;
+    whatsappStatus?: string | null;
+    whatsappTemplateName?: string | null;
+  } | null;
   _count?: { recipients: number };
   recipients?: {
     id: number;
@@ -54,6 +61,7 @@ export type CreateCampaignInput = {
   offerLink?: string | null;
   mediaUrl?: string | null;
   mediaType?: 'IMAGE' | 'VIDEO' | 'AUDIO' | null;
+  templateId?: number;
 };
 
 export type CampaignFilter = {

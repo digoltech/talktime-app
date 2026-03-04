@@ -1,16 +1,19 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { CampaignFilter, CampaignSegmentRecommendation } from '@/types/crm/campaign.types';
+import type { MessageTemplate } from '@/types/crm/template.types';
 
 import { useAuth } from '@/context/AuthContext';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import campaignsService from '@/services/crm/campaigns.service';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
+import templatesService from '@/services/crm/templates.service';
 
 export default function CampaignAddScreen() {
   const router = useRouter();
@@ -24,6 +27,63 @@ export default function CampaignAddScreen() {
   const [recommendedSegments, setRecommendedSegments] = useState<CampaignSegmentRecommendation[]>([]);
   const [selectedPreset, setSelectedPreset] = useState<CampaignFilter | null>(null);
   const [activeFilter, setActiveFilter] = useState<CampaignFilter | null>(null);
+  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [selectedTemplateLabel, setSelectedTemplateLabel] = useState('');
+
+  const templateOptions = useMemo(() => {
+    const labelToId = new Map<string, number>();
+    const labels = templates.map((template) => {
+      const label = `${template.displayName} [#${template.id}]${template.whatsappStatus === 'APPROVED' ? ' (Preapproved)' : ' (Custom)'}`;
+      labelToId.set(label, template.id);
+      return label;
+    });
+    return { labelToId, labels };
+  }, [templates]);
+
+  const selectedTemplateId = selectedTemplateLabel
+    ? templateOptions.labelToId.get(selectedTemplateLabel)
+    : undefined;
+
+  useEffect(() => {
+    if (!accessToken) return;
+
+    const loadTemplates = async () => {
+      setLoadingTemplates(true);
+      try {
+        const [allRes, approvedRes] = await Promise.all([
+          templatesService.list<any>({ limit: 200, page: 1, type: 'WHATSAPP' }, { accessToken }),
+          templatesService.approved<any>({ accessToken }),
+        ]);
+
+        const listed = (allRes.data?.data || []) as MessageTemplate[];
+        const approved = (approvedRes.data?.data || []) as MessageTemplate[];
+        const approvedIds = new Set(approved.map(item => item.id));
+        const merged = listed.map(item => ({
+          ...item,
+          whatsappStatus: approvedIds.has(item.id) ? 'APPROVED' : item.whatsappStatus,
+        }));
+        setTemplates(merged);
+      } catch (error) {
+        setTemplates([]);
+        notifyError(error, { title: 'Failed to load templates' });
+      } finally {
+        setLoadingTemplates(false);
+      }
+    };
+
+    void loadTemplates();
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (!selectedTemplateId) return;
+    const selectedTemplate = templates.find(template => template.id === selectedTemplateId);
+    if (!selectedTemplate) return;
+
+    setTitle(selectedTemplate.displayName || selectedTemplate.name || '');
+    setMessage(selectedTemplate.bodyContent || '');
+    setErrors(prev => ({ ...prev, title: undefined, message: undefined }));
+  }, [selectedTemplateId, templates]);
 
   const validate = () => {
     const next: { message?: string; title?: string } = {};
@@ -42,7 +102,12 @@ export default function CampaignAddScreen() {
 
     setCreating(true);
     try {
-      const res = await campaignsService.create<any>({ message, title }, { accessToken });
+      const createPayload = {
+        message,
+        title,
+        ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
+      };
+      const res = await campaignsService.create<any>(createPayload, { accessToken });
       const campaignId = res.data?.data?.id;
       if (campaignId && activeFilter) {
         await campaignsService.addFilteredRecipients(campaignId, { filter: activeFilter }, { accessToken });
@@ -93,29 +158,44 @@ export default function CampaignAddScreen() {
             <Text className="text-sm font-semibold text-gray-900 dark:text-white">Campaign Content</Text>
           </View>
           <Text className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            Keep message concise and clear before selecting recipients.
+            Use an existing template or write a custom message. New custom campaign content is saved as a reusable template automatically.
           </Text>
+          <Dropdown
+            options={['Create Custom Content', ...templateOptions.labels]}
+            placeholder={loadingTemplates ? 'Loading templates...' : 'Select Template (optional)'}
+            selectedValue={selectedTemplateLabel || 'Create Custom Content'}
+            onSelect={(value) => {
+              const nextValue = String(value);
+              if (nextValue === 'Create Custom Content') {
+                setSelectedTemplateLabel('');
+                return;
+              }
+              setSelectedTemplateLabel(nextValue);
+            }}
+          />
           <TextInput
             value={title}
             onChangeText={text => {
               setTitle(text);
+              if (selectedTemplateLabel) setSelectedTemplateLabel('');
               if (errors.title) setErrors(prev => ({ ...prev, title: undefined }));
             }}
             placeholder="Campaign title"
             placeholderTextColor="#9CA3AF"
-            className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.title ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.title ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
           />
           {!!errors.title && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.title}</Text>}
           <TextInput
             value={message}
             onChangeText={text => {
               setMessage(text);
+              if (selectedTemplateLabel) setSelectedTemplateLabel('');
               if (errors.message) setErrors(prev => ({ ...prev, message: undefined }));
             }}
             placeholder="Campaign message"
             placeholderTextColor="#9CA3AF"
             multiline
-            className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
           />
           {!!errors.message && <Text className="text-xs text-rose-500 mt-1">{errors.message}</Text>}
         </View>

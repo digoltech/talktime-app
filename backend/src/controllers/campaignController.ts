@@ -40,7 +40,7 @@ export const createCampaign = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const { title, message, offerLink, mediaUrl, mediaType } = req.body;
+    const { title, message, offerLink, mediaUrl, mediaType, templateId } = req.body;
 
     const campaign = await createCampaignService({
       title,
@@ -50,10 +50,18 @@ export const createCampaign = async (req: Request, res: Response): Promise<void>
       mediaType,
       createdById: userId,
       storeId: storeId ?? undefined,
+      templateId,
     });
 
     createdResponse(res, campaign, 'Campaign created successfully');
   } catch(error){
+    if (
+      (error as Error).message === 'Selected template not found' ||
+      (error as Error).message === 'Selected template does not belong to this store'
+    ) {
+      badRequestResponse(res, (error as Error).message);
+      return;
+    }
     errorResponse(res, 'Failed to create campaign', 500, 'INTERNAL_ERROR', error as Error) ;
   }
 };
