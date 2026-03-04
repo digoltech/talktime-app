@@ -75,7 +75,29 @@ export async function getCampaignByIdService(id: number) {
       recipients: {
         include: {
           customer: {
-            select: { id: true, name: true, phoneNumber: true },
+            select: {
+              id: true,
+              name: true,
+              phoneNumber: true,
+              city: true,
+              preferredPaymentMethod: true,
+              preferredPaymentBank: true,
+              leads: {
+                where: { isActive: true },
+                orderBy: { createdAt: 'desc' },
+                take: 3,
+                select: {
+                  id: true,
+                  pipelineStage: true,
+                  leadSource: true,
+                  brand: true,
+                  model: true,
+                  color: true,
+                  budgetMin: true,
+                  budgetMax: true,
+                },
+              },
+            },
           },
         },
         orderBy: { sentAt: 'desc' },
@@ -155,6 +177,14 @@ export async function sendCampaignService(campaignId: number, userId: number) {
     throw new Error('Campaign not found');
   }
 
+  if (campaign.status !== 'DRAFT' && campaign.status !== 'SCHEDULED') {
+    throw new Error(`Campaign is already ${campaign.status}`);
+  }
+
+  if (campaign.recipients.length === 0) {
+    throw new Error('Campaign has no recipients');
+  }
+
   const now = new Date();
 
   // Update all pending recipients to SENT
@@ -166,6 +196,7 @@ export async function sendCampaignService(campaignId: number, userId: number) {
         status: 'PENDING',
       },
       data: {
+        deliveryStatus: 'SENT',
         status: 'SENT',
         sentAt: now,
       },
@@ -175,6 +206,8 @@ export async function sendCampaignService(campaignId: number, userId: number) {
     await tx.campaign.update({
       where: { id: campaignId },
       data: {
+        sentAt: now,
+        status: 'SENT',
         sentToCount: { increment: campaign.recipients.length },
       },
     });

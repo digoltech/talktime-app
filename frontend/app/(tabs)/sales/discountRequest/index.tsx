@@ -225,14 +225,13 @@ export default function DiscountRequestIndex() {
         }
         header={
           <>
-            <CommonHeader title="Discount Requests" description="Manage discount requests" />
             <Button
               title="Add Discount Request"
               icon="plus"
               onPress={() => router.push(`${baseHref}/AddDiscountRequest` as any)}
               variant="primary"
               size="small"
-              style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
+              style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 10 }}
             />
             <SearchBar
               search={searchInput}

@@ -259,13 +259,13 @@ export default function AdminHome() {
               <Text className="text-md font-semibold text-gray-900 dark:text-white">Quick Actions</Text>
             </View>
             <View className="flex-row justify-around">
-              <ActionIcon icon="mobile" label="Add New Phone" onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')} />
+              <ActionIcon icon="mobile" label="New Phone" onPress={() => router.push('/(tabs)/newPhone')} />
               <ActionIcon
                 icon="mobile-phone"
-                label="Add Old Phone"
-                onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')}
+                label="Old Phone"
+                onPress={() => router.push('/(tabs)/oldPhone')}
               />
-              <ActionIcon icon="dollar" label="Add Sale" onPress={() => router.push('/(tabs)/sales')} />
+              <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
             </View>
           </View>
         </View>

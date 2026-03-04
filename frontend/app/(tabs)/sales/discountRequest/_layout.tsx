@@ -13,8 +13,18 @@ export default function CustomerLayout() {
   return (
     <Stack
       screenOptions={{
-        contentStyle: { backgroundColor: isDark ? '#1F2937' : '#f5f5ff' },
-        headerShown: false,
+        headerTitleAlign: 'left',
+        headerShown: true,
+        headerStyle: {
+          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
+        },
+        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
+        headerTitleStyle: {
+          fontWeight: '600',
+        },
+        contentStyle: {
+          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+        },
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Discount Request' }} />

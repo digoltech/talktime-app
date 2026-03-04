@@ -19,12 +19,14 @@ export default function StoreLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'Active Sales' }} />
       <Stack.Screen name="add" options={{ title: 'Add Sales' }} />
-      <Stack.Screen name="leads" options={{ title: 'Leads' }} />
-      <Stack.Screen name="followups" options={{ title: 'Follow-ups' }} />
-      <Stack.Screen name="campaigns" options={{ title: 'Campaigns' }} />
-      <Stack.Screen name="templates" options={{ title: 'Templates' }} />
-      <Stack.Screen name="activities" options={{ title: 'Activities' }} />
-      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="leads" options={{ headerShown: false }} />
+      <Stack.Screen name="followups" options={{ headerShown: false }} />
+      <Stack.Screen name="campaigns" options={{ headerShown: false }} />
+      <Stack.Screen name="templates" options={{ headerShown: false }} />
+      <Stack.Screen name="activities" options={{ headerShown: false }} />
+      <Stack.Screen name="notifications" options={{ headerShown: false }} />
+      <Stack.Screen name="customers" options={{ headerShown: false }} />
+      <Stack.Screen name="discountRequest" options={{ headerShown: false }} />
       <Stack.Screen name="SaleProfile" options={{ title: 'Sales Profile' }} />
       <Stack.Screen name="EditSale" options={{ title: 'Edit Sales' }} />
     </Stack>

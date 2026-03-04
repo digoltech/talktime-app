@@ -418,16 +418,11 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
       sale.inventoryType === InventoryType.NEW_PHONE &&
       (phoneVariantId !== undefined || sale.phoneVariantId)
     ) {
-      const variantId = phoneVariantId !== undefined ? phoneVariantId : sale.phoneVariantId;
-      inventory = await prisma.phoneVariant.findUnique({
+      const variantId = Number(phoneVariantId !== undefined ? phoneVariantId : sale.phoneVariantId);
+      inventory = await prisma.phoneVariant.findFirst({
         where: {
           id: variantId,
-          isActive: true,
-          newPhone: {
-            id: sale.inventoryId,
-            isActive: true,
-            availability: true,
-          },
+          newPhoneId: sale.inventoryId,
         },
         include: {
           newPhone: true,
@@ -444,35 +439,44 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
       switch (sale.inventoryType) {
         case InventoryType.NEW_PHONE:
           inventory = await prisma.newPhone.findUnique({
-            where: { id: sale.inventoryId, isActive: true, availability: true },
+            where: { id: sale.inventoryId },
           });
           model = 'newPhone';
           break;
         case InventoryType.OLD_PHONE:
           inventory = await prisma.oldPhone.findUnique({
-            where: { id: sale.inventoryId, isActive: true },
+            where: { id: sale.inventoryId },
           });
           model = 'oldPhone';
           break;
         default:
           inventory = await prisma.otherInventory.findUnique({
-            where: { id: sale.inventoryId, isActive: true, availability: true },
+            where: { id: sale.inventoryId, isActive: true },
           });
           model = 'otherInventory';
           break;
       }
       if (!inventory) {
-        res.status(404).json({ message: `${sale.inventoryType} not found or unavailable` });
+        res.status(404).json({ message: `${sale.inventoryType} not found` });
         return;
       }
     }
 
     const quantityDiff = quantity !== undefined ? quantity - sale.quantity : 0;
+    const availableStock =
+      model === 'phoneVariant'
+        ? (inventory as PhoneVariant).stock
+        : model === 'newPhone'
+          ? (inventory as NewPhone).totalStock
+          : model === 'otherInventory'
+            ? (inventory as OtherInventory).stock
+            : null;
+
     if (
       quantityDiff > 0 &&
       sale.inventoryType !== InventoryType.OLD_PHONE &&
-      'stock' in inventory &&
-      inventory.stock < quantityDiff
+      availableStock !== null &&
+      availableStock < quantityDiff
     ) {
       res.status(400).json({ message: 'Insufficient stock for updated quantity' });
       return;

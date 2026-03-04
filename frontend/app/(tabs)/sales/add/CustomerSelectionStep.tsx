@@ -39,12 +39,6 @@ export default function CustomerSelectionStep() {
       {/* Header */}
       <View className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-4">
         <View className="flex-row items-center justify-between">
-          <Pressable
-            onPress={() => router.back()}
-            className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center"
-          >
-            <FontAwesome name="arrow-left" size={16} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
 
           <View className="flex-1 items-center mx-4">
             <Text className="text-lg font-bold text-gray-900 dark:text-white">Select Customer</Text>

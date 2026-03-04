@@ -147,16 +147,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ padding: 6, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
-        <View className="flex-row items-center justify-between px-4 py-3">
-          <Pressable
-            onPress={handleClose}
-            className="w-12 h-12 rounded-full bg-white dark:bg-gray-800 items-center justify-center shadow-md"
-          >
-            <FontAwesome name="arrow-left" size={18} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
-          <Text className="text-2xl font-bold text-gray-900 dark:text-white">Add New Customer</Text>
-          <View className="w-12 h-12" />
-        </View>
+        
         <Text className="text-base font-medium text-gray-600 dark:text-gray-300 text-center mb-6">
           Enter the details of the customer
         </Text>

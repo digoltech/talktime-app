@@ -19,6 +19,33 @@ export type Campaign = {
   sentAt?: string | null;
   createdBy?: { id: number; name: string };
   _count?: { recipients: number };
+  recipients?: {
+    id: number;
+    status: string;
+    deliveryStatus?: string;
+    sentAt?: string | null;
+    deliveredAt?: string | null;
+    readAt?: string | null;
+    failureReason?: string | null;
+    customer: {
+      id: number;
+      name: string;
+      phoneNumber: string;
+      city?: string | null;
+      preferredPaymentMethod?: string | null;
+      preferredPaymentBank?: string | null;
+      leads?: {
+        id: number;
+        pipelineStage?: string | null;
+        leadSource?: string | null;
+        brand?: string | null;
+        model?: string | null;
+        color?: string | null;
+        budgetMin?: number | null;
+        budgetMax?: number | null;
+      }[];
+    };
+  }[];
 };
 
 export type CreateCampaignInput = {
@@ -37,6 +64,7 @@ export type CampaignFilter = {
   districts?: string[];
   customerRoles?: ('CUSTOMER' | 'DEALER')[];
   preferredPaymentMethods?: ('CREDIT_CARD' | 'DEBIT_CARD' | 'UPI' | 'CASH' | 'NET_BANKING' | 'EMI' | 'OTHER')[];
+  preferredPaymentBanks?: string[];
   tags?: string[];
   hasEmail?: boolean;
   hasPurchased?: boolean;
@@ -52,6 +80,11 @@ export type CampaignFilter = {
   lastInteractionBefore?: string;
   hasLead?: boolean;
   leadStatuses?: string[];
+  leadBrands?: string[];
+  leadModels?: string[];
+  leadColors?: string[];
+  minLeadBudget?: number;
+  maxLeadBudget?: number;
   hasFollowUp?: boolean;
   excludeCampaignIds?: number[];
   receivedCampaignIds?: number[];

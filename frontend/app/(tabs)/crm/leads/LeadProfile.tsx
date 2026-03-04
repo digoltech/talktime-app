@@ -50,14 +50,18 @@ export default function LeadProfileScreen() {
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
   const [budgetNotes, setBudgetNotes] = useState('');
+  const [winReason, setWinReason] = useState('');
+  const [lossReason, setLossReason] = useState('');
   const [qualificationNotes, setQualificationNotes] = useState('');
   const [isDecisionMaker, setIsDecisionMaker] = useState<boolean | null>(null);
   const [ownerId, setOwnerId] = useState<string | undefined>();
   const [ownerName, setOwnerName] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpNote, setFollowUpNote] = useState('');
+  const [timelineNote, setTimelineNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingDetails, setSavingDetails] = useState(false);
+  const [savingTimelineNote, setSavingTimelineNote] = useState(false);
   const [customerModal, setCustomerModal] = useState(false);
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerLoading, setCustomerLoading] = useState(false);
@@ -84,6 +88,8 @@ export default function LeadProfileScreen() {
       setBudgetMin(loadedLead?.budgetMin !== null && loadedLead?.budgetMin !== undefined ? String(loadedLead.budgetMin) : '');
       setBudgetMax(loadedLead?.budgetMax !== null && loadedLead?.budgetMax !== undefined ? String(loadedLead.budgetMax) : '');
       setBudgetNotes(loadedLead?.budgetNotes || '');
+      setWinReason(loadedLead?.winReason || '');
+      setLossReason(loadedLead?.lossReason || '');
       setPurchaseTimeline((loadedLead?.purchaseTimeline as PurchaseTimeline) || '');
       setQualificationNotes(loadedLead?.qualificationNotes || '');
       setIsDecisionMaker(typeof loadedLead?.isDecisionMaker === 'boolean' ? loadedLead.isDecisionMaker : null);
@@ -112,8 +118,20 @@ export default function LeadProfileScreen() {
 
   const updateStatus = async () => {
     if (!accessToken || !id) return;
+    if (status === 'LOST' && !lossReason.trim()) {
+      notifyError('Loss reason is required when marking a lead as lost', { title: 'Validation error' });
+      return;
+    }
     try {
-      await leadsService.updateStatus(id, status, { accessToken });
+      await leadsService.updateStatus(
+        id,
+        {
+          status,
+          ...(status === 'WON' ? { winReason: winReason.trim() || undefined } : {}),
+          ...(status === 'LOST' ? { lossReason: lossReason.trim() } : {}),
+        },
+        { accessToken },
+      );
       notifySuccess('Lead pipeline updated');
       await load();
     } catch (error) {
@@ -133,6 +151,8 @@ export default function LeadProfileScreen() {
           budgetMin: budgetMin ? Number(budgetMin) : undefined,
           budgetMax: budgetMax ? Number(budgetMax) : undefined,
           budgetNotes: budgetNotes || undefined,
+          winReason: winReason || undefined,
+          lossReason: lossReason || undefined,
           purchaseTimeline: purchaseTimeline || undefined,
           isDecisionMaker: typeof isDecisionMaker === 'boolean' ? isDecisionMaker : undefined,
           qualificationNotes: qualificationNotes || undefined,
@@ -158,6 +178,21 @@ export default function LeadProfileScreen() {
       await load();
     } catch (error) {
       notifyError(error, { title: 'Failed to schedule follow-up' });
+    }
+  };
+
+  const addTimelineNote = async () => {
+    if (!accessToken || !id || !timelineNote.trim()) return;
+    setSavingTimelineNote(true);
+    try {
+      await leadsService.addNote(id, { note: timelineNote.trim() }, { accessToken });
+      notifySuccess('Lead note added');
+      setTimelineNote('');
+      await load();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to add lead note' });
+    } finally {
+      setSavingTimelineNote(false);
     }
   };
 
@@ -263,7 +298,7 @@ export default function LeadProfileScreen() {
         </View>
       </Modal>
 
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView className="mt-4 px-4" contentContainerStyle={{ paddingBottom: 120 }}>
         {loading ? (
           <ListSkeleton rows={6} />
         ) : !lead ? (
@@ -399,6 +434,24 @@ export default function LeadProfileScreen() {
                   <Button title="Delete" variant="danger" size="small" onPress={() => setDeleteModalVisible(true)} />
                 </View>
               </View>
+              {status === 'WON' && (
+                <TextInput
+                  value={winReason}
+                  onChangeText={setWinReason}
+                  placeholder="Why was this lead won? (optional)"
+                  placeholderTextColor="#9CA3AF"
+                  className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+                />
+              )}
+              {status === 'LOST' && (
+                <TextInput
+                  value={lossReason}
+                  onChangeText={setLossReason}
+                  placeholder="Why was this lead lost? (required)"
+                  placeholderTextColor="#9CA3AF"
+                  className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+                />
+              )}
             </View>
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
@@ -450,6 +503,20 @@ export default function LeadProfileScreen() {
                 value={budgetNotes}
                 onChangeText={setBudgetNotes}
                 placeholder="Budget notes"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+              />
+              <TextInput
+                value={winReason}
+                onChangeText={setWinReason}
+                placeholder="Win reason (optional)"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+              />
+              <TextInput
+                value={lossReason}
+                onChangeText={setLossReason}
+                placeholder="Loss reason"
                 placeholderTextColor="#9CA3AF"
                 className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
               />
@@ -550,6 +617,57 @@ export default function LeadProfileScreen() {
                 ))}
               </View>
             )}
+
+            <View className="mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Activity Timeline</Text>
+              <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-3">
+                <TextInput
+                  value={timelineNote}
+                  onChangeText={setTimelineNote}
+                  placeholder="Add a quick CRM note for this lead"
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700 min-h-[88px]"
+                />
+                <View className="mt-3">
+                  <Button
+                    title={savingTimelineNote ? 'Saving...' : 'Add Note'}
+                    variant="secondary"
+                    size="small"
+                    onPress={addTimelineNote}
+                    loading={savingTimelineNote}
+                    disabled={savingTimelineNote || !timelineNote.trim()}
+                  />
+                </View>
+              </View>
+
+              {!!lead.activities?.length ? (
+                lead.activities.map(activity => (
+                  <View
+                    key={activity.id}
+                    className="bg-white dark:bg-gray-900 rounded-xl p-3 border border-gray-200 dark:border-gray-800 mb-2"
+                  >
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-[11px] font-semibold text-violet-600 dark:text-violet-400">
+                        {formatLabel(activity.activityType)}
+                      </Text>
+                      <Text className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {new Date(activity.createdAt).toLocaleString()}
+                      </Text>
+                    </View>
+                    {!!activity.description && (
+                      <Text className="text-xs text-gray-600 dark:text-gray-300 mt-2">{activity.description}</Text>
+                    )}
+                  </View>
+                ))
+              ) : (
+                <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800">
+                  <Text className="text-xs text-gray-500 dark:text-gray-400">
+                    No lead timeline activity yet.
+                  </Text>
+                </View>
+              )}
+            </View>
           </>
         )}
       </ScrollView>

@@ -40,6 +40,7 @@ export const customerFilterSchema = z.object({
   audienceType: audienceTypeEnum.optional(),
   customerRoles: z.array(customerRoleEnum).optional(),
   preferredPaymentMethods: z.array(preferredPaymentMethodEnum).optional(),
+  preferredPaymentBanks: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
   hasEmail: z.boolean().optional(),
 
@@ -75,6 +76,11 @@ export const customerFilterSchema = z.object({
     .transform((val) => (val ? new Date(val) : undefined)),
   hasLead: z.boolean().optional(),
   leadStatuses: z.array(z.string()).optional(),
+  leadBrands: z.array(z.string()).optional(),
+  leadModels: z.array(z.string()).optional(),
+  leadColors: z.array(z.string()).optional(),
+  minLeadBudget: z.number().nonnegative().optional(),
+  maxLeadBudget: z.number().nonnegative().optional(),
   hasFollowUp: z.boolean().optional(),
 
   // Campaign history

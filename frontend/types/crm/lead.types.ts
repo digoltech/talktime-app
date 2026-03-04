@@ -62,6 +62,8 @@ export type Lead = {
   budgetMin?: number | null;
   budgetMax?: number | null;
   budgetNotes?: string | null;
+  winReason?: string | null;
+  lossReason?: string | null;
   purchaseTimeline?: PurchaseTimeline | string | null;
   isDecisionMaker?: boolean | null;
   qualificationNotes?: string | null;
@@ -86,6 +88,14 @@ export type Lead = {
     convertedFromLeadAt?: string | null;
   };
   followUps?: { id: number; followUpDate: string; status: string; note?: string | null }[];
+  activities?: {
+    id: number;
+    activityType: string;
+    entity?: string | null;
+    entityId?: number | null;
+    description?: string | null;
+    createdAt: string;
+  }[];
 };
 
 export type LeadRecommendationAction =
@@ -159,6 +169,8 @@ export type CreateLeadInput = {
   budgetMin?: number;
   budgetMax?: number;
   budgetNotes?: string;
+  winReason?: string;
+  lossReason?: string;
   purchaseTimeline?: PurchaseTimeline;
   isDecisionMaker?: boolean;
   qualificationNotes?: string;
@@ -170,6 +182,8 @@ export type UpdateLeadInput = Partial<Omit<CreateLeadInput, 'customer' | 'ownerI
   leadSource?: LeadSource;
   pipelineStage?: LeadStatus;
   ownerId?: number | null;
+  winReason?: string | null;
+  lossReason?: string | null;
   nextFollowUp?: string | null;
   preferredPaymentMethod?: PreferredPaymentMethod | null;
   preferredPaymentBank?: string | null;

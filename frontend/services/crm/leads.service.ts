@@ -12,6 +12,15 @@ const leadsService = {
       ...(options || {}),
       context: { action: 'Create lead failed', endpoint: '/leads/add' },
     }),
+  addNote: <TResponse = any>(
+    id: number | string,
+    payload: { note: string },
+    options?: RequestOptions,
+  ) =>
+    crud.post<TResponse>(`/leads/${id}/notes`, payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Add lead note failed', endpoint: `/leads/${id}/notes` },
+    }),
   exportBulk: <TResponse = any>(payload: { format: LeadExportFormat } & LeadExportFilters, options?: RequestOptions) =>
     crud.post<TResponse>('/leads/export', payload, undefined, {
       ...(options || {}),
@@ -92,8 +101,12 @@ const leadsService = {
       ...(options || {}),
       context: { action: 'Update lead failed', endpoint: `/leads/${id}` },
     }),
-  updateStatus: <TResponse = any>(id: number | string, status: string, options?: RequestOptions) =>
-    crud.patch<TResponse>(`/leads/${id}/status`, { status }, undefined, {
+  updateStatus: <TResponse = any>(
+    id: number | string,
+    payload: { status: string; winReason?: string; lossReason?: string },
+    options?: RequestOptions,
+  ) =>
+    crud.patch<TResponse>(`/leads/${id}/status`, payload, undefined, {
       ...(options || {}),
       context: { action: 'Update lead status failed', endpoint: `/leads/${id}/status` },
     }),

@@ -260,20 +260,7 @@ export default function EditSaleScreen() {
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-center justify-between px-4 pt-12">
-          <Pressable
-            onPress={() => router.back()}
-            className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center shadow-sm"
-          >
-            <FontAwesome name="arrow-left" size={20} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
-          <View className="flex-1 items-center">
-            <Text className="text-3xl font-extrabold text-gray-900 dark:text-white">Sale Details</Text>
-            <Text className="text-gray-500 dark:text-gray-400 text-sm mt-1">Edit Sales details</Text>
-          </View>
-          <View className="w-12 h-12" />
-        </View>
-        <View className="bg-white dark:bg-gray-900 rounded-3xl shadow-lg border border-gray-100 dark:border-gray-800 p-6 mx-6">
+        <View className="bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 p-4 mx-2">
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5">Sale Information</Text>
           <CustomerSelector
             selectedCustomerId={formData.customerId}
@@ -445,15 +432,15 @@ export default function EditSaleScreen() {
             {Object.values(SaleStatus).map(s => (
               <Pressable
                 key={s}
-                className={`flex-1 p-4 border-2 rounded-xl ${
+                className={`flex-1 p-2 border-2 rounded-xl ${
                   status === s
                     ? 'bg-primary border-primary mx-2'
-                    : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 ml-2 mr-2'
+                    : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 mx-2'
                 }`}
                 onPress={() => setStatus(s)}
               >
                 <Text
-                  className={`text-center font-semibold ${
+                  className={`text-center text-xs font-semibold ${
                     status === s ? 'text-white' : 'text-gray-700 dark:text-gray-300'
                   }`}
                 >
@@ -466,7 +453,7 @@ export default function EditSaleScreen() {
             title="Update Sale"
             onPress={handleSubmit}
             icon="check"
-            size="medium"
+            size="small"
             variant="success"
             style={{ marginTop: 10 }}
             disabled={loading}
@@ -481,7 +468,7 @@ export default function EditSaleScreen() {
                 title="Delete Sale"
                 onPress={showDeleteConfirmation}
                 icon="trash"
-                size="medium"
+                size="small"
                 variant="danger"
                 style={{ marginTop: 10 }}
               />

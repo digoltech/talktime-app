@@ -32,6 +32,7 @@ export default function HomeLayout() {
       <Stack.Screen name="NewPhoneInventory" options={{ title: 'New Phone Inventory' }} />
       <Stack.Screen name="OldPhoneInventory" options={{ title: 'Old Phone Inventory' }} />
       <Stack.Screen name="Tasks" options={{ title: 'Tasks' }} />
+      <Stack.Screen name="discountRequest" options={{ headerShown: false }} />
     </Stack>
   );
 }

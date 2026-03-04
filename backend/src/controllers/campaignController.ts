@@ -361,6 +361,13 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
       return;
     }
 
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: {
+        status: 'SENDING',
+      },
+    });
+
     const queuedCount = await queueCampaignMessages(
       campaignId,
       templateName,

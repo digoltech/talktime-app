@@ -268,17 +268,10 @@ export default function SaleProfileScreen() {
       {/* Header */}
       <View className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-100 dark:border-gray-800">
         <View className="flex-row items-center justify-between px-4 py-4 pt-2">
-          <Pressable
-            onPress={() => router.back()}
-            className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center active:bg-gray-200 dark:active:bg-gray-700"
-          >
-            <FontAwesome name="arrow-left" size={18} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
+        
           <View className="flex-1 items-center">
-            <Text className="text-xl font-bold text-gray-900 dark:text-white">Sale Details</Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">ID: #{sale.id}</Text>
+            <Text className="text-base text-gray-900 font-extrabold dark:text-gray-300 mt-0.5">Sale Details : D: #{sale.id}</Text>
           </View>
-          <View className="w-10" />
         </View>
       </View>
 

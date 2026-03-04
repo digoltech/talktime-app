@@ -477,6 +477,8 @@ model Lead {
   budgetMin        Float?
   budgetMax        Float?
   budgetNotes      String?
+  winReason        String?
+  lossReason       String?
   purchaseTimeline String?
   isDecisionMaker  Boolean?
   qualificationNotes String?

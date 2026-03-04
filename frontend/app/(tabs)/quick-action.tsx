@@ -1,9 +1,8 @@
-import debounce from 'lodash/debounce';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -20,28 +19,30 @@ import {
 import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 
 // --- Types ---
-type SearchCategory = 'all' | 'newPhone' | 'oldPhone' | 'customer' | 'employee' | 'sale';
+type SearchCategory = 'all' | 'newPhone' | 'oldPhone' | 'customer' | 'employee' | 'sale' | 'store';
 
 interface SearchResult {
   type: string;
   title: string;
   image?: string;
-  status?: string;
-  subtitle: string;
   id: string | number;
+  priceText?: string;
+  primaryDetail?: string;
+  secondaryDetail?: string;
 }
 
 export default function QuickAction() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken, role } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
   const inputRef = useRef<TextInput>(null);
 
   // --- State ---
-  const [query, setQuery] = useState('');
+  const [committedQuery, setCommittedQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [activeCategory, setActiveCategory] = useState<SearchCategory>('all');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -50,6 +51,11 @@ export default function QuickAction() {
   // --- Animation ---
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const searchBarScale = useRef(new Animated.Value(1)).current;
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 700,
+    minLength: 2,
+    onDebouncedChange: setCommittedQuery,
+  });
 
   // --- Configuration ---
   const quickActions = [
@@ -142,6 +148,7 @@ export default function QuickAction() {
     { icon: 'people', id: 'customer', label: 'Customers' },
     { icon: 'receipt', id: 'sale', label: 'Sales' },
     { icon: 'badge', id: 'employee', label: 'Employees' },
+    ...(role === 'ADMIN' ? [{ icon: 'store', id: 'store' as const, label: 'Stores' }] : []),
   ];
 
   // --- Search Logic ---
@@ -159,17 +166,6 @@ export default function QuickAction() {
       const cleanSearchTerm = searchTerm.trim().toLowerCase();
       let combinedResults: SearchResult[] = [];
 
-      const mapItem = (item: any, type: string) => ({
-        id: item.id,
-        image: item.image || item.images?.[0],
-        status: item.status,
-        subtitle: type.includes('Phone')
-          ? `IMEI: ${item.imei} • ${item.storage} • ${item.color}`
-          : item.email || item.phone || `₹${item.finalAmount}`,
-        title: type.includes('Phone') ? `${item.brand} ${item.model}` : item.name || `Invoice #${item.invoiceNumber}`,
-        type: type,
-      });
-
       const promises = [];
 
       if (category === 'all' || category === 'newPhone') {
@@ -178,7 +174,25 @@ export default function QuickAction() {
             .get(`/newPhones?search=${encodeURIComponent(cleanSearchTerm)}`, {
               headers: { Authorization: `Bearer ${accessToken}` },
             })
-            .then(res => (res.data.newPhones || []).map((i: any) => mapItem(i, 'New Phone')))
+            .then(res =>
+              (res.data.newPhones || []).map((item: any) => ({
+                id: item.id,
+                image: item.basePhoto,
+                priceText:
+                  item.basePrice != null
+                    ? `₹ ${Number(item.basePrice).toLocaleString('en-IN', {
+                        maximumFractionDigits: 2,
+                        minimumFractionDigits: 0,
+                      })}`
+                    : undefined,
+                primaryDetail: [item.baseRam ? `${item.baseRam} RAM` : '', item.baseStorage, item.baseColor]
+                  .filter(Boolean)
+                  .join(', '),
+                secondaryDetail: item.store ? `${item.store.name} (ID: ${item.store.id}) | Stock: ${item.totalStock ?? 0}` : undefined,
+                title: `${item.brand || ''} ${item.model || ''}`.trim(),
+                type: 'New Phone',
+              })),
+            )
             .catch(() => []),
         );
       }
@@ -188,7 +202,32 @@ export default function QuickAction() {
             .get(`/oldPhones?search=${encodeURIComponent(cleanSearchTerm)}`, {
               headers: { Authorization: `Bearer ${accessToken}` },
             })
-            .then(res => (res.data.oldPhones || []).map((i: any) => mapItem(i, 'Old Phone')))
+            .then(res =>
+              (res.data.oldPhones || []).map((item: any) => {
+                const hasPrice =
+                  item.finalPurchasePrice !== null &&
+                  item.finalPurchasePrice !== undefined &&
+                  !Number.isNaN(Number(item.finalPurchasePrice)) &&
+                  Number(item.finalPurchasePrice) > 0;
+
+                return {
+                  id: item.id,
+                  image: item.photos?.[0],
+                  priceText: hasPrice
+                    ? `₹ ${Number(item.finalPurchasePrice).toLocaleString('en-IN', {
+                        maximumFractionDigits: 2,
+                        minimumFractionDigits: 0,
+                      })}`
+                    : 'Price Pending',
+                  primaryDetail: [item.ram ? `${item.ram} RAM` : '', item.storage ? `${item.storage} Storage` : '', item.color]
+                    .filter(Boolean)
+                    .join(', '),
+                  secondaryDetail: item.store ? `${item.store.name} (ID: ${item.store.id})` : undefined,
+                  title: `${item.brand || ''} ${item.model || ''}`.trim(),
+                  type: 'Old Phone',
+                };
+              }),
+            )
             .catch(() => []),
         );
       }
@@ -198,7 +237,15 @@ export default function QuickAction() {
             .get(`/customers?search=${encodeURIComponent(cleanSearchTerm)}`, {
               headers: { Authorization: `Bearer ${accessToken}` },
             })
-            .then(res => (res.data.customers || []).map((i: any) => mapItem(i, 'Customer')))
+            .then(res =>
+              (res.data.customers || []).map((item: any) => ({
+                id: item.id,
+                primaryDetail: item.phoneNumber || item.phone || undefined,
+                secondaryDetail: [item.city, item.preferredPaymentMethod].filter(Boolean).join(' • ') || undefined,
+                title: item.name || `Customer #${item.id}`,
+                type: 'Customer',
+              })),
+            )
             .catch(() => []),
         );
       }
@@ -208,7 +255,60 @@ export default function QuickAction() {
             .get(`/sales?search=${encodeURIComponent(cleanSearchTerm)}`, {
               headers: { Authorization: `Bearer ${accessToken}` },
             })
-            .then(res => (res.data.sales || []).map((i: any) => mapItem(i, 'Sale')))
+            .then(res =>
+              (res.data.sales || []).map((item: any) => ({
+                id: item.id,
+                priceText: item.totalPrice != null ? `₹${Number(item.totalPrice).toLocaleString('en-IN')}` : undefined,
+                primaryDetail: item.store ? `Store: ${item.store.name} (#${item.store.id})` : undefined,
+                secondaryDetail: [item.paymentMethod, item.status].filter(Boolean).join(' • ') || undefined,
+                title: item.customer?.name || `Sale #${item.id}`,
+                type: 'Sale',
+              })),
+            )
+            .catch(() => []),
+        );
+      }
+      if (category === 'all' || category === 'employee') {
+        promises.push(
+          api
+            .get(
+              role === 'ADMIN' ? `/users?search=${encodeURIComponent(cleanSearchTerm)}` : `/users/store/${storeId ?? ''}?search=${encodeURIComponent(cleanSearchTerm)}`,
+              {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            })
+            .then(res =>
+              ((res.data.users || res.data.data || []) as any[]).map((item: any) => ({
+                id: item.id,
+                primaryDetail: item.role ? item.role.replaceAll('_', ' ') : item.email || undefined,
+                secondaryDetail:
+                  [item.storeName ? `${item.storeName}` : '', item.phoneNumber || '']
+                    .filter(Boolean)
+                    .join(' • ') || undefined,
+                title: item.name || `User #${item.id}`,
+                type: 'Employee',
+              })),
+            )
+            .catch(() => []),
+        );
+      }
+      if ((category === 'all' || category === 'store') && role === 'ADMIN') {
+        promises.push(
+          api
+            .get(`/stores?search=${encodeURIComponent(cleanSearchTerm)}`, {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            })
+            .then(res =>
+              ((res.data.data || []) as any[]).map((item: any) => ({
+                id: item.id,
+                primaryDetail: [item.city, item.state].filter(Boolean).join(', ') || undefined,
+                secondaryDetail:
+                  [item.address, item.phoneNumber ? `Phone: ${item.phoneNumber}` : '']
+                    .filter(Boolean)
+                    .join(' • ') || undefined,
+                title: item.name || `Store #${item.id}`,
+                type: 'Store',
+              })),
+            )
             .catch(() => []),
         );
       }
@@ -229,18 +329,33 @@ export default function QuickAction() {
     }
   };
 
-  const debouncedSearch = useCallback(
-    debounce((text: string, cat: SearchCategory) => performSearch(text, cat), 500),
-    [],
-  );
-
   useEffect(() => {
-    if (isSearching && query.length > 0) {
-      debouncedSearch(query, activeCategory);
-    } else {
+    if (!isSearching) {
       setResults([]);
+      setLoading(false);
+      return;
     }
-  }, [query, activeCategory, isSearching]);
+
+    const trimmedInput = searchInput.trim();
+
+    if (!trimmedInput) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+
+    if (trimmedInput.length < 2) {
+      if (!committedQuery) {
+        setResults([]);
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (committedQuery) {
+      void performSearch(committedQuery, activeCategory);
+    }
+  }, [activeCategory, committedQuery, isSearching, role, searchInput, storeId]);
 
   // --- Handlers ---
   const handleFocus = () => {
@@ -254,7 +369,7 @@ export default function QuickAction() {
 
   const handleCancelSearch = () => {
     setIsSearching(false);
-    setQuery('');
+    resetSearch('');
     setResults([]);
     setActiveCategory('all');
     Keyboard.dismiss();
@@ -270,6 +385,8 @@ export default function QuickAction() {
     if (item.type === 'Old Phone') router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${item.id}`);
     if (item.type === 'Customer') router.push(`/(tabs)/customers/CustomerProfile?id=${item.id}`);
     if (item.type === 'Sale') router.push(`/(tabs)/sales/SaleProfile?id=${item.id}`);
+    if (item.type === 'Employee') router.push(`/(tabs)/users/UserProfile?id=${item.id}`);
+    if (item.type === 'Store') router.push(`/(tabs)/stores/StoreProfile?id=${item.id}`);
   };
 
   // --- Render Helpers ---
@@ -283,6 +400,10 @@ export default function QuickAction() {
         return 'person';
       case 'Sale':
         return 'receipt';
+      case 'Employee':
+        return 'badge';
+      case 'Store':
+        return 'store';
       default:
         return 'search';
     }
@@ -298,6 +419,10 @@ export default function QuickAction() {
         return { bg: 'bg-orange-500/10', icon: '#F97316', text: 'text-orange-600 dark:text-orange-400' };
       case 'Sale':
         return { bg: 'bg-emerald-500/10', icon: '#10B981', text: 'text-emerald-600 dark:text-emerald-400' };
+      case 'Employee':
+        return { bg: 'bg-amber-500/10', icon: '#F59E0B', text: 'text-amber-600 dark:text-amber-400' };
+      case 'Store':
+        return { bg: 'bg-indigo-500/10', icon: '#6366F1', text: 'text-indigo-600 dark:text-indigo-400' };
       default:
         return { bg: 'bg-gray-500/10', icon: '#6B7280', text: 'text-gray-600' };
     }
@@ -381,22 +506,22 @@ export default function QuickAction() {
               className="flex-1 ml-3 text-base text-gray-900 dark:text-white"
               placeholder="Search phones, customers, sales..."
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              value={query}
-              onChangeText={setQuery}
+              value={searchInput}
+              onChangeText={handleSearchInput}
               onFocus={handleFocus}
               returnKeyType="search"
               autoCapitalize="none"
             />
 
-            {query.length > 0 && (
-              <Pressable onPress={() => setQuery('')} hitSlop={10} className="mr-2">
+            {searchInput.length > 0 && (
+              <Pressable onPress={() => resetSearch('')} hitSlop={10} className="mr-2">
                 <MaterialIcons name="close" size={20} color="#9CA3AF" />
               </Pressable>
             )}
 
             {isSearching && (
-              <Pressable onPress={handleCancelSearch} hitSlop={10} className="ml-1 px-2 py-1">
-                <Text className="text-[11px] font-extrabold text-purple-600 dark:text-purple-400 tracking-wider">
+              <Pressable onPress={handleCancelSearch} hitSlop={10} className="ml-0 px-1 py-1">
+                <Text className="text-[13px] font-extrabold text-red-600 dark:text-red-400">
                   CANCEL
                 </Text>
               </Pressable>
@@ -445,9 +570,21 @@ export default function QuickAction() {
                         <Text className="text-[15px] font-bold text-gray-900 dark:text-white mb-1" numberOfLines={1}>
                           {item.title}
                         </Text>
-                        <Text className="text-xs text-gray-500 dark:text-gray-400 font-medium" numberOfLines={1}>
-                          {item.subtitle}
-                        </Text>
+                        {!!item.priceText && (
+                          <Text className="text-sm font-extrabold text-gray-900 dark:text-white mb-0.5" numberOfLines={1}>
+                            {item.priceText}
+                          </Text>
+                        )}
+                        {!!item.primaryDetail && (
+                          <Text className="text-xs text-gray-600 dark:text-gray-300 font-medium" numberOfLines={1}>
+                            {item.primaryDetail}
+                          </Text>
+                        )}
+                        {!!item.secondaryDetail && (
+                          <Text className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5" numberOfLines={1}>
+                            {item.secondaryDetail}
+                          </Text>
+                        )}
                       </View>
 
                       {/* Type Badge & Arrow */}
@@ -468,10 +605,10 @@ export default function QuickAction() {
                       <MaterialIcons name="search-off" size={36} color={isDark ? '#4B5563' : '#D1D5DB'} />
                     </View>
                     <Text className="text-gray-900 dark:text-white font-semibold text-base mb-1">
-                      {query.length < 2 ? 'Start typing to search' : 'No results found'}
+                      {searchInput.trim().length < 2 ? 'Start typing to search' : 'No results found'}
                     </Text>
                     <Text className="text-gray-400 text-sm">
-                      {query.length < 2 ? 'Search across phones, customers & sales' : 'Try adjusting your search terms'}
+                      {searchInput.trim().length < 2 ? 'Search across phones, customers & sales' : 'Try adjusting your search terms'}
                     </Text>
                   </View>
                 }

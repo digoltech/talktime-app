@@ -251,9 +251,13 @@ export default function EmployeeHome() {
           <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
             <Text className="text-md font-semibold text-gray-900 dark:text-white mb-3">Quick Actions</Text>
             <View className="flex-row justify-around">
-              <ActionIcon icon="mobile" label="Add New" onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')} />
-              <ActionIcon icon="recycle" label="Add Old" onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')} />
-              <ActionIcon icon="dollar" label="Add Sale" onPress={() => router.push('/(tabs)/sales/add')} />
+              <ActionIcon icon="mobile" label="New Phone" onPress={() => router.push('/(tabs)/newPhone')} />
+              <ActionIcon
+                icon="mobile-phone"
+                label="Old Phone"
+                onPress={() => router.push('/(tabs)/oldPhone')}
+              />
+              <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
             </View>
           </View>
         </View>

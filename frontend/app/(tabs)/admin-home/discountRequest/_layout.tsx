@@ -8,7 +8,7 @@ export default function AdminDiscountRequestLayout() {
     <Stack
       screenOptions={{
         headerTitleAlign: 'left',
-        headerShown: true,
+        headerShown: false,
         headerStyle: {
           backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
         },

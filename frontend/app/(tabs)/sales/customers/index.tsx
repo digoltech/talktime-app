@@ -179,7 +179,6 @@ export default function CustomerIndex() {
         }
         header={
           <>
-            <CommonHeader title="Customers" description="Manage your customers" />
             <Button
               title="Add Customer"
               icon="user-plus"

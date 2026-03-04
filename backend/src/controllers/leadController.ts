@@ -42,6 +42,8 @@ interface LeadImportRow {
   budgetMin?: number;
   budgetMax?: number;
   budgetNotes?: string;
+  winReason?: string;
+  lossReason?: string;
   purchaseTimeline?: string;
   isDecisionMaker?: boolean | string;
   qualificationNotes?: string;
@@ -64,6 +66,8 @@ interface LeadExportEntity {
   budgetMin?: number | null;
   budgetMax?: number | null;
   budgetNotes?: string | null;
+  winReason?: string | null;
+  lossReason?: string | null;
   purchaseTimeline?: string | null;
   isDecisionMaker?: boolean | null;
   qualificationNotes?: string | null;
@@ -346,6 +350,8 @@ const formatLeadRowsForExport = (leads: LeadExportEntity[]) =>
     budgetMin: lead.budgetMin ?? '',
     budgetMax: lead.budgetMax ?? '',
     budgetNotes: lead.budgetNotes ?? '',
+    winReason: lead.winReason ?? '',
+    lossReason: lead.lossReason ?? '',
     purchaseTimeline: lead.purchaseTimeline ?? '',
     isDecisionMaker: typeof lead.isDecisionMaker === 'boolean' ? String(lead.isDecisionMaker) : '',
     qualificationNotes: lead.qualificationNotes ?? '',
@@ -548,6 +554,8 @@ export const importLeads = async (req: Request, res: Response): Promise<void> =>
           budgetMin: toOptionalNumber(row.budgetMin),
           budgetMax: toOptionalNumber(row.budgetMax),
           budgetNotes: toOptionalString(row.budgetNotes),
+          winReason: toOptionalString(row.winReason),
+          lossReason: toOptionalString(row.lossReason),
           purchaseTimeline: (toOptionalString(row.purchaseTimeline)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || undefined,
           isDecisionMaker: parseBoolean(row.isDecisionMaker),
           qualificationNotes: toOptionalString(row.qualificationNotes),
@@ -745,9 +753,81 @@ export const getLeadById = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    successResponse(res, lead, 'Lead retrieved successfully');
+    const activities = await prisma.customerActivity.findMany({
+      where: {
+        customerId: lead.customerId,
+        OR: [
+          {
+            entity: 'Lead',
+            entityId: leadId,
+          },
+          {
+            entity: 'FollowUp',
+          },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    successResponse(
+      res,
+      {
+        ...lead,
+        activities,
+      },
+      'Lead retrieved successfully'
+    );
   } catch (error) {
     errorResponse(res, 'Failed to fetch lead', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const addLeadNote = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const leadId = Number(req.params.id);
+    const userId = req.user?.id;
+    const note = String(req.body.note || '').trim();
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const lead = await prisma.lead.findUnique({
+      where: { id: leadId },
+      select: {
+        id: true,
+        customerId: true,
+      },
+    });
+
+    if (!lead) {
+      notFoundResponse(res, 'Lead not found');
+      return;
+    }
+
+    const [activity] = await prisma.$transaction([
+      prisma.customerActivity.create({
+        data: {
+          customerId: lead.customerId,
+          activityType: 'LEAD_NOTE_ADDED',
+          entity: 'Lead',
+          entityId: lead.id,
+          description: note,
+        },
+      }),
+      prisma.customer.update({
+        where: { id: lead.customerId },
+        data: {
+          lastInteraction: new Date(),
+        },
+      }),
+    ]);
+
+    successResponse(res, activity, 'Lead note added successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to add lead note', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -756,6 +836,8 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
     const leadId = Number(req.params.id);
     const requestedStage = toPipelineStage(req.body.status);
     const userId = req.user?.id;
+    const lossReason = toOptionalString(req.body.lossReason);
+    const winReason = toOptionalString(req.body.winReason);
 
     if (!userId) {
       unauthorizedResponse(res, 'Unauthorized');
@@ -798,6 +880,11 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    if (requestedStage === 'LOST' && !lossReason && !(existingLead as any).lossReason) {
+      badRequestResponse(res, 'Loss reason is required when marking a lead as lost');
+      return;
+    }
+
     const now = new Date();
     const stageData: Record<string, unknown> = {
       pipelineStage: requestedStage,
@@ -820,6 +907,16 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
     }
     if (requestedStage === 'LOST' && !(existingLead as any).lostAt) {
       stageData.lostAt = now;
+    }
+    if (requestedStage === 'WON' && winReason !== undefined) {
+      stageData.winReason = winReason || null;
+      stageData.lossReason = null;
+    }
+    if (requestedStage === 'LOST') {
+      stageData.lossReason = lossReason || (existingLead as any).lossReason || null;
+      if (winReason !== undefined) {
+        stageData.winReason = null;
+      }
     }
 
     const lead = await prisma.lead.update({
@@ -855,7 +952,12 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
         activityType: 'LEAD_STATUS_UPDATED',
         entity: 'Lead',
         entityId: lead.id,
-        description: `Lead pipeline moved from ${currentStage} to ${requestedStage}`,
+        description:
+          requestedStage === 'LOST' && stageData.lossReason
+            ? `Lead pipeline moved from ${currentStage} to ${requestedStage}. Reason: ${stageData.lossReason}`
+            : requestedStage === 'WON' && stageData.winReason
+              ? `Lead pipeline moved from ${currentStage} to ${requestedStage}. Reason: ${stageData.winReason}`
+              : `Lead pipeline moved from ${currentStage} to ${requestedStage}`,
       },
     });
 
@@ -920,6 +1022,8 @@ export const updateLead = async (req: Request, res: Response): Promise<void> => 
       ...(req.body.budgetMin !== undefined ? { budgetMin: req.body.budgetMin === null ? null : Number(req.body.budgetMin) } : {}),
       ...(req.body.budgetMax !== undefined ? { budgetMax: req.body.budgetMax === null ? null : Number(req.body.budgetMax) } : {}),
       ...(req.body.budgetNotes !== undefined ? { budgetNotes: req.body.budgetNotes || null } : {}),
+      ...(req.body.winReason !== undefined ? { winReason: req.body.winReason || null } : {}),
+      ...(req.body.lossReason !== undefined ? { lossReason: req.body.lossReason || null } : {}),
       ...(req.body.purchaseTimeline !== undefined
         ? {
             purchaseTimeline: req.body.purchaseTimeline
@@ -949,8 +1053,20 @@ export const updateLead = async (req: Request, res: Response): Promise<void> => 
       updateData.wonAt = now;
       updateData.convertedToCustomerAt = (lead as any).convertedToCustomerAt || now;
       updateData.convertedById = (lead as any).convertedById || userId;
+      if (req.body.winReason !== undefined) {
+        updateData.winReason = req.body.winReason || null;
+      }
+      updateData.lossReason = null;
     }
-    if (stageInput === 'LOST' && !(lead as any).lostAt) updateData.lostAt = now;
+    if (stageInput === 'LOST') {
+      if (!(lead as any).lostAt) updateData.lostAt = now;
+      if (!toOptionalString(req.body.lossReason) && !(lead as any).lossReason) {
+        badRequestResponse(res, 'Loss reason is required when marking a lead as lost');
+        return;
+      }
+      updateData.lossReason = toOptionalString(req.body.lossReason) || (lead as any).lossReason || null;
+      updateData.winReason = null;
+    }
 
     const updatedLead = await prisma.lead.update({
       where: { id: leadId },

@@ -186,8 +186,7 @@ export default function Store_ManagerHome() {
             progressBackgroundColor={isDark ? '#1F2937' : '#FFFFFF'}
           />
         }
-      >     
-
+      >
         {/* Analytics Button - Single Row */}
         <View className="px-4 py-4">
           <Button
@@ -206,14 +205,9 @@ export default function Store_ManagerHome() {
               <Text className="text-md font-semibold text-gray-900 dark:text-white">Quick Actions</Text>
             </View>
             <View className="flex-row justify-around">
-              <ActionIcon icon="mobile" label="Add Phone" onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')} />
-              <ActionIcon
-                icon="recycle"
-                label="Add Phone"
-                onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')}
-              />
-              <ActionIcon icon="dollar" label="Add Sale" onPress={() => router.push('/(tabs)/sales/add')} />
-              <ActionIcon icon="user" label="Add Employee" onPress={() => router.push('/(tabs)/users/AddUser')} />
+              <ActionIcon icon="mobile" label="New Phone" onPress={() => router.push('/(tabs)/newPhone')} />
+              <ActionIcon icon="mobile-phone" label="Old Phone" onPress={() => router.push('/(tabs)/oldPhone')} />
+              <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
             </View>
           </View>
         </View>

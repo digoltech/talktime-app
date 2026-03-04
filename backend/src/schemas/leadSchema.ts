@@ -84,6 +84,8 @@ export const createLeadSchema = z.object({
   budgetMin: z.number().nonnegative().optional(),
   budgetMax: z.number().nonnegative().optional(),
   budgetNotes: z.string().max(500).optional(),
+  winReason: z.string().max(500).optional(),
+  lossReason: z.string().max(500).optional(),
   purchaseTimeline: z.enum(purchaseTimelines).optional(),
   isDecisionMaker: z.boolean().optional(),
   qualificationNotes: z.string().max(1000).optional(),
@@ -135,6 +137,8 @@ export const updateLeadSchema = z.object({
   budgetMin: z.number().nonnegative().nullable().optional(),
   budgetMax: z.number().nonnegative().nullable().optional(),
   budgetNotes: z.string().max(500).nullable().optional(),
+  winReason: z.string().max(500).nullable().optional(),
+  lossReason: z.string().max(500).nullable().optional(),
   purchaseTimeline: z.enum(purchaseTimelines).nullable().optional(),
   isDecisionMaker: z.boolean().nullable().optional(),
   qualificationNotes: z.string().max(1000).nullable().optional(),
@@ -168,4 +172,8 @@ export const actOnRecommendationSchema = z.object({
   dueDate: z.string().datetime().optional(),
   assigneeId: z.number().int().positive().optional(),
   storeId: z.number().int().positive().optional(),
+});
+
+export const addLeadNoteSchema = z.object({
+  note: z.string().trim().min(1, 'Note is required').max(1000, 'Note is too long'),
 });

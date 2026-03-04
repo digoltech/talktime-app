@@ -17,7 +17,7 @@ const prisma =
       },
     },
     // Connection pool logging for production debugging
-    log: envConfig.NODE_ENV === 'production' ? ['error', 'warn'] : ['query', 'error', 'warn'],
+    log: envConfig.NODE_ENV === 'production' ? ['error', 'warn'] : ['error', 'warn'],
   });
 
 if (process.env.NODE_ENV !== 'production') {

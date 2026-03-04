@@ -23,6 +23,7 @@ export default function CampaignAddScreen() {
   const [errors, setErrors] = useState<{ message?: string; title?: string }>({});
   const [recommendedSegments, setRecommendedSegments] = useState<CampaignSegmentRecommendation[]>([]);
   const [selectedPreset, setSelectedPreset] = useState<CampaignFilter | null>(null);
+  const [activeFilter, setActiveFilter] = useState<CampaignFilter | null>(null);
 
   const validate = () => {
     const next: { message?: string; title?: string } = {};
@@ -42,8 +43,12 @@ export default function CampaignAddScreen() {
     setCreating(true);
     try {
       const res = await campaignsService.create<any>({ message, title }, { accessToken });
+      const campaignId = res.data?.data?.id;
+      if (campaignId && activeFilter) {
+        await campaignsService.addFilteredRecipients(campaignId, { filter: activeFilter }, { accessToken });
+      }
       notifySuccess('Campaign created');
-      router.replace(`${baseHref}/campaigns/CampaignProfile?id=${res.data?.data?.id}` as any);
+      router.replace(`${baseHref}/campaigns/CampaignProfile?id=${campaignId}` as any);
     } catch (error) {
       notifyError(error, { title: 'Failed to create campaign' });
     } finally {
@@ -54,6 +59,7 @@ export default function CampaignAddScreen() {
   const previewFilter = async (filter: CampaignFilter) => {
     if (!accessToken) return;
     try {
+      setActiveFilter(filter);
       const res = await campaignsService.previewFilter<any>(filter, 1, 20, { accessToken });
       setPreviewCount(res.data?.pagination?.total || res.data?.data?.length || 0);
       notifySuccess('Preview generated');
@@ -116,11 +122,16 @@ export default function CampaignAddScreen() {
 
         <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
           <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Recipient Targeting</Text>
-          <FilterBuilder onApply={previewFilter} selectedPreset={selectedPreset} />
+          <FilterBuilder onApply={previewFilter} selectedPreset={selectedPreset} submitLabel="Preview Recipients" />
           {previewCount !== null && (
             <View className="mt-3 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700">
               <Text className="text-sm text-gray-700 dark:text-gray-200">Estimated recipients: {previewCount}</Text>
             </View>
+          )}
+          {!!activeFilter && (
+            <Text className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              The selected audience filter will be attached automatically when you create this campaign.
+            </Text>
           )}
         </View>
 

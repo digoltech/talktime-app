@@ -26,6 +26,7 @@ export interface CustomerFilter {
     | 'EMI'
     | 'OTHER'
   )[];
+  preferredPaymentBanks?: string[];
   tags?: string[];
   hasEmail?: boolean;
 
@@ -57,6 +58,11 @@ export interface CustomerFilter {
   lastInteractionBefore?: Date;
   hasLead?: boolean;
   leadStatuses?: string[];
+  leadBrands?: string[];
+  leadModels?: string[];
+  leadColors?: string[];
+  minLeadBudget?: number;
+  maxLeadBudget?: number;
   hasFollowUp?: boolean;
 
   // Campaign history
@@ -144,6 +150,9 @@ function buildWhereClause(filter: CustomerFilter): Prisma.CustomerWhereInput {
   if (filter.preferredPaymentMethods && filter.preferredPaymentMethods.length > 0) {
     where.preferredPaymentMethod = { in: filter.preferredPaymentMethods };
   }
+  if (filter.preferredPaymentBanks && filter.preferredPaymentBanks.length > 0) {
+    where.preferredPaymentBank = { in: filter.preferredPaymentBanks, mode: 'insensitive' };
+  }
 
   if (filter.tags && filter.tags.length > 0) {
     where.tags = { hasSome: filter.tags };
@@ -183,23 +192,65 @@ function buildWhereClause(filter: CustomerFilter): Prisma.CustomerWhereInput {
     }
   }
 
-  // Has leads
-  if (filter.hasLead !== undefined) {
-    if (filter.hasLead) {
-      where.leads = { some: { isActive: true } };
-    } else {
-      where.leads = { none: {} };
-    }
-  }
+  const hasLeadScopedFilters =
+    (filter.leadStatuses && filter.leadStatuses.length > 0) ||
+    (filter.leadBrands && filter.leadBrands.length > 0) ||
+    (filter.leadModels && filter.leadModels.length > 0) ||
+    (filter.leadColors && filter.leadColors.length > 0) ||
+    filter.minLeadBudget !== undefined ||
+    filter.maxLeadBudget !== undefined;
 
-  // Lead status filter
-  if (filter.leadStatuses && filter.leadStatuses.length > 0) {
-    where.leads = {
-      some: {
-        status: { in: filter.leadStatuses },
-        isActive: true,
-      },
+  if (filter.hasLead === false && !hasLeadScopedFilters) {
+    where.leads = { none: { isActive: true } };
+  } else if (filter.hasLead === true || hasLeadScopedFilters) {
+    const leadWhere: Prisma.LeadWhereInput = {
+      isActive: true,
     };
+
+    if (filter.leadStatuses && filter.leadStatuses.length > 0) {
+      leadWhere.OR = [
+        { status: { in: filter.leadStatuses } },
+        { pipelineStage: { in: filter.leadStatuses } },
+      ];
+    }
+    if (filter.leadBrands && filter.leadBrands.length > 0) {
+      leadWhere.brand = { in: filter.leadBrands, mode: 'insensitive' };
+    }
+    if (filter.leadModels && filter.leadModels.length > 0) {
+      leadWhere.model = { in: filter.leadModels, mode: 'insensitive' };
+    }
+    if (filter.leadColors && filter.leadColors.length > 0) {
+      leadWhere.color = { in: filter.leadColors, mode: 'insensitive' };
+    }
+    if (filter.minLeadBudget !== undefined || filter.maxLeadBudget !== undefined) {
+      const budgetClauses: Prisma.LeadWhereInput[] = [];
+      if (filter.minLeadBudget !== undefined) {
+        budgetClauses.push({
+          OR: [
+            { budgetMin: { gte: filter.minLeadBudget } },
+            { budgetMax: { gte: filter.minLeadBudget } },
+          ],
+        });
+      }
+      if (filter.maxLeadBudget !== undefined) {
+        budgetClauses.push({
+          OR: [
+            { budgetMin: { lte: filter.maxLeadBudget } },
+            { budgetMax: { lte: filter.maxLeadBudget } },
+          ],
+        });
+      }
+      if (budgetClauses.length > 0) {
+        const existingAnd = leadWhere.AND
+          ? Array.isArray(leadWhere.AND)
+            ? leadWhere.AND
+            : [leadWhere.AND]
+          : [];
+        leadWhere.AND = [...existingAnd, ...budgetClauses];
+      }
+    }
+
+    where.leads = { some: leadWhere };
   }
 
   // Has follow-ups

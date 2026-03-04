@@ -111,8 +111,8 @@ export default function TemplateIndexScreen() {
         placeholder="Search by template name, type, category, or status"
         isDark={isDark}
         filterSlot={
-          <ScrollView className="px-4 mb-3" horizontal showsHorizontalScrollIndicator={false}>
-            <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
+          <View className="px-4 mb-3 dark:bg-gray-900 rounded-lg flex-row items-center justify-center">
+            <View className="flex-row justify-center flex-wrap gap-4 rounded-lg">
               {(['ALL', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const).map(status => (
                 <Pressable
                   key={status}
@@ -125,7 +125,7 @@ export default function TemplateIndexScreen() {
                 </Pressable>
               ))}
             </View>
-          </ScrollView>
+          </View>
         }
       />
       {loading ? (

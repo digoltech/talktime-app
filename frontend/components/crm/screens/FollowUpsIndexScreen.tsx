@@ -128,8 +128,8 @@ export default function FollowUpsIndexScreen() {
         placeholder="Search by customer, note, assignee, or status"
         isDark={isDark}
         filterSlot={
-          <ScrollView className="px-4 mb-3" horizontal showsHorizontalScrollIndicator={false}>
-            <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
+          <View className="px-4 my-3">
+            <View className="flex-row justify-center dark:bg-gray-900 rounded-lg">
               {tabs.map(t => (
                 <Pressable
                   key={t.id}
@@ -142,7 +142,7 @@ export default function FollowUpsIndexScreen() {
                 </Pressable>
               ))}
             </View>
-          </ScrollView>
+          </View>
         }
       />
 

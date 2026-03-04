@@ -2,6 +2,7 @@ import express from 'express';
 
 import {
   actOnRecommendationEndpoint,
+  addLeadNote,
   createLead,
   deleteLead,
   exportLeads,
@@ -21,6 +22,7 @@ import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
   actOnRecommendationSchema,
+  addLeadNoteSchema,
   createLeadSchema,
   exportLeadsSchema,
   importLeadsSchema,
@@ -61,6 +63,12 @@ router.post('/automation/run', authorize(['ADMIN', 'STORE_MANAGER']), runLeadAut
 router.get('/', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), listLeads);
 router.post('/:id/recompute-score', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), recomputeLeadScoreEndpoint);
 router.get('/:id/intelligence', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLeadIntelligenceEndpoint);
+router.post(
+  '/:id/notes',
+  authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  validateRequest({ body: addLeadNoteSchema }),
+  addLeadNote
+);
 router.post(
   '/:id/recommendations/:recId/act',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),

@@ -95,6 +95,8 @@ interface CreateLeadInput {
   budgetMin?: number;
   budgetMax?: number;
   budgetNotes?: string;
+  winReason?: string;
+  lossReason?: string;
   purchaseTimeline?: PurchaseTimeline;
   isDecisionMaker?: boolean;
   qualificationNotes?: string;
@@ -383,6 +385,8 @@ export async function createLeadService(data: CreateLeadInput) {
       budgetMin: data.budgetMin,
       budgetMax: data.budgetMax,
       budgetNotes: data.budgetNotes,
+      winReason: data.winReason,
+      lossReason: data.lossReason,
       purchaseTimeline: data.purchaseTimeline,
       isDecisionMaker: data.isDecisionMaker,
       qualificationNotes: data.qualificationNotes,
