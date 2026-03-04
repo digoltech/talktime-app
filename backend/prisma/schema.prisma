@@ -105,6 +105,8 @@ model User {
   discountRequests       DiscountRequest[]
   followUpsAssigned      FollowUp[]              @relation("FollowUpsAssignedTo")
   followUpsCreated       FollowUp[]              @relation("FollowUpsCreatedBy")
+  ownedLeads             Lead[]                  @relation("LeadOwner")
+  convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   newPhonesAdded         NewPhone[]              @relation("NewPhoneAddedBy")
   notifications          Notification[]
   notificationDeliveries NotificationDelivery[]
@@ -350,6 +352,7 @@ model Customer {
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   country                String?
+  convertedFromLeadAt    DateTime?
   state                  String?
   role                   CustomerRole            @default(CUSTOMER)
   lastInteraction        DateTime?
@@ -463,11 +466,20 @@ model DiscountRequest {
 model Lead {
   id               Int             @id @default(autoincrement())
   customerId       Int
+  leadSource       String          @default("WALK_IN_ENTRY")
+  pipelineStage    String          @default("NEW_LEAD")
+  ownerId          Int?
   preferredPaymentMethod PreferredPaymentMethod?
   preferredPaymentBank String?
   brand            String?
   model            String?
   color            String?
+  budgetMin        Float?
+  budgetMax        Float?
+  budgetNotes      String?
+  purchaseTimeline String?
+  isDecisionMaker  Boolean?
+  qualificationNotes String?
   status           String          @default("PENDING")
   reminderType     String?
   lastReminder     DateTime?
@@ -481,23 +493,36 @@ model Lead {
   leadScore        Int?            @default(0)
   scoreUpdatedAt   DateTime?
   nextFollowUp     DateTime?
+  contactedAt      DateTime?
+  qualifiedAt      DateTime?
+  proposalSentAt   DateTime?
+  wonAt            DateTime?
+  lostAt           DateTime?
+  convertedToCustomerAt DateTime?
+  convertedById    Int?
   isActive         Boolean         @default(true)
   followUps        FollowUp[]
   scoreSnapshots   LeadScoreSnapshot[]
   recommendations  LeadRecommendation[]
   customer         Customer        @relation(fields: [customerId], references: [id])
+  owner            User?           @relation("LeadOwner", fields: [ownerId], references: [id])
+  convertedBy      User?           @relation("LeadConvertedBy", fields: [convertedById], references: [id])
   NewPhone         NewPhone?       @relation(fields: [newPhoneId], references: [id])
   OtherInventory   OtherInventory? @relation(fields: [otherInventoryId], references: [id])
   phoneVariant     PhoneVariant?   @relation(fields: [phoneVariantId], references: [id])
 
   @@index([customerId])
   @@index([status])
+  @@index([leadSource])
+  @@index([pipelineStage])
+  @@index([ownerId, pipelineStage])
   @@index([brand])
   @@index([model])
   @@index([inventoryId])
   @@index([inventoryType])
   @@index([phoneVariantId])
   @@index([preferredPaymentMethod])
+  @@index([nextFollowUp, pipelineStage])
   @@index([isActive])
   @@index([leadScore])
   @@index([scoreUpdatedAt])

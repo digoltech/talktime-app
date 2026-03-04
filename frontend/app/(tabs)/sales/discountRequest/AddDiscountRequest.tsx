@@ -13,6 +13,7 @@ import { CommonHeader } from '@/components/common/CommonHeader';
 import { InventorySelector } from '@/components/sale/InventorySelector';
 import { DiscountRequestFormData, InventoryType } from '@/types/discountRequest.types';
 import type { SaleLineItem } from '@/types/sale.types';
+import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
 export default function AddDiscountRequest() {
   const [formData, setFormData] = useState<DiscountRequestFormData>({
@@ -32,6 +33,7 @@ export default function AddDiscountRequest() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
+  const { baseHref } = useDiscountRequestRouteBase();
 
   const customerNameRef = useRef<TextInput>(null);
   const originalPriceRef = useRef<TextInput>(null);
@@ -101,7 +103,7 @@ export default function AddDiscountRequest() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       notifySuccess('Discount Request Added', 'Discount request created successfully');
-      router.push('/(tabs)/sales/discountRequest');
+      router.push(baseHref as any);
     } catch (error: any) {
       notifyError('Failed to add discount request.', { title: 'Error' });
     } finally {

@@ -25,7 +25,7 @@ const NewPhoneInventory = () => {
       <Button
         onPress={() => router.push('/(tabs)/admin-home/OldPhoneInventory')}
         title="View Old Phone Inventory"
-        variant="secondary"
+        variant="primary"
         size="small"
         style={{ marginHorizontal: 6, marginBottom: 12 }}
       />

@@ -89,6 +89,16 @@ export const getCustomersQuerySchema = z.object({
   city: z.string().max(50, 'City is too long').optional(),
   state: z.string().max(50, 'State is too long').optional(),
   country: z.string().max(50, 'Country is too long').optional(),
+  hasOpenLead: z.enum(['true', 'false']).optional(),
+  hasWonLead: z.enum(['true', 'false']).optional(),
+  hasLostLead: z.enum(['true', 'false']).optional(),
+  leadOwnerId: z.string().regex(/^\d+$/, 'Lead owner must be a valid integer').optional(),
+  lastActivityBefore: z.string().datetime().optional(),
+  inactiveDays: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : undefined))
+    .refine((val) => val === undefined || val >= 1, { message: 'Inactive days must be at least 1' }),
 });
 
 export const exportCustomersSchema = z.object({
@@ -97,4 +107,10 @@ export const exportCustomersSchema = z.object({
   role: z.enum([CustomerRole.CUSTOMER, CustomerRole.DEALER]).optional(),
   city: z.string().max(50, 'City is too long').optional(),
   state: z.string().max(50, 'State is too long').optional(),
+  hasOpenLead: z.boolean().optional(),
+  hasWonLead: z.boolean().optional(),
+  hasLostLead: z.boolean().optional(),
+  leadOwnerId: z.number().int().positive().optional(),
+  lastActivityBefore: z.string().datetime().optional(),
+  inactiveDays: z.number().int().positive().optional(),
 });

@@ -1,9 +1,10 @@
-import { InventoryType as PrismaInventoryType } from '@prisma/client';
+import { InventoryType as PrismaInventoryType, TaskPriority } from '@prisma/client';
 import type { Request, Response } from 'express';
 import XLSX from 'xlsx';
 
 import { prisma } from '../configs/database';
 import { createAutoFollowUp } from '../services/crm/followUpService';
+import { createAdminTask } from '../services/adminTaskService';
 import { createLeadService, listLeadsForExportService, listLeadsService } from '../services/crm/leadService';
 import {
   getLeadIntelligence,
@@ -19,7 +20,7 @@ import {
   badRequestResponse,
   unauthorizedResponse,
 } from '../utils/apiResponse';
-import { PreferredPaymentMethod } from '../utils/constants';
+import { CustomerRole, PreferredPaymentMethod, UserRole } from '../utils/constants';
 
 interface LeadImportRow {
   customerId?: number;
@@ -35,6 +36,15 @@ interface LeadImportRow {
   inventoryId?: number;
   phoneVariantId?: number;
   nextFollowUp?: string;
+  leadSource?: string;
+  pipelineStage?: string;
+  ownerId?: number;
+  budgetMin?: number;
+  budgetMax?: number;
+  budgetNotes?: string;
+  purchaseTimeline?: string;
+  isDecisionMaker?: boolean | string;
+  qualificationNotes?: string;
   preferredPaymentMethod?: string;
   preferredPaymentBank?: string;
 }
@@ -48,6 +58,20 @@ type LeadImportRecord = LeadImportRow & Record<string, unknown>;
 interface LeadExportEntity {
   id: number;
   status: string;
+  pipelineStage?: string | null;
+  leadSource?: string | null;
+  ownerId?: number | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  budgetNotes?: string | null;
+  purchaseTimeline?: string | null;
+  isDecisionMaker?: boolean | null;
+  qualificationNotes?: string | null;
+  qualifiedAt?: Date | string | null;
+  proposalSentAt?: Date | string | null;
+  wonAt?: Date | string | null;
+  lostAt?: Date | string | null;
+  convertedToCustomerAt?: Date | string | null;
   inventoryType?: string | null;
   inventoryId?: number | null;
   phoneVariantId?: number | null;
@@ -65,8 +89,165 @@ interface LeadExportEntity {
     phoneNumber?: string | null;
     city?: string | null;
   } | null;
+  owner?: {
+    id?: number | null;
+    name?: string | null;
+  } | null;
   followUps?: { storeId?: number | null }[] | null;
 }
+
+const pipelineStages = [
+  'NEW_LEAD',
+  'CONTACTED',
+  'INTERESTED',
+  'QUALIFIED',
+  'PROPOSAL_SENT',
+  'WON',
+  'LOST',
+] as const;
+
+const toPipelineStage = (value?: string | null) => {
+  const legacyMap: Record<string, (typeof pipelineStages)[number]> = {
+    PENDING: 'NEW_LEAD',
+    NEGOTIATION: 'QUALIFIED',
+    INTERESTED: 'INTERESTED',
+    WON: 'WON',
+    LOST: 'LOST',
+    CONTACTED: 'CONTACTED',
+    QUALIFIED: 'QUALIFIED',
+    PROPOSAL_SENT: 'PROPOSAL_SENT',
+    NEW_LEAD: 'NEW_LEAD',
+  };
+
+  return legacyMap[value || ''] || 'NEW_LEAD';
+};
+
+const nextBusinessDay = (days = 1) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date;
+};
+
+const runCoreLeadAutomation = async ({
+  actorId,
+  leadId,
+  customerId,
+  ownerId,
+  stage,
+  storeId,
+  createReengagementTask = false,
+}: {
+  actorId: number;
+  leadId: number;
+  customerId: number;
+  ownerId: number;
+  stage: string;
+  storeId: number;
+  createReengagementTask?: boolean;
+}) => {
+  if (stage === 'NEW_LEAD' || stage === 'CONTACTED') {
+    await prisma.notification.create({
+      data: {
+        userId: ownerId,
+        title: 'Lead reminder due in 24 hours',
+        message: 'This lead needs a response follow-up if still inactive.',
+        type: 'FOLLOW_UP_REMINDER' as any,
+        entity: 'Lead',
+        entityId: leadId,
+      },
+    });
+
+    await prisma.customerActivity.create({
+      data: {
+        customerId,
+        activityType: 'LEAD_REMINDER_TRIGGERED',
+        entity: 'Lead',
+        entityId: leadId,
+        description: '24-hour reminder automation queued',
+      },
+    });
+  }
+
+  if (stage === 'INTERESTED') {
+    await prisma.customerActivity.create({
+      data: {
+        customerId,
+        activityType: 'BROCHURE_TRIGGERED',
+        entity: 'Lead',
+        entityId: leadId,
+        description: 'Brochure reminder triggered after lead became interested',
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        userId: ownerId,
+        title: 'Send brochure to lead',
+        message: 'This lead moved to Interested. Send the brochure and continue the follow-up.',
+        type: 'LEAD_CREATED' as any,
+        entity: 'Lead',
+        entityId: leadId,
+      },
+    });
+
+    await createAutoFollowUp({
+      customerId,
+      leadId,
+      storeId,
+      assignedToId: ownerId,
+      createdById: actorId,
+      followUpDate: nextBusinessDay(1),
+      note: 'Brochure follow-up for interested lead',
+      type: 'BROCHURE',
+    });
+  }
+
+  if (stage === 'WON') {
+    await prisma.customerActivity.create({
+      data: {
+        customerId,
+        activityType: 'LEAD_WON',
+        entity: 'Lead',
+        entityId: leadId,
+        description: 'Lead converted successfully and is ready for invoicing',
+      },
+    });
+
+    await createAdminTask({
+      title: 'Create invoice for won lead',
+      description: `Lead #${leadId} was marked won. Create invoice and prepare delivery flow.`,
+      priority: TaskPriority.MEDIUM,
+      storeId,
+      createdById: actorId,
+      relatedEntity: 'LEAD',
+      relatedId: leadId,
+      assignedToId: ownerId,
+    });
+  }
+
+  if (createReengagementTask) {
+    await prisma.customerActivity.create({
+      data: {
+        customerId,
+        activityType: 'REENGAGEMENT_TRIGGERED',
+        entity: 'Lead',
+        entityId: leadId,
+        description: 'Lead inactive for 30 days and marked for re-engagement',
+      },
+    });
+
+    await createAdminTask({
+      title: 'Run re-engagement for stale lead',
+      description: `Lead #${leadId} has been inactive for 30 days. Re-engage this contact.`,
+      priority: TaskPriority.MEDIUM,
+      storeId,
+      createdById: actorId,
+      relatedEntity: 'LEAD',
+      relatedId: leadId,
+      assignedToId: ownerId,
+    });
+  }
+};
 
 const allowedInventoryTypes = new Set<string>(Object.values(PrismaInventoryType));
 const allowedPreferredPaymentMethods = new Set<string>(Object.values(PreferredPaymentMethod));
@@ -90,6 +271,17 @@ const toOptionalString = (value: unknown): string | undefined => {
   if (value === null || value === undefined) return undefined;
   const s = String(value).trim();
   return s ? s : undefined;
+};
+
+const parseBoolean = (value: unknown): boolean | undefined => {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return undefined;
+};
+
+const pipelineStageIndex = (stage: string) => {
+  const idx = pipelineStages.indexOf(toPipelineStage(stage));
+  return idx === -1 ? 0 : idx;
 };
 
 const normalizePreferredPaymentMethod = (value: unknown): PreferredPaymentMethodValue | undefined => {
@@ -135,6 +327,8 @@ const formatLeadRowsForExport = (leads: LeadExportEntity[]) =>
   leads.map(lead => ({
     leadId: lead.id,
     status: lead.status,
+    pipelineStage: lead.pipelineStage ?? lead.status,
+    leadSource: lead.leadSource ?? '',
     inventoryType: lead.inventoryType ?? '',
     inventoryId: lead.inventoryId ?? '',
     phoneVariantId: lead.phoneVariantId ?? '',
@@ -145,9 +339,22 @@ const formatLeadRowsForExport = (leads: LeadExportEntity[]) =>
     customerName: lead.customer?.name ?? '',
     customerPhone: lead.customer?.phoneNumber ?? '',
     customerCity: lead.customer?.city ?? '',
+    ownerId: lead.owner?.id ?? lead.ownerId ?? '',
+    ownerName: lead.owner?.name ?? '',
     preferredPaymentMethod: lead.preferredPaymentMethod ?? '',
     preferredPaymentBank: lead.preferredPaymentBank ?? '',
+    budgetMin: lead.budgetMin ?? '',
+    budgetMax: lead.budgetMax ?? '',
+    budgetNotes: lead.budgetNotes ?? '',
+    purchaseTimeline: lead.purchaseTimeline ?? '',
+    isDecisionMaker: typeof lead.isDecisionMaker === 'boolean' ? String(lead.isDecisionMaker) : '',
+    qualificationNotes: lead.qualificationNotes ?? '',
     nextFollowUp: lead.nextFollowUp ? new Date(lead.nextFollowUp).toISOString() : '',
+    qualifiedAt: lead.qualifiedAt ? new Date(lead.qualifiedAt).toISOString() : '',
+    proposalSentAt: lead.proposalSentAt ? new Date(lead.proposalSentAt).toISOString() : '',
+    wonAt: lead.wonAt ? new Date(lead.wonAt).toISOString() : '',
+    lostAt: lead.lostAt ? new Date(lead.lostAt).toISOString() : '',
+    convertedToCustomerAt: lead.convertedToCustomerAt ? new Date(lead.convertedToCustomerAt).toISOString() : '',
     followUpStoreIds: Array.isArray(lead.followUps)
       ? lead.followUps.map(f => f.storeId).filter(Boolean).join(',')
       : '',
@@ -204,22 +411,44 @@ export const createLead = async (req: Request, res: Response): Promise<void> => 
 
     createdResponse(res, lead, 'Lead created successfully');
 
-    const followUpDate = new Date();
-    followUpDate.setDate(followUpDate.getDate() + 1);
+    if (!req.body.nextFollowUp) {
+      await createAutoFollowUp({
+        customerId: (lead as any).customerId,
+        leadId: (lead as any).id,
+        storeId: user.storeId,
+        createdById: userId,
+        assignedToId: (lead as any).ownerId ?? userId,
+        followUpDate: nextBusinessDay(1),
+        note: 'Auto follow-up after lead creation',
+      });
+    }
 
-    await createAutoFollowUp({
-      customerId: lead.customerId,
-      leadId: lead.id,
+    if ((lead as any).status === 'WON') {
+      await prisma.customer.update({
+        where: { id: (lead as any).customerId },
+        data: {
+          role: CustomerRole.CUSTOMER as any,
+          convertedFromLeadAt: new Date(),
+        } as any,
+      });
+    }
+
+    await runCoreLeadAutomation({
+      actorId: userId,
+      leadId: (lead as any).id,
+      customerId: (lead as any).customerId,
+      ownerId: (lead as any).ownerId ?? userId,
+      stage: toPipelineStage((lead as any).pipelineStage || (lead as any).status),
       storeId: user.storeId,
-      createdById: userId,
-      assignedToId: userId,
-      followUpDate,
-      note: 'Auto follow-up after lead creation',
     });
 
     // Event-driven intelligence recompute
-    await recomputeLeadScore(lead.id).catch(() => null);
+    await recomputeLeadScore((lead as any).id).catch(() => null);
   } catch (error) {
+    if ((error as Error).message === 'Customer not found' || (error as Error).message === 'Customer is required') {
+      badRequestResponse(res, (error as Error).message);
+      return;
+    }
     errorResponse(res, 'Failed to create lead', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
@@ -307,12 +536,21 @@ export const importLeads = async (req: Request, res: Response): Promise<void> =>
           customerId,
           storeId: user.storeId,
           createdById: userId,
+          leadSource: (toOptionalString(row.leadSource)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || 'WALK_IN_ENTRY',
+          pipelineStage: toPipelineStage(toOptionalString(row.pipelineStage)),
+          ownerId: toOptionalNumber(row.ownerId),
           brand: toOptionalString(row.brand),
           model: toOptionalString(row.model),
           color: toOptionalString(row.color),
-          inventoryType: normalizeInventoryType(row.inventoryType),
+          inventoryType: normalizeInventoryType(row.inventoryType) as any,
           inventoryId: toOptionalNumber(row.inventoryId),
           phoneVariantId: toOptionalNumber(row.phoneVariantId),
+          budgetMin: toOptionalNumber(row.budgetMin),
+          budgetMax: toOptionalNumber(row.budgetMax),
+          budgetNotes: toOptionalString(row.budgetNotes),
+          purchaseTimeline: (toOptionalString(row.purchaseTimeline)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || undefined,
+          isDecisionMaker: parseBoolean(row.isDecisionMaker),
+          qualificationNotes: toOptionalString(row.qualificationNotes),
           nextFollowUp: nextFollowUpString,
           preferredPaymentMethod: normalizePreferredPaymentMethod(row.preferredPaymentMethod),
           preferredPaymentBank: toOptionalString(row.preferredPaymentBank),
@@ -349,9 +587,17 @@ export const listLeads = async (req: Request, res: Response): Promise<void> => {
       page = '1',
       limit = '15',
       status,
+      leadSource,
+      pipelineStage,
+      ownerId,
       preferredPaymentMethod,
       storeId,
       followUpDue,
+      overdueOnly,
+      unassignedOnly,
+      isDecisionMaker,
+      purchaseTimeline,
+      budgetQualified,
       search,
       inventoryType,
       dateFrom,
@@ -362,11 +608,19 @@ export const listLeads = async (req: Request, res: Response): Promise<void> => {
       page: Number(page),
       limit: Number(limit),
       status: status as string,
+      leadSource: leadSource as any,
+      pipelineStage: pipelineStage ? toPipelineStage(pipelineStage as string) : undefined,
+      ownerId: ownerId ? Number(ownerId) : undefined,
       preferredPaymentMethod: preferredPaymentMethod as PreferredPaymentMethodValue | undefined,
       storeId: storeId ? Number(storeId) : undefined,
       followUpDue: followUpDue === 'true',
+      overdueOnly: overdueOnly === 'true',
+      unassignedOnly: unassignedOnly === 'true',
+      isDecisionMaker: parseBoolean(isDecisionMaker),
+      purchaseTimeline: (toOptionalString(purchaseTimeline)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || undefined,
+      budgetQualified: parseBoolean(budgetQualified),
       search: search as string,
-      inventoryType: inventoryType as PrismaInventoryType | undefined,
+      inventoryType: inventoryType as any,
       dateFrom: dateFrom as string | undefined,
       dateTo: dateTo as string | undefined,
     });
@@ -382,20 +636,36 @@ export const exportLeads = async (req: Request, res: Response): Promise<void> =>
     const {
       format,
       status,
+      leadSource,
+      pipelineStage,
+      ownerId,
       inventoryType,
       storeId,
       preferredPaymentMethod,
       followUpDue,
+      overdueOnly,
+      unassignedOnly,
+      isDecisionMaker,
+      purchaseTimeline,
+      budgetQualified,
       search,
       dateFrom,
       dateTo,
     } = req.body as {
       format: LeadExportFormat;
       status?: string;
+      leadSource?: string;
+      pipelineStage?: string;
+      ownerId?: number;
       inventoryType?: PrismaInventoryType;
       storeId?: number;
       preferredPaymentMethod?: PreferredPaymentMethodValue;
       followUpDue?: boolean;
+      overdueOnly?: boolean;
+      unassignedOnly?: boolean;
+      isDecisionMaker?: boolean;
+      purchaseTimeline?: string;
+      budgetQualified?: boolean;
       search?: string;
       dateFrom?: string;
       dateTo?: string;
@@ -403,10 +673,18 @@ export const exportLeads = async (req: Request, res: Response): Promise<void> =>
 
     const leads = await listLeadsForExportService({
       status,
-      inventoryType,
+      leadSource: leadSource as any,
+      pipelineStage: pipelineStage ? toPipelineStage(pipelineStage) : undefined,
+      ownerId,
+      inventoryType: inventoryType as any,
       storeId,
       preferredPaymentMethod,
       followUpDue,
+      overdueOnly,
+      unassignedOnly,
+      isDecisionMaker,
+      purchaseTimeline: (toOptionalString(purchaseTimeline)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || undefined,
+      budgetQualified,
       search,
       dateFrom,
       dateTo,
@@ -440,14 +718,27 @@ export const getLeadById = async (req: Request, res: Response): Promise<void> =>
       where: { id: leadId },
       include: {
         customer: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            role: true,
+          },
+        } as any,
+        convertedBy: {
+          select: {
+            id: true,
+            name: true,
+          },
+        } as any,
         followUps: {
           orderBy: { followUpDate: 'desc' },
         },
         NewPhone: true,
         OtherInventory: true,
         phoneVariant: true,
-      },
-    });
+      } as any,
+    } as any);
 
     if (!lead) {
       notFoundResponse(res, 'Lead not found');
@@ -463,7 +754,7 @@ export const getLeadById = async (req: Request, res: Response): Promise<void> =>
 export const updateLeadStatus = async (req: Request, res: Response): Promise<void> => {
   try {
     const leadId = Number(req.params.id);
-    const { status } = req.body;
+    const requestedStage = toPipelineStage(req.body.status);
     const userId = req.user?.id;
 
     if (!userId) {
@@ -480,10 +771,83 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    const existingLead = await prisma.lead.findUnique({
+      where: { id: leadId },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            role: true,
+          },
+        },
+      } as any,
+    });
+
+    if (!existingLead) {
+      notFoundResponse(res, 'Lead not found');
+      return;
+    }
+
+    const currentStage = toPipelineStage((existingLead as any).pipelineStage || existingLead.status);
+    const currentIndex = pipelineStageIndex(currentStage);
+    const nextIndex = pipelineStageIndex(requestedStage);
+    const isBackwardMove = requestedStage !== 'LOST' && nextIndex < currentIndex;
+
+    if (isBackwardMove && user.role === UserRole.EMPLOYEE) {
+      badRequestResponse(res, 'Employees can only move a lead forward or mark it lost');
+      return;
+    }
+
+    const now = new Date();
+    const stageData: Record<string, unknown> = {
+      pipelineStage: requestedStage,
+      status: requestedStage,
+    };
+
+    if (requestedStage === 'CONTACTED' && !(existingLead as any).contactedAt) {
+      stageData.contactedAt = now;
+    }
+    if (requestedStage === 'QUALIFIED' && !(existingLead as any).qualifiedAt) {
+      stageData.qualifiedAt = now;
+    }
+    if (requestedStage === 'PROPOSAL_SENT' && !(existingLead as any).proposalSentAt) {
+      stageData.proposalSentAt = now;
+    }
+    if (requestedStage === 'WON' && !(existingLead as any).wonAt) {
+      stageData.wonAt = now;
+      stageData.convertedToCustomerAt = (existingLead as any).convertedToCustomerAt || now;
+      stageData.convertedById = (existingLead as any).convertedById || userId;
+    }
+    if (requestedStage === 'LOST' && !(existingLead as any).lostAt) {
+      stageData.lostAt = now;
+    }
+
     const lead = await prisma.lead.update({
       where: { id: leadId },
-      data: { status },
+      data: stageData as any,
+      include: {
+        customer: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        } as any,
+        followUps: {
+          orderBy: { followUpDate: 'desc' },
+        },
+      } as any,
     });
+
+    if (requestedStage === 'WON') {
+      await prisma.customer.update({
+        where: { id: lead.customerId },
+        data: {
+          role: CustomerRole.CUSTOMER as any,
+          convertedFromLeadAt: (existingLead as any).convertedToCustomerAt || now,
+        } as any,
+      });
+    }
 
     await prisma.customerActivity.create({
       data: {
@@ -491,46 +855,222 @@ export const updateLeadStatus = async (req: Request, res: Response): Promise<voi
         activityType: 'LEAD_STATUS_UPDATED',
         entity: 'Lead',
         entityId: lead.id,
-        description: `Lead status changed to ${status}`,
+        description: `Lead pipeline moved from ${currentStage} to ${requestedStage}`,
       },
     });
 
-    if (status === 'INTERESTED') {
-      const date = new Date();
-      date.setDate(date.getDate() + 1);
+    const ownerId = (lead as any).ownerId ?? userId;
+    await runCoreLeadAutomation({
+      actorId: userId,
+      leadId: lead.id,
+      customerId: lead.customerId,
+      ownerId,
+      stage: requestedStage,
+      storeId: user.storeId,
+    });
 
-      await createAutoFollowUp({
-        customerId: lead.customerId,
-        leadId: lead.id,
-        storeId: user.storeId,
-        createdById: userId,
-        assignedToId: userId,
-        followUpDate: date,
-        note: 'Interested lead follow-up',
-      });
-    }
-
-    if (status === 'NEGOTIATION') {
-      const date = new Date();
-      date.setDate(date.getDate() + 2);
-
-      await createAutoFollowUp({
-        customerId: lead.customerId,
-        leadId: lead.id,
-        storeId: user.storeId,
-        createdById: userId,
-        assignedToId: userId,
-        followUpDate: date,
-        note: 'Negotiation follow-up',
-      });
-    }
-
-    // Event-driven intelligence recompute
     await recomputeLeadScore(lead.id).catch(() => null);
 
     successResponse(res, lead, 'Lead status updated');
   } catch (error) {
     errorResponse(res, 'Failed to update lead status', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const updateLead = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const leadId = Number(req.params.id);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId, isActive: true },
+      select: { id: true, role: true, storeId: true },
+    });
+
+    if (!user?.storeId) {
+      badRequestResponse(res, 'Invalid user or store not assigned');
+      return;
+    }
+
+    const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+    if (!lead) {
+      notFoundResponse(res, 'Lead not found');
+      return;
+    }
+
+    const requestedOwnerId = req.body.ownerId === null ? null : toOptionalNumber(req.body.ownerId);
+    let ownerId = requestedOwnerId;
+    if (user.role === UserRole.EMPLOYEE && requestedOwnerId && requestedOwnerId !== userId) {
+      badRequestResponse(res, 'Employees can only assign leads to themselves');
+      return;
+    }
+    if (user.role === UserRole.EMPLOYEE && req.body.ownerId !== undefined) {
+      ownerId = userId;
+    }
+
+    const stageInput = req.body.pipelineStage ? toPipelineStage(req.body.pipelineStage) : undefined;
+    const updateData: Record<string, unknown> = {
+      ...(req.body.leadSource ? { leadSource: String(req.body.leadSource).toUpperCase().replace(/[\s-]+/g, '_') } : {}),
+      ...(stageInput ? { pipelineStage: stageInput, status: stageInput } : {}),
+      ...(req.body.budgetMin !== undefined ? { budgetMin: req.body.budgetMin === null ? null : Number(req.body.budgetMin) } : {}),
+      ...(req.body.budgetMax !== undefined ? { budgetMax: req.body.budgetMax === null ? null : Number(req.body.budgetMax) } : {}),
+      ...(req.body.budgetNotes !== undefined ? { budgetNotes: req.body.budgetNotes || null } : {}),
+      ...(req.body.purchaseTimeline !== undefined
+        ? {
+            purchaseTimeline: req.body.purchaseTimeline
+              ? String(req.body.purchaseTimeline).toUpperCase().replace(/[\s-]+/g, '_')
+              : null,
+          }
+        : {}),
+      ...(req.body.isDecisionMaker !== undefined ? { isDecisionMaker: parseBoolean(req.body.isDecisionMaker) ?? null } : {}),
+      ...(req.body.qualificationNotes !== undefined ? { qualificationNotes: req.body.qualificationNotes || null } : {}),
+      ...(req.body.preferredPaymentMethod !== undefined
+        ? { preferredPaymentMethod: req.body.preferredPaymentMethod || null }
+        : {}),
+      ...(req.body.preferredPaymentBank !== undefined ? { preferredPaymentBank: req.body.preferredPaymentBank || null } : {}),
+      ...(req.body.nextFollowUp !== undefined
+        ? {
+            nextFollowUp: req.body.nextFollowUp ? new Date(req.body.nextFollowUp) : null,
+          }
+        : {}),
+      ...(req.body.ownerId !== undefined ? { ownerId } : {}),
+    };
+
+    const now = new Date();
+    if (stageInput === 'CONTACTED' && !(lead as any).contactedAt) updateData.contactedAt = now;
+    if (stageInput === 'QUALIFIED' && !(lead as any).qualifiedAt) updateData.qualifiedAt = now;
+    if (stageInput === 'PROPOSAL_SENT' && !(lead as any).proposalSentAt) updateData.proposalSentAt = now;
+    if (stageInput === 'WON' && !(lead as any).wonAt) {
+      updateData.wonAt = now;
+      updateData.convertedToCustomerAt = (lead as any).convertedToCustomerAt || now;
+      updateData.convertedById = (lead as any).convertedById || userId;
+    }
+    if (stageInput === 'LOST' && !(lead as any).lostAt) updateData.lostAt = now;
+
+    const updatedLead = await prisma.lead.update({
+      where: { id: leadId },
+      data: updateData as any,
+      include: {
+        customer: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        } as any,
+        followUps: {
+          orderBy: { followUpDate: 'desc' },
+        },
+      } as any,
+    });
+
+    if (req.body.nextFollowUp) {
+      await createAutoFollowUp({
+        customerId: updatedLead.customerId,
+        leadId: updatedLead.id,
+        storeId: user.storeId,
+        createdById: userId,
+        assignedToId: (updatedLead as any).ownerId ?? userId,
+        followUpDate: new Date(req.body.nextFollowUp),
+        note: 'Lead follow-up updated from CRM profile',
+      });
+    }
+
+    if (stageInput === 'WON') {
+      await prisma.customer.update({
+        where: { id: updatedLead.customerId },
+        data: {
+          role: CustomerRole.CUSTOMER as any,
+          convertedFromLeadAt: (updatedLead as any).convertedToCustomerAt || now,
+        } as any,
+      });
+    }
+
+    if (stageInput) {
+      await runCoreLeadAutomation({
+        actorId: userId,
+        leadId: updatedLead.id,
+        customerId: updatedLead.customerId,
+        ownerId: (updatedLead as any).ownerId ?? userId,
+        stage: stageInput,
+        storeId: user.storeId,
+      });
+      await recomputeLeadScore(updatedLead.id).catch(() => null);
+    }
+
+    await prisma.customerActivity.create({
+      data: {
+        customerId: updatedLead.customerId,
+        activityType: 'LEAD_UPDATED',
+        entity: 'Lead',
+        entityId: updatedLead.id,
+        description: 'Lead details updated',
+      },
+    });
+
+    successResponse(res, updatedLead, 'Lead updated successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to update lead', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const runLeadAutomationSweep = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      unauthorizedResponse(res, 'Unauthorized');
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId, isActive: true },
+      select: { id: true, storeId: true },
+    });
+
+    if (!user?.storeId) {
+      badRequestResponse(res, 'Invalid user or store not assigned');
+      return;
+    }
+
+    const staleDate = new Date();
+    staleDate.setDate(staleDate.getDate() - 30);
+
+    const staleLeads = (await prisma.lead.findMany({
+      where: {
+        isActive: true,
+        updatedAt: { lte: staleDate },
+        status: { notIn: ['WON', 'LOST'] },
+      },
+      select: {
+        id: true,
+        customerId: true,
+        ownerId: true,
+        pipelineStage: true,
+      } as any,
+      take: 50,
+    } as any)) as any[];
+
+    for (const lead of staleLeads) {
+      await runCoreLeadAutomation({
+        actorId: userId,
+        leadId: lead.id,
+        customerId: lead.customerId,
+        ownerId: (lead as any).ownerId ?? userId,
+        stage: toPipelineStage((lead as any).pipelineStage || 'CONTACTED'),
+        storeId: user.storeId,
+        createReengagementTask: true,
+      });
+    }
+
+    successResponse(res, { processed: staleLeads.length }, 'Lead automation sweep completed');
+  } catch (error) {
+    errorResponse(res, 'Failed to run lead automation sweep', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 

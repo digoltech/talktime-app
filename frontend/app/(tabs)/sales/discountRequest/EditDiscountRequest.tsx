@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { DiscountRequestDetails, DiscountRequestFormData, InventoryType } from '@/types/discountRequest.types';
+import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
 export default function EditDiscountRequest() {
   const [formData, setFormData] = useState<DiscountRequestFormData>({
@@ -33,6 +34,7 @@ export default function EditDiscountRequest() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { id } = useLocalSearchParams();
+  const { baseHref } = useDiscountRequestRouteBase();
 
   const inventoryIdRef = useRef<TextInput>(null);
   const customerNameRef = useRef<TextInput>(null);
@@ -52,7 +54,7 @@ export default function EditDiscountRequest() {
         const request: DiscountRequestDetails = response.data.discountRequest;
         if (request.status !== 'PENDING') {
           notifyError('Only pending discount requests can be edited.', { title: 'Error' });
-          router.push('/(tabs)/sales/discountRequest');
+          router.push(baseHref as any);
           return;
         }
         setFormData({
@@ -67,7 +69,7 @@ export default function EditDiscountRequest() {
         });
       } catch (error: any) {
         notifyError('Failed to load discount request.', { title: 'Error' });
-        router.push('/(tabs)/sales/discountRequest');
+        router.push(baseHref as any);
       } finally {
         setLoading(false);
       }
@@ -118,7 +120,7 @@ export default function EditDiscountRequest() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       notifySuccess('Discount Request Updated', 'Discount request updated successfully');
-      router.push(`/(tabs)/sales/discountRequest/DiscountRequestProfile?id=${id}`);
+      router.push(`${baseHref}/DiscountRequestProfile?id=${id}` as any);
     } catch (error: any) {
       notifyError('Failed to update discount request.', { title: 'Error' });
     } finally {

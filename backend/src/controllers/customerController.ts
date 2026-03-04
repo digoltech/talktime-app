@@ -271,6 +271,8 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
           state: true,
           country: true,
           role: true,
+          convertedFromLeadAt: true,
+          lastInteraction: true,
           createdAt: true,
           updatedAt: true,
           sales: {
@@ -292,8 +294,17 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
               brand: true,
               model: true,
               status: true,
+              pipelineStage: true,
+              leadSource: true,
+              ownerId: true,
+              nextFollowUp: true,
               createdAt: true,
-            },
+            } as any,
+          },
+          activities: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
           },
           identity: {
             select: {
@@ -320,6 +331,8 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
           state: true,
           country: true,
           role: true,
+          convertedFromLeadAt: true,
+          lastInteraction: true,
           createdAt: true,
           updatedAt: true,
           sales: {
@@ -341,8 +354,17 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
               brand: true,
               model: true,
               status: true,
+              pipelineStage: true,
+              leadSource: true,
+              ownerId: true,
+              nextFollowUp: true,
               createdAt: true,
-            },
+            } as any,
+          },
+          activities: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
           },
           identity: {
             select: {
@@ -351,7 +373,7 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
               createdAt: true,
             },
           },
-        },
+        } as any,
       });
     }
 
@@ -375,6 +397,12 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       role,
       city,
       state,
+      hasOpenLead,
+      hasWonLead,
+      hasLostLead,
+      leadOwnerId,
+      lastActivityBefore,
+      inactiveDays,
     } = req.query as {
       page?: number;
       limit?: number;
@@ -382,12 +410,18 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       role?: string;
       city?: string;
       state?: string;
+      hasOpenLead?: string;
+      hasWonLead?: string;
+      hasLostLead?: string;
+      leadOwnerId?: string;
+      lastActivityBefore?: string;
+      inactiveDays?: number;
     };
 
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
     const skip = (pageNumber - 1) * limitNumber;
-    const where: Prisma.CustomerWhereInput = {};
+    const where: any = {};
 
     if (search) {
       where.OR = [
@@ -407,6 +441,95 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
     }
     if (state) {
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
+    }
+    if (hasOpenLead === 'true') {
+      where.leads = {
+        some: {
+          isActive: true,
+          status: { notIn: ['WON', 'LOST'] },
+        },
+      };
+    } else if (hasOpenLead === 'false') {
+      where.NOT = [
+        ...(where.NOT ? (Array.isArray(where.NOT) ? where.NOT : [where.NOT]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              status: { notIn: ['WON', 'LOST'] },
+            },
+          },
+        },
+      ];
+    }
+    if (hasWonLead === 'true') {
+      where.leads = {
+        ...(where.leads as Prisma.LeadListRelationFilter | undefined),
+        some: {
+          ...(where.leads && 'some' in (where.leads as any) ? (where.leads as any).some : {}),
+          isActive: true,
+          status: 'WON',
+        },
+      };
+    }
+    if (hasLostLead === 'true') {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              status: 'LOST',
+            },
+          },
+        },
+      ];
+    }
+    if (leadOwnerId) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              ownerId: Number(leadOwnerId),
+            },
+          },
+        },
+      ];
+    }
+    if (lastActivityBefore) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          OR: [
+            { lastInteraction: { lte: new Date(lastActivityBefore) } },
+            {
+              activities: {
+                some: {
+                  createdAt: { lte: new Date(lastActivityBefore) },
+                },
+              },
+            },
+          ],
+        },
+      ];
+    }
+    if (inactiveDays) {
+      const inactiveThreshold = new Date();
+      inactiveThreshold.setDate(inactiveThreshold.getDate() - Number(inactiveDays));
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          OR: [
+            { lastInteraction: { lte: inactiveThreshold } },
+            {
+              lastInteraction: null,
+              updatedAt: { lte: inactiveThreshold },
+            },
+          ],
+        },
+      ];
     }
 
     let customers: any[];
@@ -428,7 +551,21 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
             district: true,
             city: true,
             role: true,
-           
+            convertedFromLeadAt: true,
+            lastInteraction: true,
+            leads: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                status: true,
+                ownerId: true,
+              } as any,
+            },
+            activities: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { createdAt: true },
+            },
           } as any,
           orderBy: { createdAt: 'desc' },
         }),
@@ -450,12 +587,40 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
             district: true,
             city: true,
             role: true,
-          },
+            convertedFromLeadAt: true,
+            lastInteraction: true,
+            leads: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                status: true,
+                ownerId: true,
+              } as any,
+            },
+            activities: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { createdAt: true },
+            },
+          } as any,
           orderBy: { createdAt: 'desc' },
-        }),
+        } as any),
         prisma.customer.count({ where }),
       ]);
     }
+
+    customers = customers.map((customer) => {
+      const leads = Array.isArray(customer.leads) ? customer.leads : [];
+      const statuses = leads.map((lead: any) => lead.status);
+      return {
+        ...customer,
+        hasOpenLead: leads.some((lead: any) => !['WON', 'LOST'].includes(lead.status)),
+        hasWonLead: statuses.includes('WON'),
+        hasLostLead: statuses.includes('LOST'),
+        leadOwnerIds: [...new Set(leads.map((lead: any) => lead.ownerId).filter(Boolean))],
+        lastActivityAt: customer.activities?.[0]?.createdAt ?? customer.lastInteraction ?? null,
+      };
+    });
 
     paginatedResponse(
       res,       
@@ -475,12 +640,18 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
 
 export const exportCustomers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { city, role, search, state, format } = req.body as {
+    const { city, role, search, state, format, hasOpenLead, hasWonLead, hasLostLead, leadOwnerId, lastActivityBefore, inactiveDays } = req.body as {
       city?: string;
       format: 'csv' | 'xlsx' | 'json';
       role?: string;
       search?: string;
       state?: string;
+      hasOpenLead?: boolean;
+      hasWonLead?: boolean;
+      hasLostLead?: boolean;
+      leadOwnerId?: number;
+      lastActivityBefore?: string;
+      inactiveDays?: number;
     };
     const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
 
@@ -489,7 +660,7 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const where: Prisma.CustomerWhereInput = {};
+    const where: any = {};
 
     if (search) {
       where.OR = [
@@ -509,6 +680,82 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
     }
     if (state) {
       where.state = { contains: state, mode: Prisma.QueryMode.insensitive };
+    }
+    if (hasOpenLead === true) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              status: { notIn: ['WON', 'LOST'] },
+            },
+          },
+        },
+      ];
+    }
+    if (hasWonLead === true) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              status: 'WON',
+            },
+          },
+        },
+      ];
+    }
+    if (hasLostLead === true) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              status: 'LOST',
+            },
+          },
+        },
+      ];
+    }
+    if (leadOwnerId) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          leads: {
+            some: {
+              isActive: true,
+              ownerId: Number(leadOwnerId),
+            },
+          },
+        },
+      ];
+    }
+    if (lastActivityBefore) {
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          OR: [
+            { lastInteraction: { lte: new Date(lastActivityBefore) } },
+            { activities: { some: { createdAt: { lte: new Date(lastActivityBefore) } } } },
+          ],
+        },
+      ];
+    }
+    if (inactiveDays) {
+      const inactiveThreshold = new Date();
+      inactiveThreshold.setDate(inactiveThreshold.getDate() - Number(inactiveDays));
+      where.AND = [
+        ...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []),
+        {
+          OR: [
+            { lastInteraction: { lte: inactiveThreshold } },
+            { lastInteraction: null, updatedAt: { lte: inactiveThreshold } },
+          ],
+        },
+      ];
     }
     if (requesterStoreId) {
       where.sales = {
@@ -538,9 +785,22 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
           role: true,
           preferredPaymentMethod: true,
           preferredPaymentBank: true,
+          convertedFromLeadAt: true,
+          leads: {
+            where: { isActive: true },
+            select: {
+              status: true,
+              ownerId: true,
+            } as any,
+          },
+          activities: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
           createdAt: true,
         } as any,
-      });
+      } as any);
     } catch (error) {
       if (!isPreferredPaymentColumnMissing(error)) throw error;
       customers = await prisma.customer.findMany({
@@ -558,9 +818,22 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
           state: true,
           country: true,
           role: true,
+          convertedFromLeadAt: true,
+          leads: {
+            where: { isActive: true },
+            select: {
+              status: true,
+              ownerId: true,
+            } as any,
+          },
+          activities: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
           createdAt: true,
-        },
-      });
+        } as any,
+      } as any);
     }
 
     const rows = customers.map((item) => ({
@@ -578,6 +851,14 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
       preferredPaymentMethod: (item as any).preferredPaymentMethod ?? '',
       role: item.role,
       state: item.state ?? '',
+      convertedFromLeadAt: item.convertedFromLeadAt ? new Date(item.convertedFromLeadAt).toISOString() : '',
+      hasOpenLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => !['WON', 'LOST'].includes(lead.status)) : false,
+      hasWonLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => lead.status === 'WON') : false,
+      hasLostLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => lead.status === 'LOST') : false,
+      leadOwnerIds: Array.isArray(item.leads)
+        ? [...new Set(item.leads.map((lead: any) => lead.ownerId).filter(Boolean))].join(',')
+        : '',
+      lastActivityAt: item.activities?.[0]?.createdAt ? new Date(item.activities[0].createdAt).toISOString() : '',
     }));
 
     const payload = buildExportPayload(rows, format, 'customers-export');

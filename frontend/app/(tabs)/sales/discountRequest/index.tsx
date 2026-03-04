@@ -15,6 +15,7 @@ import { CommonHeader } from '@/components/common/CommonHeader';
 import { ActiveFilters } from '@/components/common/ActiveFilters';
 import { PaginationControls } from '@/components/common/PaginationControls';
 import { notifyError } from '@/lib/toast';
+import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 interface FilterState {
   search: string;
   inventoryType: InventoryType | '';
@@ -64,6 +65,7 @@ export default function DiscountRequestIndex() {
   const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken } = useAuth();
+  const { baseHref } = useDiscountRequestRouteBase();
   const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
     onDebouncedChange: value => {
       setFilters(prev => ({ ...prev, search: value }));
@@ -227,7 +229,7 @@ export default function DiscountRequestIndex() {
             <Button
               title="Add Discount Request"
               icon="plus"
-              onPress={() => router.push('/(tabs)/sales/discountRequest/AddDiscountRequest')}
+              onPress={() => router.push(`${baseHref}/AddDiscountRequest` as any)}
               variant="primary"
               size="small"
               style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 12 }}
@@ -263,7 +265,7 @@ export default function DiscountRequestIndex() {
         refreshing={loading}
         onRefresh={fetchDiscountRequests}
         isDark={isDark}
-        onItemPress={item => router.push(`/(tabs)/sales/discountRequest/DiscountRequestProfile?id=${item.id}`)}
+        onItemPress={item => router.push(`${baseHref}/DiscountRequestProfile?id=${item.id}` as any)}
       />
       <FilterModal
         visible={filterModalVisible}

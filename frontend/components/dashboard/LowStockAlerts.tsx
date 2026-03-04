@@ -207,13 +207,7 @@ const LowStockAlerts = () => {
             className="flex-1 px-4 py-3 bg-gray-100 dark:bg-gray-800 rounded-xl text-gray-900 dark:text-white text-sm border border-gray-200 dark:border-gray-700"
             accessibilityLabel="Stock threshold input"
           />
-          <Pressable
-            onPress={handleThresholdChange}
-            className="px-4 py-3 bg-red-600 dark:bg-red-500 rounded-xl items-center justify-center "
-            accessibilityLabel="Apply stock threshold"
-            >
-              <Text className="text-sm font-semibold text-white">Apply</Text>
-            </Pressable>
+         <Button title="Apply" size="small" variant="primary" onPress={handleThresholdChange} accessibilityLabel="Apply stock threshold" />
           </View>
           <View className="mt-4">
             <AdminExportModal
@@ -354,7 +348,7 @@ const LowStockAlerts = () => {
       <View className="px-6 py-5">
         <View className="flex-row items-center justify-between mb-4">
           <Text className="text-lg font-bold text-gray-900 dark:text-white">Low Stock Details</Text>
-          <Button title="Show Details" size="extra-small" variant="danger" onPress={handleShowDetails} />
+          <Button title="Show Details" size="extra-small" variant="primary" onPress={handleShowDetails} />
         </View>
       </View>
     </View>

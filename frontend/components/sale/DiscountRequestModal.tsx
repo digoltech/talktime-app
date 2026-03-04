@@ -4,7 +4,6 @@ import { Modal, ScrollView, View, Text, Pressable, StatusBar } from 'react-nativ
 import { notifyError, notifySuccess } from '@/lib/toast';
 import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
-import { useSaleForm } from '@/context/SaleFormContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import type { InventoryType } from '@/types/sale.types';
@@ -14,6 +13,7 @@ interface DiscountRequestModalProps {
   onClose: () => void;
   inventoryType: InventoryType;
   inventoryId: string;
+  inventoryName?: string;
   storeId?: string;
   originalPrice?: number;
   phoneVariantId?: string | null;
@@ -28,6 +28,7 @@ export const DiscountRequestModal = ({
   onClose,
   inventoryType,
   inventoryId,
+  inventoryName,
   storeId,
   originalPrice,
   phoneVariantId,
@@ -36,22 +37,13 @@ export const DiscountRequestModal = ({
   isDark,
   onSuccess,
 }: DiscountRequestModalProps) => {
-  const { lineItems } = useSaleForm();
   const { accessToken } = useAuth();
-
-  const lineItem = lineItems.find(li => li.id === inventoryId);
   const resolvedOriginalPrice = useMemo(() => {
     if (originalPrice && Number(originalPrice) > 0) {
       return String(Number(originalPrice));
     }
-    if (lineItem?.unitSalePrice && Number(lineItem.unitSalePrice) > 0) {
-      return String(Number(lineItem.unitSalePrice));
-    }
-    if (lineItem?.unitFinalPurchasePrice && Number(lineItem.unitFinalPurchasePrice) > 0) {
-      return String(Number(lineItem.unitFinalPurchasePrice));
-    }
     return '';
-  }, [lineItem?.unitFinalPurchasePrice, lineItem?.unitSalePrice, originalPrice]);
+  }, [originalPrice]);
 
   const getInitialFormData = () => ({
     customerName: '',
@@ -175,7 +167,7 @@ export const DiscountRequestModal = ({
                 <View className="flex-1">
                   <Text className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">MODEL NAME</Text>
                   <Text className="text-base font-semibold text-gray-900 dark:text-white">
-                    {lineItem?.name || 'Unknown Model'}
+                    {inventoryName || (inventoryId ? `Inventory #${inventoryId}` : 'Selected Item')}
                   </Text>
                 </View>
               </View>
@@ -188,11 +180,11 @@ export const DiscountRequestModal = ({
                   </Text>
                 </View>
 
-                {inventoryType === 'OLD_PHONE' && lineItem?.unitFinalPurchasePrice && (
+                {inventoryType === 'OLD_PHONE' && resolvedOriginalPrice && (
                   <View className="items-end">
                     <Text className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">PURCHASE PRICE</Text>
                     <Text className="text-sm font-bold text-green-600 dark:text-green-400">
-                      ₹{lineItem.unitFinalPurchasePrice.toLocaleString()}
+                      ₹{Number(resolvedOriginalPrice).toLocaleString()}
                     </Text>
                   </View>
                 )}

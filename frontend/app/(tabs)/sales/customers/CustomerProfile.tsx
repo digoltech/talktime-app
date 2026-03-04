@@ -13,6 +13,8 @@ import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 
+const formatLabel = (value?: string | null) => (value ? value.replaceAll('_', ' ') : '');
+
 export default function CustomerProfile() {
   const [customer, setCustomer] = useState<CustomerDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,6 +58,12 @@ export default function CustomerProfile() {
     return null;
   }
 
+  const leadStatuses = customer.leads.map(lead => lead.pipelineStage || lead.status);
+  const openLeadCount = leadStatuses.filter(status => !['WON', 'LOST'].includes(status)).length;
+  const wonLeadCount = leadStatuses.filter(status => status === 'WON').length;
+  const lostLeadCount = leadStatuses.filter(status => status === 'LOST').length;
+  const latestActivity = customer.activities?.[0]?.createdAt || customer.lastInteraction || null;
+
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }} className="px-5" showsVerticalScrollIndicator={false}>
@@ -78,6 +86,31 @@ export default function CustomerProfile() {
         </View>
         <View className="flex-row items-center justify-between px-4 mt-4 mb-6">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">Customer ID: {id}</Text>
+        </View>
+        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800 p-6 mx-2 mb-6">
+          <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">CRM Relationship Summary</Text>
+          <View className="flex-row flex-wrap mb-3">
+            <View className="px-3 py-2 rounded-full bg-amber-100 dark:bg-amber-900 mr-2 mb-2">
+              <Text className="text-xs font-semibold text-amber-700 dark:text-amber-200">Open Leads: {openLeadCount}</Text>
+            </View>
+            <View className="px-3 py-2 rounded-full bg-emerald-100 dark:bg-emerald-900 mr-2 mb-2">
+              <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-200">Won: {wonLeadCount}</Text>
+            </View>
+            <View className="px-3 py-2 rounded-full bg-rose-100 dark:bg-rose-900 mr-2 mb-2">
+              <Text className="text-xs font-semibold text-rose-700 dark:text-rose-200">Lost: {lostLeadCount}</Text>
+            </View>
+            {!!customer.convertedFromLeadAt && (
+              <View className="px-3 py-2 rounded-full bg-violet-100 dark:bg-violet-900 mb-2">
+                <Text className="text-xs font-semibold text-violet-700 dark:text-violet-200">Converted Lead</Text>
+              </View>
+            )}
+          </View>
+          <Text className="text-sm text-gray-600 dark:text-gray-300">
+            Last CRM activity:{' '}
+            <Text className="font-semibold text-gray-900 dark:text-white">
+              {latestActivity ? new Date(latestActivity).toLocaleString() : 'No activity yet'}
+            </Text>
+          </Text>
         </View>
         <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800 p-6 mx-2 mb-6">
           <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Contact Information</Text>
@@ -176,7 +209,11 @@ export default function CustomerProfile() {
           <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Leads</Text>
           {customer.leads.length > 0 ? (
             customer.leads.map(lead => (
-              <View key={lead.id} className="bg-gray-50 dark:bg-gray-800 p-3 my-2 rounded-lg">
+              <Pressable
+                key={lead.id}
+                onPress={() => router.push(`/(tabs)/sales/leads/LeadProfile?id=${lead.id}` as any)}
+                className="bg-gray-50 dark:bg-gray-800 p-3 my-2 rounded-lg"
+              >
                 <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Lead ID</Text>
                 <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{lead.id}</Text>
                 <Text className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-2">Product</Text>
@@ -184,8 +221,25 @@ export default function CustomerProfile() {
                   {lead.brand} {lead.model}
                 </Text>
                 <Text className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-2">Status</Text>
-                <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{lead.status}</Text>
-              </View>
+                <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{formatLabel(lead.pipelineStage || lead.status)}</Text>
+                {!!lead.leadSource && (
+                  <>
+                    <Text className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-2">Lead Source</Text>
+                    <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{formatLabel(lead.leadSource)}</Text>
+                  </>
+                )}
+                {!!lead.nextFollowUp && (
+                  <>
+                    <Text className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-2">Next Follow-up</Text>
+                    <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">
+                      {new Date(lead.nextFollowUp).toLocaleString()}
+                    </Text>
+                  </>
+                )}
+                <View className="flex-row justify-end mt-2">
+                  <FontAwesome name="chevron-right" size={14} color={isDark ? '#9CA3AF' : '#6B7280'} />
+                </View>
+              </Pressable>
             ))
           ) : (
             <Text className="text-gray-600 dark:text-gray-400">No leads recorded</Text>

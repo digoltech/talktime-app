@@ -21,6 +21,11 @@ import { PaginationControls } from '@/components/common/PaginationControls';
 
 interface FilterState {
   city: string;
+  hasLostLead: string;
+  hasOpenLead: string;
+  hasWonLead: string;
+  inactiveDays: string;
+  leadOwnerId: string;
   state: string;
   search: string;
   role: CustomerRole | '';
@@ -39,6 +44,29 @@ const filterConfig = [
   },
   { key: 'city', label: 'City', type: 'text' as const },
   { key: 'state', label: 'State', type: 'text' as const },
+  {
+    key: 'hasOpenLead',
+    label: 'Open Lead',
+    options: [
+      { label: 'Yes', value: 'true' },
+      { label: 'No', value: 'false' },
+    ],
+    type: 'select' as const,
+  },
+  {
+    key: 'hasWonLead',
+    label: 'Won Lead',
+    options: [{ label: 'Yes', value: 'true' }],
+    type: 'select' as const,
+  },
+  {
+    key: 'hasLostLead',
+    label: 'Lost Lead',
+    options: [{ label: 'Yes', value: 'true' }],
+    type: 'select' as const,
+  },
+  { key: 'leadOwnerId', label: 'Lead Owner ID', type: 'text' as const },
+  { key: 'inactiveDays', label: 'Inactive Days', type: 'text' as const },
 ];
 
 export default function CustomerIndex() {
@@ -48,6 +76,11 @@ export default function CustomerIndex() {
   const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     city: '',
+    hasLostLead: '',
+    hasOpenLead: '',
+    hasWonLead: '',
+    inactiveDays: '',
+    leadOwnerId: '',
     role: '',
     search: '',
     state: '',
@@ -72,6 +105,11 @@ export default function CustomerIndex() {
         headers: { Authorization: `Bearer ${accessToken}` },
         params: {
           city: filters.city || null,
+          hasLostLead: filters.hasLostLead || null,
+          hasOpenLead: filters.hasOpenLead || null,
+          hasWonLead: filters.hasWonLead || null,
+          inactiveDays: filters.inactiveDays || null,
+          leadOwnerId: filters.leadOwnerId || null,
           limit: 15,
           page,
           role: filters.role || null,
@@ -114,6 +152,11 @@ export default function CustomerIndex() {
   const clearFilters = () => {
     setFilters({
       city: '',
+      hasLostLead: '',
+      hasOpenLead: '',
+      hasWonLead: '',
+      inactiveDays: '',
+      leadOwnerId: '',
       role: '',
       search: '',
       state: '',
@@ -130,7 +173,7 @@ export default function CustomerIndex() {
         renderItemContent={(item: Customer) => <CustomerItem item={item} isDark={isDark} />}
         keyExtractor={item => item.id.toString()}
         emptyMessage={
-          filters.search || filters.role || filters.city || filters.state
+          filters.search || filters.role || filters.city || filters.state || filters.hasOpenLead || filters.hasWonLead || filters.hasLostLead || filters.leadOwnerId || filters.inactiveDays
             ? 'No customers found matching your criteria'
             : 'No customers found'
         }
@@ -166,6 +209,11 @@ export default function CustomerIndex() {
                   endpoint="/customers/export"
                   filters={{
                     ...(filters.city ? { city: filters.city } : {}),
+                    ...(filters.hasLostLead === 'true' ? { hasLostLead: true } : {}),
+                    ...(filters.hasOpenLead === 'true' ? { hasOpenLead: true } : {}),
+                    ...(filters.hasWonLead === 'true' ? { hasWonLead: true } : {}),
+                    ...(filters.inactiveDays ? { inactiveDays: Number(filters.inactiveDays) } : {}),
+                    ...(filters.leadOwnerId ? { leadOwnerId: Number(filters.leadOwnerId) } : {}),
                     ...(filters.role ? { role: filters.role } : {}),
                     ...(filters.search ? { search: filters.search } : {}),
                     ...(filters.state ? { state: filters.state } : {}),
@@ -180,6 +228,11 @@ export default function CustomerIndex() {
               isDark={isDark}
               filterDisplay={{
                 city: value => value || 'All Cities',
+                hasLostLead: value => (value === 'true' ? 'Lost Leads' : value || 'All Lost'),
+                hasOpenLead: value => (value === 'true' ? 'Open Leads' : value === 'false' ? 'No Open Leads' : 'All Open'),
+                hasWonLead: value => (value === 'true' ? 'Won Leads' : value || 'All Won'),
+                inactiveDays: value => (value ? `Inactive ${value}+ days` : 'All Activity'),
+                leadOwnerId: value => (value ? `Owner #${value}` : 'All Owners'),
                 role: value => value || 'All Roles',
                 state: value => value || 'All States',
               }}
@@ -197,6 +250,11 @@ export default function CustomerIndex() {
         visible={filterModalVisible}
         filters={{
           city: filters.city || '',
+          hasLostLead: filters.hasLostLead || '',
+          hasOpenLead: filters.hasOpenLead || '',
+          hasWonLead: filters.hasWonLead || '',
+          inactiveDays: filters.inactiveDays || '',
+          leadOwnerId: filters.leadOwnerId || '',
           role: filters.role || '',
           search: filters.search || '',
           state: filters.state || '',

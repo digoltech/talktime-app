@@ -28,6 +28,12 @@ export interface Customer {
   phoneNumber: string;
   preferredPaymentMethod?: PreferredPaymentMethod | null;
   preferredPaymentBank?: string | null;
+  convertedFromLeadAt?: string | null;
+  hasOpenLead?: boolean;
+  hasWonLead?: boolean;
+  hasLostLead?: boolean;
+  leadOwnerIds?: number[];
+  lastActivityAt?: string | null;
   aadharCardNumber: string | null;
   panCardNumber: string | null;
   aadharCardImageUrl: string[] | null;
@@ -35,6 +41,10 @@ export interface Customer {
 }
 
 export interface CustomerDetails extends Customer {
+  lastInteraction?: string | null;
+  activities?: {
+    createdAt: string;
+  }[];
   identity: {
     aadharNumber: string;
     panCardNumber: string;
@@ -47,6 +57,10 @@ export interface CustomerDetails extends Customer {
     brand: string;
     model: string;
     status: string;
+    pipelineStage?: string | null;
+    leadSource?: string | null;
+    ownerId?: number | null;
+    nextFollowUp?: string | null;
     createdAt: string;
   }[];
   sales: {

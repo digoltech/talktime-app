@@ -14,6 +14,7 @@ import api from '@/services/discountRequest.service';
 import { useAuth } from '@/context/AuthContext';
 import { DiscountRequestDetails, DiscountStatus } from '@/types/discountRequest.types';
 import DiscountRequestReviewModal from '@/components/discountRequest/DiscountRequestReviewModal';
+import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
 const getStatusConfig = (status: DiscountStatus) => {
   switch (status) {
@@ -83,6 +84,7 @@ export default function DiscountRequestProfile() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken, role } = useAuth();
+  const { baseHref } = useDiscountRequestRouteBase();
 
   const fetchData = async () => {
     try {
@@ -144,7 +146,7 @@ export default function DiscountRequestProfile() {
       });
       notifySuccess('Success', 'Discount request deleted successfully');
       setDeleteModalVisible(false);
-      router.push('/(tabs)/sales/discountRequest');
+      router.push(baseHref as any);
     } catch (error: any) {
       notifyError('Failed to delete discount request', { title: 'Error' });
     } finally {
@@ -334,7 +336,7 @@ export default function DiscountRequestProfile() {
           )}
           {discountRequest.status === 'PENDING' && (
             <Pressable
-              onPress={() => router.push(`/(tabs)/sales/discountRequest/EditDiscountRequest?id=${id}`)}
+              onPress={() => router.push(`${baseHref}/EditDiscountRequest?id=${id}` as any)}
               className="bg-blue-600 dark:bg-blue-500 rounded-2xl py-4 px-6 flex-row items-center justify-center active:opacity-80"
             >
               <FontAwesome name="pencil" size={18} color="#fff" />

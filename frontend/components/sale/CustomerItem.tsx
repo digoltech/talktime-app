@@ -21,6 +21,23 @@ export const CustomerItem = ({ isDark, item }: CustomerItemProps) => (
           <FontAwesome name="phone" size={10} color="#6B7280" />
           <Text className="text-base text-gray-500 dark:text-gray-400 ml-1">{item.phoneNumber}</Text>
         </View>
+        <View className="flex-row flex-wrap mt-2">
+          {!!item.hasOpenLead && (
+            <View className="px-2 py-1 rounded-full bg-amber-100 dark:bg-amber-900 mr-2 mb-1">
+              <Text className="text-[10px] font-semibold text-amber-700 dark:text-amber-200">Open Lead</Text>
+            </View>
+          )}
+          {!!item.hasWonLead && (
+            <View className="px-2 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900 mr-2 mb-1">
+              <Text className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-200">Won Lead</Text>
+            </View>
+          )}
+          {!!item.convertedFromLeadAt && (
+            <View className="px-2 py-1 rounded-full bg-violet-100 dark:bg-violet-900 mb-1">
+              <Text className="text-[10px] font-semibold text-violet-700 dark:text-violet-200">Converted</Text>
+            </View>
+          )}
+        </View>
       </View>
     </View>
     <View className="items-end">

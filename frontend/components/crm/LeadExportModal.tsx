@@ -26,7 +26,17 @@ type StoreOption = {
   name: string;
 };
 
-const LEAD_STATUS_OPTIONS = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST', 'CLOSED', 'CANCELLED'];
+const LEAD_STATUS_OPTIONS = ['NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'];
+const LEAD_SOURCE_OPTIONS = [
+  'WEBSITE_FORM',
+  'WHATSAPP_MESSAGE',
+  'INSTAGRAM_DM',
+  'FACEBOOK_AD',
+  'PHONE_CALL',
+  'WALK_IN_ENTRY',
+  'REFERRAL',
+];
+const TIMELINE_OPTIONS = ['IMMEDIATE', 'WITHIN_7_DAYS', 'WITHIN_30_DAYS', 'WITHIN_90_DAYS', 'EXPLORING', 'UNKNOWN'];
 
 const INVENTORY_TYPE_OPTIONS = ['NEW_PHONE', 'OLD_PHONE', 'OTHER_INVENTORY'];
 const PREFERRED_PAYMENT_OPTIONS = ['CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'];
@@ -42,11 +52,22 @@ export function LeadExportModal({
   const [exporting, setExporting] = useState(false);
   const [stores, setStores] = useState<StoreOption[]>([]);
   const [format, setFormat] = useState<LeadExportFormat>('csv');
-  const [status, setStatus] = useState(defaultFilters?.status || '');
+  const [status, setStatus] = useState(defaultFilters?.pipelineStage || defaultFilters?.status || '');
+  const [leadSource, setLeadSource] = useState(defaultFilters?.leadSource || '');
+  const [ownerId, setOwnerId] = useState(defaultFilters?.ownerId ? String(defaultFilters.ownerId) : '');
   const [inventoryType, setInventoryType] = useState(defaultFilters?.inventoryType || '');
   const [storeId, setStoreId] = useState(defaultFilters?.storeId ? String(defaultFilters.storeId) : '');
   const [preferredPaymentMethod, setPreferredPaymentMethod] = useState(defaultFilters?.preferredPaymentMethod || '');
-  const [followUpDue, setFollowUpDue] = useState('');
+  const [followUpDue, setFollowUpDue] = useState(
+    defaultFilters?.overdueOnly ? 'true' : defaultFilters?.followUpDue === false ? 'false' : '',
+  );
+  const [isDecisionMaker, setIsDecisionMaker] = useState(
+    defaultFilters?.isDecisionMaker === true ? 'true' : defaultFilters?.isDecisionMaker === false ? 'false' : '',
+  );
+  const [purchaseTimeline, setPurchaseTimeline] = useState(defaultFilters?.purchaseTimeline || '');
+  const [budgetQualified, setBudgetQualified] = useState(
+    defaultFilters?.budgetQualified === true ? 'true' : defaultFilters?.budgetQualified === false ? 'false' : '',
+  );
   const [search, setSearch] = useState(defaultFilters?.search || '');
 
   useEffect(() => {
@@ -76,7 +97,9 @@ export function LeadExportModal({
     try {
       const payload: { format: LeadExportFormat } & LeadExportFilters = {
         format,
-        ...(status ? { status } : {}),
+        ...(status ? { status, pipelineStage: status } : {}),
+        ...(leadSource ? { leadSource: leadSource as LeadExportFilters['leadSource'] } : {}),
+        ...(ownerId ? { ownerId: Number(ownerId) } : {}),
         ...(inventoryType ? { inventoryType: inventoryType as LeadExportFilters['inventoryType'] } : {}),
         ...(storeId ? { storeId: Number(storeId) } : {}),
         ...(preferredPaymentMethod
@@ -86,6 +109,12 @@ export function LeadExportModal({
           : {}),
         ...(followUpDue === 'true' ? { followUpDue: true } : {}),
         ...(followUpDue === 'false' ? { followUpDue: false } : {}),
+        ...(followUpDue === 'true' ? { overdueOnly: true } : {}),
+        ...(isDecisionMaker === 'true' ? { isDecisionMaker: true } : {}),
+        ...(isDecisionMaker === 'false' ? { isDecisionMaker: false } : {}),
+        ...(purchaseTimeline ? { purchaseTimeline: purchaseTimeline as LeadExportFilters['purchaseTimeline'] } : {}),
+        ...(budgetQualified === 'true' ? { budgetQualified: true } : {}),
+        ...(budgetQualified === 'false' ? { budgetQualified: false } : {}),
         ...(search.trim() ? { search: search.trim() } : {}),
       };
 
@@ -142,15 +171,35 @@ export function LeadExportModal({
             </Picker>
           </View>
 
-          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Lead Status</Text>
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Pipeline Stage</Text>
           <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
             <Picker selectedValue={status} onValueChange={setStatus}>
-              <Picker.Item label="All statuses" value="" />
+              <Picker.Item label="All stages" value="" />
               {LEAD_STATUS_OPTIONS.map(option => (
-                <Picker.Item key={option} label={option} value={option} />
+                <Picker.Item key={option} label={option.replaceAll('_', ' ')} value={option} />
               ))}
             </Picker>
           </View>
+
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Lead Source</Text>
+          <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
+            <Picker selectedValue={leadSource} onValueChange={setLeadSource}>
+              <Picker.Item label="All sources" value="" />
+              {LEAD_SOURCE_OPTIONS.map(option => (
+                <Picker.Item key={option} label={option.replaceAll('_', ' ')} value={option} />
+              ))}
+            </Picker>
+          </View>
+
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Owner ID</Text>
+          <TextInput
+            className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-3 text-gray-900 dark:text-white mb-3"
+            placeholder="Owner user id"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="numeric"
+            value={ownerId}
+            onChangeText={setOwnerId}
+          />
 
           <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Lead Type</Text>
           <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
@@ -185,6 +234,34 @@ export function LeadExportModal({
           <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Follow Up Due</Text>
           <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
             <Picker selectedValue={followUpDue} onValueChange={setFollowUpDue}>
+              <Picker.Item label="All" value="" />
+              <Picker.Item label="Overdue only" value="true" />
+              <Picker.Item label="No follow-up filter" value="false" />
+            </Picker>
+          </View>
+
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Decision Maker</Text>
+          <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
+            <Picker selectedValue={isDecisionMaker} onValueChange={setIsDecisionMaker}>
+              <Picker.Item label="All" value="" />
+              <Picker.Item label="Yes" value="true" />
+              <Picker.Item label="No" value="false" />
+            </Picker>
+          </View>
+
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Purchase Timeline</Text>
+          <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
+            <Picker selectedValue={purchaseTimeline} onValueChange={setPurchaseTimeline}>
+              <Picker.Item label="All timelines" value="" />
+              {TIMELINE_OPTIONS.map(option => (
+                <Picker.Item key={option} label={option.replaceAll('_', ' ')} value={option} />
+              ))}
+            </Picker>
+          </View>
+
+          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-2">Budget Qualified</Text>
+          <View className="rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mb-3">
+            <Picker selectedValue={budgetQualified} onValueChange={setBudgetQualified}>
               <Picker.Item label="All" value="" />
               <Picker.Item label="Yes" value="true" />
               <Picker.Item label="No" value="false" />

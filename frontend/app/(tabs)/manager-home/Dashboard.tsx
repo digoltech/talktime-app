@@ -69,7 +69,7 @@ export default function Dashboard() {
             onPress={() => router.push('/(tabs)/manager-home/NewPhoneInventory')}
           />
           <Button
-            variant="primary"
+            variant="secondary"
             size="small"
             title="Check Sales by store and brand"
             onPress={() => router.push('/(tabs)/manager-home/Analytics')}

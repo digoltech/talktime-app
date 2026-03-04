@@ -10,7 +10,9 @@ import api from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import type { AdminTask } from '@/types/task.types';
+import type { DiscountRequest } from '@/types/discountRequest.types';
 import adminTasksService from '@/services/adminTasks.service';
+import discountRequestService from '@/services/discountRequest.service';
 import { HomeTaskPreview } from '@/components/tasks/HomeTaskPreview';
 interface Phone {
   id: number;
@@ -39,6 +41,7 @@ export default function AdminHome() {
   const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
   const [recentNewPhones, setRecentNewPhones] = useState<Phone[]>([]);
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
+  const [recentDiscountRequests, setRecentDiscountRequests] = useState<DiscountRequest[]>([]);
   const [recentTasks, setRecentTasks] = useState<AdminTask[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,7 +49,7 @@ export default function AdminHome() {
     if (!accessToken) return;
     setLoading(true);
     try {
-      const [oldPhonesRes, newPhonesRes, salesRes, tasksRes] = await Promise.all([
+      const [oldPhonesRes, newPhonesRes, salesRes, discountRequestsRes, tasksRes] = await Promise.all([
         api.get('/oldPhones', {
           params: { limit: '10', page: '1' },
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -59,14 +62,17 @@ export default function AdminHome() {
           params: { limit: '10', page: '1' },
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
+        discountRequestService.list<any>({ limit: 6, page: 1 }, { accessToken }),
         adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
       ]);
       setRecentOldPhones(oldPhonesRes.data.oldPhones || []);
       setRecentNewPhones(newPhonesRes.data.newPhones || []);
       setRecentSales(salesRes.data.sales || []);
+      setRecentDiscountRequests((discountRequestsRes.data?.discountRequests || []) as DiscountRequest[]);
       setRecentTasks((tasksRes.data?.data || []) as AdminTask[]);
     } catch (error) {
       notifyError('Error fetching recent data');
+      setRecentDiscountRequests([]);
       setRecentTasks([]);
     } finally {
       setLoading(false);
@@ -159,6 +165,64 @@ export default function AdminHome() {
               </Text>
             </>
           )}
+        </View>
+      </Pressable>
+    );
+  };
+
+  const DiscountRequestCard = ({ item }: { item: DiscountRequest }) => {
+    const statusClass =
+      item.status === 'APPROVED'
+        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+        : item.status === 'REJECTED'
+          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+          : item.status === 'MODIFIED'
+            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+            : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300';
+
+    return (
+      <Pressable
+        onPress={() => router.push(`/(tabs)/admin-home/discountRequest/DiscountRequestProfile?id=${item.id}` as any)}
+        className="mr-3 w-64 rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/70"
+      >
+        <View className="mb-3 flex-row items-start justify-between">
+          <View className="flex-1 pr-3">
+            <Text className="text-sm font-bold text-gray-900 dark:text-white">Request #{item.id}</Text>
+            <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {item.customerName || 'Customer not provided'}
+            </Text>
+          </View>
+          <Text className={`rounded-full px-2 py-1 text-[10px] font-bold ${statusClass}`}>{item.status}</Text>
+        </View>
+
+        <View className="rounded-xl bg-white px-3 py-2 dark:bg-gray-900">
+          <View className="mb-1 flex-row justify-between">
+            <Text className="text-[11px] text-gray-500 dark:text-gray-400">Type</Text>
+            <Text className="text-[11px] font-semibold text-gray-800 dark:text-gray-200">
+              {item.inventoryType.replaceAll('_', ' ')}
+            </Text>
+          </View>
+          <View className="mb-1 flex-row justify-between">
+            <Text className="text-[11px] text-gray-500 dark:text-gray-400">Original</Text>
+            <Text className="text-[11px] font-semibold text-gray-800 dark:text-gray-200">
+              ₹{item.originalPrice.toLocaleString('en-IN')}
+            </Text>
+          </View>
+          <View className="flex-row justify-between">
+            <Text className="text-[11px] text-gray-500 dark:text-gray-400">Requested</Text>
+            <Text className="text-[11px] font-bold text-violet-600 dark:text-violet-400">
+              ₹{item.requestedPrice.toLocaleString('en-IN')}
+            </Text>
+          </View>
+        </View>
+
+        <View className="mt-3 flex-row items-center justify-between">
+          <Text className="text-[11px] text-gray-500 dark:text-gray-400" numberOfLines={1}>
+            {item.store?.name || 'No store'}
+          </Text>
+          <Text className="text-[11px] font-medium text-gray-700 dark:text-gray-300" numberOfLines={1}>
+            {item.employee?.name || 'No employee'}
+          </Text>
         </View>
       </Pressable>
     );
@@ -299,6 +363,35 @@ export default function AdminHome() {
             ) : (
               <View className="h-48 items-center justify-center">
                 <Text className="text-sm text-gray-400 dark:text-gray-600">No old phones yet</Text>
+              </View>
+            )}
+          </View>
+
+          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
+            <View className="flex-row justify-between items-center mb-3">
+              <Text className="text-lg font-semibold text-gray-900 dark:text-white">Discount Requests</Text>
+              <Pressable onPress={() => router.push('/(tabs)/admin-home/discountRequest' as any)}>
+                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
+              </Pressable>
+            </View>
+            {loading ? (
+              <View className="h-44 justify-center px-2">
+                <SkeletonBlock height={72} rounded="lg" className="mb-3" />
+                <SkeletonBlock width="74%" height={14} className="mb-2" />
+                <SkeletonBlock width="48%" height={14} />
+              </View>
+            ) : recentDiscountRequests.length > 0 ? (
+              <FlatList
+                data={recentDiscountRequests.slice(0, 6)}
+                renderItem={({ item }) => <DiscountRequestCard item={item} />}
+                keyExtractor={item => item.id.toString()}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 2 }}
+              />
+            ) : (
+              <View className="h-36 items-center justify-center">
+                <Text className="text-sm text-gray-400 dark:text-gray-600">No discount requests yet</Text>
               </View>
             )}
           </View>

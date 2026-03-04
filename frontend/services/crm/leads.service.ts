@@ -1,5 +1,5 @@
 import type { RequestOptions } from '@/services/core/types';
-import type { CreateLeadInput, LeadExportFilters, LeadExportFormat } from '@/types/crm/lead.types';
+import type { CreateLeadInput, LeadExportFilters, LeadExportFormat, UpdateLeadInput } from '@/types/crm/lead.types';
 
 import { createCrudService } from '@/services/core/request';
 
@@ -86,6 +86,11 @@ const leadsService = {
     crud.patch<TResponse>(`/leads/${id}/followup`, payload, undefined, {
       ...(options || {}),
       context: { action: 'Schedule lead follow-up failed', endpoint: `/leads/${id}/followup` },
+    }),
+  update: <TResponse = any>(id: number | string, payload: UpdateLeadInput, options?: RequestOptions) =>
+    crud.patch<TResponse>(`/leads/${id}`, payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Update lead failed', endpoint: `/leads/${id}` },
     }),
   updateStatus: <TResponse = any>(id: number | string, status: string, options?: RequestOptions) =>
     crud.patch<TResponse>(`/leads/${id}/status`, { status }, undefined, {

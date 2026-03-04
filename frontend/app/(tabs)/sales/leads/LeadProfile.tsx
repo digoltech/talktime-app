@@ -1,38 +1,106 @@
-import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-import type { Lead, LeadIntelligence } from '@/types/crm/lead.types';
+import type { Lead, LeadIntelligence, LeadSource, PurchaseTimeline } from '@/types/crm/lead.types';
+import type { Customer } from '@/types/customer.types';
 
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
+import customersService from '@/services/crm/customers.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { CommonHeader } from '@/components/common/CommonHeader';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 import { Button } from '@/components/ui/Button';
+import { EmployeeSelector } from '@/components/common/EmployeeSelector';
+import { PickerField, PickerModal } from '@/components/ui/PickerModal';
 
-const statuses = ['PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
+const stages = ['NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'] as const;
+const leadSourceItems: { label: string; value: LeadSource }[] = [
+  { label: 'Website Form', value: 'WEBSITE_FORM' },
+  { label: 'WhatsApp Message', value: 'WHATSAPP_MESSAGE' },
+  { label: 'Instagram DM', value: 'INSTAGRAM_DM' },
+  { label: 'Facebook Ad', value: 'FACEBOOK_AD' },
+  { label: 'Phone Call', value: 'PHONE_CALL' },
+  { label: 'Walk-in Entry', value: 'WALK_IN_ENTRY' },
+  { label: 'Referral', value: 'REFERRAL' },
+];
+const purchaseTimelineItems: { label: string; value: PurchaseTimeline }[] = [
+  { label: 'Immediate', value: 'IMMEDIATE' },
+  { label: 'Within 7 Days', value: 'WITHIN_7_DAYS' },
+  { label: 'Within 30 Days', value: 'WITHIN_30_DAYS' },
+  { label: 'Within 90 Days', value: 'WITHIN_90_DAYS' },
+  { label: 'Exploring', value: 'EXPLORING' },
+  { label: 'Unknown', value: 'UNKNOWN' },
+];
+
+const formatLabel = (value?: string | null) => (value ? value.replaceAll('_', ' ') : '');
 
 export default function LeadProfileScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { accessToken } = useAuth();
+  const { accessToken, role } = useAuth();
   const [lead, setLead] = useState<Lead | null>(null);
-  const [intelligence, setIntelligence] = useState<LeadIntelligence | null>(null);
-  const [status, setStatus] = useState('PENDING');
+  const [status, setStatus] = useState<string>('NEW_LEAD');
+  const [leadSource, setLeadSource] = useState<LeadSource | ''>('');
+  const [sourcePickerVisible, setSourcePickerVisible] = useState(false);
+  const [timelinePickerVisible, setTimelinePickerVisible] = useState(false);
+  const [purchaseTimeline, setPurchaseTimeline] = useState<PurchaseTimeline | ''>('');
+  const [budgetMin, setBudgetMin] = useState('');
+  const [budgetMax, setBudgetMax] = useState('');
+  const [budgetNotes, setBudgetNotes] = useState('');
+  const [qualificationNotes, setQualificationNotes] = useState('');
+  const [isDecisionMaker, setIsDecisionMaker] = useState<boolean | null>(null);
+  const [ownerId, setOwnerId] = useState<string | undefined>();
+  const [ownerName, setOwnerName] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpNote, setFollowUpNote] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [customerModal, setCustomerModal] = useState(false);
+  const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [intelligence, setIntelligence] = useState<LeadIntelligence | null>(null);
   const [actingRecommendationId, setActingRecommendationId] = useState<number | null>(null);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+
+  const canReassignOwner = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const currentStage = lead?.pipelineStage || lead?.status || status;
+  const stageIndex = stages.indexOf((currentStage as any) || 'NEW_LEAD');
+  const isOverdue =
+    !!lead?.nextFollowUp &&
+    new Date(lead.nextFollowUp).getTime() < Date.now() &&
+    !['WON', 'LOST'].includes(currentStage);
 
   const load = async () => {
     if (!accessToken || !id) return;
+    setLoading(true);
     try {
       const res = await leadsService.getById<any>(id, { accessToken });
-      setLead((res.data?.data || null) as Lead | null);
-      setStatus((res.data?.data?.status || 'PENDING') as string);
+      const loadedLead = (res.data?.data || null) as Lead | null;
+      setLead(loadedLead);
+      setStatus((loadedLead?.pipelineStage || loadedLead?.status || 'NEW_LEAD') as string);
+      setLeadSource((loadedLead?.leadSource as LeadSource) || 'WALK_IN_ENTRY');
+      setOwnerId(loadedLead?.ownerId ? String(loadedLead.ownerId) : undefined);
+      setOwnerName(loadedLead?.owner?.name || '');
+      setBudgetMin(
+        loadedLead?.budgetMin !== null && loadedLead?.budgetMin !== undefined ? String(loadedLead.budgetMin) : '',
+      );
+      setBudgetMax(
+        loadedLead?.budgetMax !== null && loadedLead?.budgetMax !== undefined ? String(loadedLead.budgetMax) : '',
+      );
+      setBudgetNotes(loadedLead?.budgetNotes || '');
+      setPurchaseTimeline((loadedLead?.purchaseTimeline as PurchaseTimeline) || '');
+      setQualificationNotes(loadedLead?.qualificationNotes || '');
+      setIsDecisionMaker(typeof loadedLead?.isDecisionMaker === 'boolean' ? loadedLead.isDecisionMaker : null);
+      setFollowUpDate('');
       const intelligenceRes = await leadsService.getIntelligence<any>(id, { accessToken });
       setIntelligence((intelligenceRes.data?.data || null) as LeadIntelligence | null);
     } catch (error) {
       notifyError(error, { title: 'Failed to load lead' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -40,14 +108,50 @@ export default function LeadProfileScreen() {
     load();
   }, [id, accessToken]);
 
+  const selectedLeadSourceLabel = useMemo(
+    () => leadSourceItems.find(item => item.value === leadSource)?.label,
+    [leadSource],
+  );
+  const selectedTimelineLabel = useMemo(
+    () => purchaseTimelineItems.find(item => item.value === purchaseTimeline)?.label,
+    [purchaseTimeline],
+  );
+
   const updateStatus = async () => {
     if (!accessToken || !id) return;
     try {
       await leadsService.updateStatus(id, status, { accessToken });
-      notifySuccess('Lead status updated');
+      notifySuccess('Lead pipeline updated');
       await load();
     } catch (error) {
-      notifyError(error, { title: 'Failed to update status' });
+      notifyError(error, { title: 'Failed to update pipeline' });
+    }
+  };
+
+  const saveLeadDetails = async () => {
+    if (!accessToken || !id) return;
+    setSavingDetails(true);
+    try {
+      await leadsService.update(
+        id,
+        {
+          leadSource: leadSource || undefined,
+          ownerId: canReassignOwner ? (ownerId ? Number(ownerId) : null) : undefined,
+          budgetMin: budgetMin ? Number(budgetMin) : undefined,
+          budgetMax: budgetMax ? Number(budgetMax) : undefined,
+          budgetNotes: budgetNotes || undefined,
+          purchaseTimeline: purchaseTimeline || undefined,
+          isDecisionMaker: typeof isDecisionMaker === 'boolean' ? isDecisionMaker : undefined,
+          qualificationNotes: qualificationNotes || undefined,
+        },
+        { accessToken },
+      );
+      notifySuccess('Lead details updated');
+      await load();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to update lead' });
+    } finally {
+      setSavingDetails(false);
     }
   };
 
@@ -57,9 +161,36 @@ export default function LeadProfileScreen() {
       await leadsService.updateFollowUp(id, { followUpDate, note: followUpNote || undefined }, { accessToken });
       notifySuccess('Follow-up scheduled');
       setFollowUpNote('');
+      setFollowUpDate('');
       await load();
     } catch (error) {
       notifyError(error, { title: 'Failed to schedule follow-up' });
+    }
+  };
+
+  const openCustomerModal = async () => {
+    if (!accessToken || !lead?.customer?.id) return;
+    setCustomerModal(true);
+    setCustomerLoading(true);
+    try {
+      const res = await customersService.getById<any>(lead.customer.id, { accessToken });
+      setCustomerDetails((res.data?.data || null) as Customer | null);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to load customer details' });
+    } finally {
+      setCustomerLoading(false);
+    }
+  };
+
+  const confirmDeleteLead = async () => {
+    if (!accessToken || !id) return;
+    try {
+      await leadsService.remove(id, { accessToken });
+      notifySuccess('Lead deleted');
+      setDeleteModalVisible(false);
+      router.replace('/(tabs)/sales/leads' as any);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to delete lead' });
     }
   };
 
@@ -84,12 +215,10 @@ export default function LeadProfileScreen() {
         intelligence.latestRecommendation.id,
         {
           action,
-          note:
-            action === 'CREATE_TASK'
-              ? 'Created from sales lead intelligence panel'
-              : 'Dismissed in sales lead profile',
+          note: action === 'CREATE_TASK' ? 'Created from sales lead intelligence panel' : 'Dismissed in sales lead profile',
+          assigneeId: canReassignOwner && ownerId ? Number(ownerId) : undefined,
         },
-        { accessToken }
+        { accessToken },
       );
       notifySuccess(action === 'CREATE_TASK' ? 'Task created from recommendation' : 'Recommendation dismissed');
       await load();
@@ -100,46 +229,115 @@ export default function LeadProfileScreen() {
     }
   };
 
+  const DetailRow = ({ label, value }: { label: string; value?: string | null }) =>
+    value ? (
+      <View className="flex-row justify-between py-2 border-b border-gray-100 dark:border-gray-800">
+        <Text className="text-xs text-gray-500 dark:text-gray-400 flex-1">{label}</Text>
+        <Text className="text-xs text-gray-900 dark:text-white font-medium flex-1 text-right">{value}</Text>
+      </View>
+    ) : null;
+
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CommonHeader title="Lead Profile" description="Update lead status and follow-up" />
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        {!lead ? (
-          <Text className="text-gray-600 dark:text-gray-300">Loading lead...</Text>
-        ) : (
-          <>
-            <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-              <Text className="text-lg font-semibold text-gray-900 dark:text-white">
-                {lead.customer?.name || `Lead #${lead.id}`}
-              </Text>
-              <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">{lead.customer?.phoneNumber}</Text>
-              <Text className="text-sm text-gray-600 dark:text-gray-300 mt-2">
-                {[lead.brand, lead.model, lead.color].filter(Boolean).join(' • ')}
-              </Text>
-              <View className="mt-2">
-                <Text className="text-xs px-2 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 self-start">
-                  Score {intelligence?.lead?.leadScore ?? lead.leadScore ?? 0}
-                </Text>
-              </View>
-              {!!lead.preferredPaymentMethod && (
-                <Text className="text-sm text-violet-700 dark:text-violet-300 mt-1">
-                  Preferred Payment: {lead.preferredPaymentMethod}
-                  {!!lead.preferredPaymentBank ? ` (${lead.preferredPaymentBank})` : ''}
-                </Text>
-              )}
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <Modal visible={customerModal} animationType="slide" transparent onRequestClose={() => setCustomerModal(false)}>
+        <View className="flex-1 justify-end bg-black/50">
+          <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6" style={{ maxHeight: '85%' }}>
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-gray-900 dark:text-white">Customer Details</Text>
+              <TouchableOpacity onPress={() => setCustomerModal(false)} className="p-1">
+                <MaterialIcons name="close" size={22} color="#6B7280" />
+              </TouchableOpacity>
             </View>
 
-            <View className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+            {customerLoading ? (
+              <ListSkeleton rows={6} />
+            ) : customerDetails ? (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View className="bg-violet-50 dark:bg-violet-900/20 rounded-xl p-3 mb-4">
+                  <Text className="text-lg font-bold text-gray-900 dark:text-white">{customerDetails.name}</Text>
+                  <Text className="text-sm text-violet-700 dark:text-violet-300">{customerDetails.phoneNumber}</Text>
+                </View>
+                <DetailRow label="Role" value={customerDetails.role} />
+                <DetailRow label="City" value={customerDetails.city} />
+                <DetailRow label="Address" value={customerDetails.address} />
+                <DetailRow label="Preferred Payment" value={customerDetails.preferredPaymentMethod} />
+                <DetailRow label="Preferred Bank" value={customerDetails.preferredPaymentBank} />
+              </ScrollView>
+            ) : (
+              <Text className="text-gray-500 dark:text-gray-400 text-center py-8">No customer details found.</Text>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
+        {loading ? (
+          <ListSkeleton rows={6} />
+        ) : !lead ? (
+          <Text className="text-gray-600 dark:text-gray-300">Lead not found.</Text>
+        ) : (
+          <>
+            <Pressable
+              onPress={openCustomerModal}
+              className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4 active:opacity-75"
+            >
+              <View className="flex-row items-start justify-between">
+                <View className="flex-row items-center flex-1">
+                  <View className="w-10 h-10 rounded-full bg-violet-100 dark:bg-violet-900/30 items-center justify-center mr-3">
+                    <MaterialIcons name="person-search" size={20} color="#6D00D9" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-lg font-semibold text-gray-900 dark:text-white">
+                      {lead.customer?.name || `Lead #${lead.id}`}
+                    </Text>
+                    <Text className="text-sm text-gray-600 dark:text-gray-300 mt-0.5">
+                      {lead.customer?.phoneNumber || 'No phone'}
+                    </Text>
+                  </View>
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-xs px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
+                    {formatLabel(currentStage)}
+                  </Text>
+                  <MaterialIcons name="chevron-right" size={18} color="#9CA3AF" />
+                </View>
+              </View>
+
+              <Text className="text-sm text-gray-600 dark:text-gray-300 mt-3">
+                {[lead.brand, lead.model, lead.color].filter(Boolean).join(' • ') || 'General inquiry'}
+              </Text>
+              <View className="flex-row flex-wrap mt-2">
+                {!!lead.leadSource && (
+                  <Text className="text-xs px-2 py-1 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 mr-2 mb-1">
+                    {formatLabel(lead.leadSource)}
+                  </Text>
+                )}
+                {!!lead.owner?.name && (
+                  <Text className="text-xs px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 mr-2 mb-1">
+                    Owner: {lead.owner.name}
+                  </Text>
+                )}
+                {isOverdue && (
+                  <Text className="text-xs px-2 py-1 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 mb-1">
+                    Follow-up overdue
+                  </Text>
+                )}
+              </View>
+              {!!lead.convertedToCustomerAt && (
+                <View className="mt-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3 border border-emerald-200 dark:border-emerald-800">
+                  <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    Converted to customer on {new Date(lead.convertedToCustomerAt).toLocaleString()}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <View className="flex-row items-center justify-between mb-2">
                 <Text className="text-sm font-semibold text-gray-900 dark:text-white">CRM Intelligence</Text>
-                <View style={{ minWidth: 104 }}>
-                  <Button
-                    title="Recompute"
-                    variant="outline"
-                    size="extra-small"
-                    onPress={recomputeScore}
-                  />
-                </View>
+                <Pressable onPress={recomputeScore}>
+                  <Text className="text-xs font-semibold text-violet-600">Recompute</Text>
+                </Pressable>
               </View>
               {!!intelligence?.latestRecommendation ? (
                 <>
@@ -154,26 +352,17 @@ export default function LeadProfileScreen() {
                 <Text className="text-xs text-gray-500 dark:text-gray-400">No recommendation generated yet.</Text>
               )}
 
-              {!!intelligence?.snapshots?.[0]?.reasonCodes?.length && (
-                <View className="mt-3">
-                  <Text className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Top Reasons</Text>
-                  {intelligence.snapshots[0].reasonCodes.slice(0, 4).map(code => (
-                    <Text key={code} className="text-[11px] text-gray-500 dark:text-gray-400">
-                      • {code}
-                    </Text>
-                  ))}
-                </View>
-              )}
-
               {!!intelligence?.latestRecommendation && intelligence.latestRecommendation.status === 'OPEN' && (
                 <View className="flex-row mt-3">
                   <View className="flex-1 mr-2">
                     <Button
-                      title={actingRecommendationId === intelligence.latestRecommendation?.id ? 'Working...' : 'Create Task'}
+                      title={
+                        actingRecommendationId === intelligence.latestRecommendation.id ? 'Working...' : 'Create Task'
+                      }
                       variant="primary"
                       size="extra-small"
                       onPress={() => actRecommendation('CREATE_TASK')}
-                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation.id}
                     />
                   </View>
                   <View className="flex-1">
@@ -182,63 +371,196 @@ export default function LeadProfileScreen() {
                       variant="outline"
                       size="extra-small"
                       onPress={() => actRecommendation('DISMISS')}
-                      disabled={actingRecommendationId === intelligence.latestRecommendation?.id}
+                      disabled={actingRecommendationId === intelligence.latestRecommendation.id}
                     />
                   </View>
                 </View>
               )}
             </View>
 
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Status</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Pipeline Stage</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3">
+                <View className="flex-row">
+                  {stages.map((stage, idx) => {
+                    const isBackward = idx < stageIndex && stage !== 'LOST';
+                    const disabled = role === 'EMPLOYEE' && isBackward;
+                    return (
+                      <Pressable
+                        key={stage}
+                        disabled={disabled}
+                        onPress={() => setStatus(stage)}
+                        className={`mr-2 px-3 py-2 rounded-lg ${status === stage ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'} ${disabled ? 'opacity-40' : ''}`}
+                      >
+                        <Text
+                          className={`${status === stage ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
+                        >
+                          {formatLabel(stage)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
               <View className="flex-row">
-                {statuses.map(s => (
-                  <Pressable
-                    key={s}
-                    onPress={() => setStatus(s)}
-                    className={`mr-2 px-3 py-2 rounded-lg ${status === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-                  >
-                    <Text
-                      className={`${status === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-                    >
-                      {s}
-                    </Text>
-                  </Pressable>
-                ))}
+                <View className="flex-1 mr-2">
+                  <Button title="Save Stage" variant="primary" size="small" onPress={updateStatus} />
+                </View>
+                <View style={{ width: 120 }}>
+                  <Button title="Delete" variant="danger" size="small" onPress={() => setDeleteModalVisible(true)} />
+                </View>
               </View>
-            </ScrollView>
+            </View>
 
-            <Button title="Update Status" variant="primary" size="small" onPress={updateStatus} style={{ marginBottom: 20 }} />
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Qualification & Ownership</Text>
 
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Schedule Follow-up</Text>
-            <TextInput
-              value={followUpDate}
-              onChangeText={setFollowUpDate}
-              placeholder="ISO datetime (e.g. 2026-03-01T10:00:00.000Z)"
-              placeholderTextColor="#9CA3AF"
-              className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-800"
-            />
-            <TextInput
-              value={followUpNote}
-              onChangeText={setFollowUpNote}
-              placeholder="Note"
-              placeholderTextColor="#9CA3AF"
-              className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-800"
-            />
-            <Button title="Schedule" variant="success" size="small" onPress={schedule} style={{ marginBottom: 20 }} />
+              <PickerField
+                label="Lead Source"
+                value={selectedLeadSourceLabel}
+                onOpen={() => setSourcePickerVisible(true)}
+                placeholder="Select lead source"
+              />
+
+              <View className="mt-3">
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Owner</Text>
+                <EmployeeSelector
+                  selectedEmployee={ownerId}
+                  onSelectEmployee={(employeeId, employeeName) => {
+                    if (!canReassignOwner) return;
+                    setOwnerId(employeeId);
+                    setOwnerName(employeeName || '');
+                  }}
+                />
+                {!canReassignOwner && (
+                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                    Employees cannot reassign lead owners.
+                  </Text>
+                )}
+                {!!ownerName && (
+                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">Current owner: {ownerName}</Text>
+                )}
+              </View>
+
+              <View className="flex-row mt-3">
+                <TextInput
+                  value={budgetMin}
+                  onChangeText={setBudgetMin}
+                  placeholder="Budget Min"
+                  keyboardType="numeric"
+                  placeholderTextColor="#9CA3AF"
+                  className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mr-2 border border-gray-200 dark:border-gray-700"
+                />
+                <TextInput
+                  value={budgetMax}
+                  onChangeText={setBudgetMax}
+                  placeholder="Budget Max"
+                  keyboardType="numeric"
+                  placeholderTextColor="#9CA3AF"
+                  className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700"
+                />
+              </View>
+
+              <TextInput
+                value={budgetNotes}
+                onChangeText={setBudgetNotes}
+                placeholder="Budget notes"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+              />
+
+              <View className="mt-3">
+                <PickerField
+                  label="Purchase Timeline"
+                  value={selectedTimelineLabel}
+                  onOpen={() => setTimelinePickerVisible(true)}
+                  placeholder="Select purchase timeline"
+                />
+              </View>
+
+              <View className="mt-3">
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Decision Maker?</Text>
+                <View className="flex-row">
+                  <Button
+                    title="Yes"
+                    variant={isDecisionMaker === true ? 'primary' : 'outline'}
+                    size="extra-small"
+                    onPress={() => setIsDecisionMaker(true)}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Button
+                    title="No"
+                    variant={isDecisionMaker === false ? 'primary' : 'outline'}
+                    size="extra-small"
+                    onPress={() => setIsDecisionMaker(false)}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Button
+                    title="Unknown"
+                    variant={isDecisionMaker === null ? 'secondary' : 'outline'}
+                    size="extra-small"
+                    onPress={() => setIsDecisionMaker(null)}
+                  />
+                </View>
+              </View>
+
+              <TextInput
+                value={qualificationNotes}
+                onChangeText={setQualificationNotes}
+                placeholder="Qualification notes"
+                placeholderTextColor="#9CA3AF"
+                multiline
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700 min-h-[100px]"
+              />
+
+              <View className="mt-3">
+                <Button
+                  title={savingDetails ? 'Saving...' : 'Save Lead Details'}
+                  variant="secondary"
+                  size="small"
+                  onPress={saveLeadDetails}
+                  loading={savingDetails}
+                  disabled={savingDetails}
+                />
+              </View>
+            </View>
+
+            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-5">
+              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Schedule Follow-up</Text>
+              <TextInput
+                value={followUpDate}
+                onChangeText={setFollowUpDate}
+                placeholder="ISO datetime (e.g. 2026-03-01T10:00:00.000Z)"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
+              />
+              <TextInput
+                value={followUpNote}
+                onChangeText={setFollowUpNote}
+                placeholder="Optional note"
+                placeholderTextColor="#9CA3AF"
+                className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
+              />
+              <Button title="Schedule" variant="success" size="small" onPress={schedule} />
+            </View>
 
             {!!lead.followUps?.length && (
-              <View>
+              <View className="mb-4">
                 <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Recent Follow-ups</Text>
                 {lead.followUps.map(f => (
                   <View
                     key={f.id}
-                    className="bg-white dark:bg-gray-900 rounded-lg p-3 border border-gray-200 dark:border-gray-800 mb-2"
+                    className="bg-white dark:bg-gray-900 rounded-xl p-3 border border-gray-200 dark:border-gray-800 mb-2"
                   >
-                    <Text className="text-xs text-gray-700 dark:text-gray-300">
-                      {new Date(f.followUpDate).toLocaleString()}
-                    </Text>
-                    <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">{f.status}</Text>
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-xs text-gray-700 dark:text-gray-300">
+                        {new Date(f.followUpDate).toLocaleString()}
+                      </Text>
+                      <Text className="text-[10px] px-2 py-1 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+                        {f.status}
+                      </Text>
+                    </View>
+                    {!!f.note && <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">{f.note}</Text>}
                   </View>
                 ))}
               </View>
@@ -246,6 +568,29 @@ export default function LeadProfileScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+
+      <PickerModal
+        title="Lead Source"
+        visible={sourcePickerVisible}
+        onClose={() => setSourcePickerVisible(false)}
+        onSelect={value => setLeadSource(value as LeadSource)}
+        items={leadSourceItems}
+      />
+      <PickerModal
+        title="Purchase Timeline"
+        visible={timelinePickerVisible}
+        onClose={() => setTimelinePickerVisible(false)}
+        onSelect={value => setPurchaseTimeline(value as PurchaseTimeline)}
+        items={purchaseTimelineItems}
+      />
+
+      <DeleteConfirmationModal
+        visible={deleteModalVisible}
+        title="Confirm Lead Deletion"
+        message="Are you sure you want to delete this lead? This action is irreversible."
+        onCancel={() => setDeleteModalVisible(false)}
+        onConfirm={confirmDeleteLead}
+      />
+    </View>
   );
 }

@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, Text, View } from 'react-native';
 
 import type { AdminTask } from '@/types/task.types';
+import { Button } from '../ui/Button';
 
 type HomeTaskPreviewProps = {
   tasks: AdminTask[];
@@ -164,23 +165,14 @@ export function HomeTaskPreview({ tasks, loading = false, onViewAll }: HomeTaskP
       {/* Header */}
       <View className="flex-row justify-between items-center mb-4">
         <View className="flex-row items-center gap-2">
-          <View className="w-8 h-8 rounded-xl bg-violet-100 dark:bg-violet-900/40 items-center justify-center">
-            <MaterialIcons name="task" size={16} color="#6D00D9" />
-          </View>
           <Text className="text-base font-bold text-gray-900 dark:text-white tracking-tight">Task Center</Text>
         </View>
-        <Pressable
-          onPress={onViewAll}
-          className="flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-violet-50 dark:bg-violet-900/30 border border-violet-200 dark:border-violet-800"
-        >
-          <Text className="text-xs font-semibold text-violet-700 dark:text-violet-300">View All</Text>
-          <MaterialIcons name="chevron-right" size={12} color="#6D00D9" />
-        </Pressable>
+       <Button title="View All" variant="transparent" size="extra-small" onPress={onViewAll} accessibilityLabel="View all tasks" />
       </View>
 
       {/* Stats row */}
       <View className="flex-row gap-3 mb-4">
-        <StatChip label="Active" value={activeTasks.length} gradientColors={['#F59E0B', '#D97706']} />
+        <StatChip label="Active" value={activeTasks.length} gradientColors={['#7C10E8', '#7C10E8']} />
         <StatChip label="Resolved" value={resolvedTasks.length} gradientColors={['#10B981', '#059669']} />
       </View>
 

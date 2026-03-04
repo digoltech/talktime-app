@@ -152,8 +152,8 @@ export const SalesSummary = () => {
                 <Text className="text-[11px] text-gray-500 dark:text-gray-400">
                   Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
                 </Text>
-                <View className="ml-3" style={{ width: 86 }}>
-                  <Button title="Refresh" variant="outline" size="small" onPress={() => void fetchSummary()} />
+                <View className="ml-10" style={{ width: 120 }}>
+                  <Button title="Refresh" variant="outline" size="extra-small" onPress={() => void fetchSummary()} />
                 </View>
               </View>
             </View>

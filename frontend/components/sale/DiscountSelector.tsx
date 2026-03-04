@@ -14,6 +14,7 @@ interface DiscountSelectorProps {
   selectedDiscount?: Discount;
   inventoryType: InventoryType | '';
   inventoryId: string;
+  inventoryName?: string;
   storeId?: string;
   originalPrice?: number;
   phoneVariantId?: string | null;
@@ -29,6 +30,7 @@ export const DiscountSelector = ({
   onSelect,
   selectedDiscount,
   inventoryId,
+  inventoryName,
   storeId,
   originalPrice,
   phoneVariantId,
@@ -282,6 +284,7 @@ export const DiscountSelector = ({
         onClose={() => setRequestModalVisible(false)}
         inventoryType={inventoryType as InventoryType}
         inventoryId={inventoryId}
+        inventoryName={inventoryName}
         storeId={storeId}
         originalPrice={originalPrice}
         phoneVariantId={phoneVariantId}

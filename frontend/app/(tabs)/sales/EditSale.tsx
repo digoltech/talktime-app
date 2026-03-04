@@ -412,6 +412,14 @@ export default function EditSaleScreen() {
             selectedDiscount={selectedDiscount}
             inventoryType={formData.inventoryType}
             inventoryId={formData.inventoryId}
+            inventoryName={
+              sale?.inventory
+                ? [sale.inventory.brand, sale.inventory.model, sale.inventory.color]
+                    .filter(Boolean)
+                    .join(' ')
+                    .trim() || sale.inventory.name || undefined
+                : undefined
+            }
             phoneVariantId={formData.phoneVariantId || undefined}
             onSelect={value => {
               setSelectedDiscount(value);

@@ -67,7 +67,23 @@ import { InventoryType, NotificationType, PreferredPaymentMethod } from '../../u
 // };
 
 interface CreateLeadInput {
-  customerId: number;
+  customerId?: number;
+  customer?: {
+    name: string;
+    phoneNumber: string;
+    email?: string;
+    address?: string;
+    pinCode?: string;
+    city?: string;
+    district?: string;
+    state?: string;
+    country?: string;
+    preferredPaymentMethod?: (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
+    preferredPaymentBank?: string;
+  };
+  leadSource: LeadSource;
+  pipelineStage?: LeadPipelineStage;
+  ownerId?: number;
   inventoryType?: keyof typeof InventoryType;
   inventoryId?: number;
   phoneVariantId?: number;
@@ -76,10 +92,82 @@ interface CreateLeadInput {
   brand?: string;
   model?: string;
   color?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  budgetNotes?: string;
+  purchaseTimeline?: PurchaseTimeline;
+  isDecisionMaker?: boolean;
+  qualificationNotes?: string;
   nextFollowUp?: string;
   storeId: number;
   createdById: number;
 }
+
+type LeadSource =
+  | 'WEBSITE_FORM'
+  | 'WHATSAPP_MESSAGE'
+  | 'INSTAGRAM_DM'
+  | 'FACEBOOK_AD'
+  | 'PHONE_CALL'
+  | 'WALK_IN_ENTRY'
+  | 'REFERRAL';
+
+type LeadPipelineStage =
+  | 'NEW_LEAD'
+  | 'CONTACTED'
+  | 'INTERESTED'
+  | 'QUALIFIED'
+  | 'PROPOSAL_SENT'
+  | 'WON'
+  | 'LOST';
+
+type PurchaseTimeline =
+  | 'IMMEDIATE'
+  | 'WITHIN_7_DAYS'
+  | 'WITHIN_30_DAYS'
+  | 'WITHIN_90_DAYS'
+  | 'EXPLORING'
+  | 'UNKNOWN';
+
+const LEGACY_TO_PIPELINE: Record<string, LeadPipelineStage> = {
+  PENDING: 'NEW_LEAD',
+  NEW_LEAD: 'NEW_LEAD',
+  CONTACTED: 'CONTACTED',
+  INTERESTED: 'INTERESTED',
+  NEGOTIATION: 'QUALIFIED',
+  QUALIFIED: 'QUALIFIED',
+  PROPOSAL_SENT: 'PROPOSAL_SENT',
+  WON: 'WON',
+  LOST: 'LOST',
+};
+
+const normalizePhone = (value: string | undefined | null) => {
+  if (!value) return '';
+  const cleaned = String(value).replace(/[^\d]/g, '');
+  return cleaned.length > 10 ? cleaned.slice(-10) : cleaned;
+};
+
+const toPipelineStage = (value?: string | null): LeadPipelineStage => {
+  if (!value) return 'NEW_LEAD';
+  return LEGACY_TO_PIPELINE[value] || (value as LeadPipelineStage);
+};
+
+const pickMissingCustomerFields = (existing: Record<string, any>, incoming: Record<string, any>) => {
+  const updates: Record<string, unknown> = {};
+
+  Object.entries(incoming).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === '') {
+      return;
+    }
+
+    const current = existing[key];
+    if (current === undefined || current === null || current === '') {
+      updates[key] = value;
+    }
+  });
+
+  return updates;
+};
 
 const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -94,34 +182,217 @@ const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
 
 export async function createLeadService(data: CreateLeadInput) {
   return prisma.$transaction(async (tx) => {
-    let customer: {
-      preferredPaymentMethod?: string | null;
-      preferredPaymentBank?: string | null;
-    } | null = null;
-    try {
-      customer = await tx.customer.findUnique({
-        where: { id: data.customerId },
-        select: { preferredPaymentMethod: true, preferredPaymentBank: true } as any,
-      });
-    } catch (error) {
-      if (!isPreferredPaymentColumnMissing(error)) throw error;
+    let customerRecord: Record<string, any> | null = null;
+    let customerId = data.customerId;
+
+    if (customerId) {
+      try {
+        customerRecord = await tx.customer.findUnique({
+          where: { id: customerId },
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            email: true,
+            address: true,
+            pinCode: true,
+            city: true,
+            district: true,
+            state: true,
+            country: true,
+            preferredPaymentMethod: true,
+            preferredPaymentBank: true,
+          } as any,
+        });
+      } catch (error) {
+        if (!isPreferredPaymentColumnMissing(error)) throw error;
+        customerRecord = await tx.customer.findUnique({
+          where: { id: customerId },
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            email: true,
+            address: true,
+            pinCode: true,
+            city: true,
+            district: true,
+            state: true,
+            country: true,
+          } as any,
+        });
+      }
+
+      if (!customerRecord) {
+        throw new Error('Customer not found');
+      }
+    } else if (data.customer) {
+      const normalizedPhone = normalizePhone(data.customer.phoneNumber);
+      if (!normalizedPhone) {
+        throw new Error('Customer phone number is required');
+      }
+
+      try {
+        customerRecord = await tx.customer.findUnique({
+          where: { phoneNumber: normalizedPhone },
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            email: true,
+            address: true,
+            pinCode: true,
+            city: true,
+            district: true,
+            state: true,
+            country: true,
+            preferredPaymentMethod: true,
+            preferredPaymentBank: true,
+          } as any,
+        });
+      } catch (error) {
+        if (!isPreferredPaymentColumnMissing(error)) throw error;
+        customerRecord = await tx.customer.findUnique({
+          where: { phoneNumber: normalizedPhone },
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            email: true,
+            address: true,
+            pinCode: true,
+            city: true,
+            district: true,
+            state: true,
+            country: true,
+          } as any,
+        });
+      }
+
+      if (customerRecord) {
+        const mergeData = pickMissingCustomerFields(customerRecord, {
+          name: data.customer.name,
+          phoneNumber: normalizedPhone,
+          email: data.customer.email,
+          address: data.customer.address,
+          pinCode: data.customer.pinCode,
+          city: data.customer.city,
+          district: data.customer.district,
+          state: data.customer.state,
+          country: data.customer.country,
+          preferredPaymentMethod: data.customer.preferredPaymentMethod,
+          preferredPaymentBank: data.customer.preferredPaymentBank,
+        });
+
+        if (Object.keys(mergeData).length > 0) {
+          try {
+            customerRecord = await tx.customer.update({
+              where: { id: customerRecord.id },
+              data: mergeData as any,
+            });
+          } catch (error) {
+            if (!isPreferredPaymentColumnMissing(error)) throw error;
+            delete mergeData.preferredPaymentMethod;
+            delete mergeData.preferredPaymentBank;
+            customerRecord = await tx.customer.update({
+              where: { id: customerRecord.id },
+              data: mergeData as any,
+            });
+          }
+        }
+
+        await tx.customerActivity.create({
+          data: {
+            customerId: customerRecord.id,
+            activityType: 'LEAD_CONTACT_MERGED',
+            entity: 'Customer',
+            entityId: customerRecord.id,
+            description: 'Merged incoming lead data into existing contact',
+          },
+        });
+      } else {
+        try {
+          customerRecord = await tx.customer.create({
+            data: {
+              name: data.customer.name,
+              phoneNumber: normalizedPhone,
+              email: data.customer.email,
+              address: data.customer.address,
+              pinCode: data.customer.pinCode,
+              city: data.customer.city,
+              district: data.customer.district,
+              state: data.customer.state,
+              country: data.customer.country,
+              preferredPaymentMethod: data.customer.preferredPaymentMethod,
+              preferredPaymentBank: data.customer.preferredPaymentBank,
+            } as any,
+          });
+        } catch (error) {
+          if (!isPreferredPaymentColumnMissing(error)) throw error;
+          customerRecord = await tx.customer.create({
+            data: {
+              name: data.customer.name,
+              phoneNumber: normalizedPhone,
+              email: data.customer.email,
+              address: data.customer.address,
+              pinCode: data.customer.pinCode,
+              city: data.customer.city,
+              district: data.customer.district,
+              state: data.customer.state,
+              country: data.customer.country,
+            } as any,
+          });
+        }
+
+        await tx.customerActivity.create({
+          data: {
+            customerId: customerRecord.id,
+            activityType: 'LEAD_CONTACT_CREATED',
+            entity: 'Customer',
+            entityId: customerRecord.id,
+            description: 'Created contact record from lead intake',
+          },
+        });
+      }
+
+      customerId = customerRecord.id;
     }
 
-    // 1. Create lead
+    if (!customerId) {
+      throw new Error('Customer is required');
+    }
+
+    const ownerId = data.ownerId ?? data.createdById;
+    const pipelineStage = toPipelineStage(data.pipelineStage);
+
     const createData: any = {
-      customerId: data.customerId,
+      customerId,
+      leadSource: data.leadSource,
+      pipelineStage,
+      ownerId,
       inventoryType: data.inventoryType,
       inventoryId: data.inventoryId,
       phoneVariantId: data.phoneVariantId,
       preferredPaymentMethod:
-        data.preferredPaymentMethod ?? customer?.preferredPaymentMethod ?? undefined,
+        data.preferredPaymentMethod ?? customerRecord?.preferredPaymentMethod ?? undefined,
       preferredPaymentBank:
-        data.preferredPaymentBank ?? customer?.preferredPaymentBank ?? undefined,
+        data.preferredPaymentBank ?? customerRecord?.preferredPaymentBank ?? undefined,
       brand: data.brand,
       model: data.model,
       color: data.color,
+      budgetMin: data.budgetMin,
+      budgetMax: data.budgetMax,
+      budgetNotes: data.budgetNotes,
+      purchaseTimeline: data.purchaseTimeline,
+      isDecisionMaker: data.isDecisionMaker,
+      qualificationNotes: data.qualificationNotes,
       nextFollowUp: data.nextFollowUp ? new Date(data.nextFollowUp) : undefined,
-      status: 'PENDING',
+      status: pipelineStage,
+      contactedAt: pipelineStage === 'CONTACTED' ? new Date() : undefined,
+      qualifiedAt: pipelineStage === 'QUALIFIED' ? new Date() : undefined,
+      proposalSentAt: pipelineStage === 'PROPOSAL_SENT' ? new Date() : undefined,
+      wonAt: pipelineStage === 'WON' ? new Date() : undefined,
+      lostAt: pipelineStage === 'LOST' ? new Date() : undefined,
     };
 
     let lead;
@@ -137,18 +408,18 @@ export async function createLeadService(data: CreateLeadInput) {
     // 2. Log activity
     await tx.customerActivity.create({
       data: {
-        customerId: data.customerId,
+        customerId,
         activityType: 'LEAD_CREATED',
         entity: 'Lead',
         entityId: lead.id,
-        description: 'New lead created via manual inquiry',
+        description: `New lead created via ${data.leadSource.replace(/_/g, ' ').toLowerCase()}`,
       },
     });
 
     // 3. Notify the user who created the lead
     await tx.notification.create({
       data: {
-        userId: data.createdById,
+        userId: ownerId,
         title: 'New lead created',
         message: 'A new lead has been assigned to you.',
         type: NotificationType.LEAD_CREATED,
@@ -161,10 +432,10 @@ export async function createLeadService(data: CreateLeadInput) {
     if (data.nextFollowUp) {
       await tx.followUp.create({
         data: {
-          customerId: data.customerId,
+          customerId,
           leadId: lead.id,
           createdById: data.createdById,
-          assignedToId: data.createdById,
+          assignedToId: ownerId,
           followUpDate: new Date(data.nextFollowUp),
           storeId: data.storeId,
           status: 'PENDING',
@@ -179,9 +450,17 @@ export async function createLeadService(data: CreateLeadInput) {
 
 interface ListLeadQuery {
   status?: string;
+  leadSource?: LeadSource;
+  pipelineStage?: LeadPipelineStage;
+  ownerId?: number;
   preferredPaymentMethod?: (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
   storeId?: number;
   followUpDue?: boolean;
+  overdueOnly?: boolean;
+  unassignedOnly?: boolean;
+  isDecisionMaker?: boolean;
+  purchaseTimeline?: PurchaseTimeline;
+  budgetQualified?: boolean;
   search?: string;
   inventoryType?: keyof typeof InventoryType;
   dateFrom?: string;
@@ -194,12 +473,38 @@ interface ListLeadsPaginatedQuery extends ListLeadQuery {
 }
 
 const buildLeadWhere = (query: ListLeadQuery) => {
-  const { status, preferredPaymentMethod, storeId, followUpDue, search, inventoryType, dateFrom, dateTo } =
+  const {
+    status,
+    leadSource,
+    pipelineStage,
+    ownerId,
+    preferredPaymentMethod,
+    storeId,
+    followUpDue,
+    overdueOnly,
+    unassignedOnly,
+    isDecisionMaker,
+    purchaseTimeline,
+    budgetQualified,
+    search,
+    inventoryType,
+    dateFrom,
+    dateTo,
+  } =
     query;
-  const where: any = {};
+  const where: any = { isActive: true };
 
   if (status) {
-    where.status = status;
+    where.status = toPipelineStage(status);
+  }
+  if (leadSource) {
+    where.leadSource = leadSource;
+  }
+  if (pipelineStage) {
+    where.pipelineStage = pipelineStage;
+  }
+  if (ownerId) {
+    where.ownerId = ownerId;
   }
   if (preferredPaymentMethod) {
     where.preferredPaymentMethod = preferredPaymentMethod;
@@ -220,10 +525,46 @@ const buildLeadWhere = (query: ListLeadQuery) => {
       lte: new Date(),
     };
   }
+  if (overdueOnly) {
+    where.nextFollowUp = {
+      ...(where.nextFollowUp || {}),
+      lte: new Date(),
+    };
+    where.NOT = [{ status: { in: ['WON', 'LOST'] } }];
+  }
+  if (unassignedOnly) {
+    where.ownerId = null;
+  }
+  if (typeof isDecisionMaker === 'boolean') {
+    where.isDecisionMaker = isDecisionMaker;
+  }
+  if (purchaseTimeline) {
+    where.purchaseTimeline = purchaseTimeline;
+  }
+  if (typeof budgetQualified === 'boolean') {
+    if (budgetQualified) {
+      where.OR = [
+        ...(where.OR || []),
+        { budgetMin: { not: null } },
+        { budgetMax: { not: null } },
+      ];
+    } else {
+      where.AND = [
+        ...(where.AND || []),
+        { budgetMin: null },
+        { budgetMax: null },
+      ];
+    }
+  }
   if (search) {
     where.OR = [
+      ...(where.OR || []),
       { brand: { contains: search, mode: 'insensitive' } },
       { model: { contains: search, mode: 'insensitive' } },
+      { color: { contains: search, mode: 'insensitive' } },
+      { leadSource: { contains: search, mode: 'insensitive' } },
+      { pipelineStage: { contains: search, mode: 'insensitive' } },
+      { preferredPaymentBank: { contains: search, mode: 'insensitive' } },
       {
         customer: {
           name: { contains: search, mode: 'insensitive' },
@@ -232,6 +573,11 @@ const buildLeadWhere = (query: ListLeadQuery) => {
       {
         customer: {
           phoneNumber: { contains: search },
+        },
+      },
+      {
+        customer: {
+          city: { contains: search, mode: 'insensitive' },
         },
       },
     ];
@@ -271,13 +617,19 @@ export async function listLeadsService(query: ListLeadsPaginatedQuery) {
               city: true,
             },
           },
+          owner: {
+            select: {
+              id: true,
+              name: true,
+            },
+          } as any,
           followUps: {
             where: { status: 'PENDING' },
             orderBy: { followUpDate: 'asc' },
             take: 1,
           },
-        },
-      }),
+        } as any,
+      } as any),
       prisma.lead.count({ where }),
     ]);
   } catch (error) {
@@ -300,13 +652,19 @@ export async function listLeadsService(query: ListLeadsPaginatedQuery) {
               city: true,
             },
           },
+          owner: {
+            select: {
+              id: true,
+              name: true,
+            },
+          } as any,
           followUps: {
             where: { status: 'PENDING' },
             orderBy: { followUpDate: 'asc' },
             take: 1,
           },
-        },
-      }),
+        } as any,
+      } as any),
       prisma.lead.count({ where }),
     ]);
   }
@@ -337,13 +695,19 @@ export async function listLeadsForExportService(query: ListLeadQuery) {
             city: true,
           },
         },
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        } as any,
         followUps: {
           where: { isActive: true },
           select: { id: true, storeId: true, followUpDate: true, status: true },
           orderBy: { followUpDate: 'desc' },
         },
-      },
-    });
+      } as any,
+    } as any);
   } catch (error) {
     if (!isPreferredPaymentColumnMissing(error)) throw error;
     delete where.preferredPaymentMethod;
@@ -359,13 +723,19 @@ export async function listLeadsForExportService(query: ListLeadQuery) {
             city: true,
           },
         },
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        } as any,
         followUps: {
           where: { isActive: true },
           select: { id: true, storeId: true, followUpDate: true, status: true },
           orderBy: { followUpDate: 'desc' },
         },
-      },
-    });
+      } as any,
+    } as any);
   }
 
   return leads;
