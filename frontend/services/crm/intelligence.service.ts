@@ -5,6 +5,11 @@ import { createCrudService } from '@/services/core/request';
 const crud = createCrudService('CRM intelligence request failed');
 
 const crmIntelligenceService = {
+  getOverview: <TResponse = any>(params?: Record<string, unknown>, options?: RequestOptions) =>
+    crud.get<TResponse>('/crm/analytics/overview', { params }, {
+      ...(options || {}),
+      context: { action: 'Load CRM analytics overview failed', endpoint: '/crm/analytics/overview' },
+    }),
   getFunnel: <TResponse = any>(params?: Record<string, unknown>, options?: RequestOptions) =>
     crud.get<TResponse>('/crm/analytics/funnel', { params }, {
       ...(options || {}),

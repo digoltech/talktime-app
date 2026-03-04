@@ -58,3 +58,14 @@ export const crmFunnelAnalyticsQuerySchema = z.object({
   paymentPref: z.string().optional(),
   inventoryType: z.string().optional(),
 });
+
+export const crmAnalyticsOverviewQuerySchema = z.object({
+  storeId: z.coerce.number().int().positive().optional(),
+  employeeId: z.coerce.number().int().positive().optional(),
+  dateFrom: z.string().datetime().optional(),
+  dateTo: z.string().datetime().optional(),
+  source: z.string().optional(),
+  paymentPref: z.string().optional(),
+  leadStage: z.string().optional(),
+  templateStatus: z.string().optional(),
+});

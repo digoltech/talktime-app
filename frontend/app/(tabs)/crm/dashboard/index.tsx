@@ -16,8 +16,11 @@ type DashboardFilters = {
   brand?: string;
   dateFrom?: string;
   dateTo?: string;
+  employeeId?: string;
   leadStatus?: string;
+  paymentPref?: string;
   search?: string;
+  source?: string;
   storeId?: string;
   templateStatus?: string;
 };
@@ -166,6 +169,7 @@ export default function CRMDashboardPage() {
         { icon: 'notifications', route: '/(tabs)/crm/notifications', title: 'Notifications' },
         { icon: 'groups', route: '/(tabs)/customers', title: 'Customers' },
         { icon: 'local-offer', route: '/(tabs)/crm/campaigns/AddCampaign', title: 'Offer Alerts' },
+        { icon: 'analytics', route: '/(tabs)/crm/dashboard/analysis', title: 'Analytics' },
         { icon: 'tune', route: '/(tabs)/crm/dashboard/filters', title: 'Filters' },
         isAdmin || isManager ? { icon: 'rule', route: '/(tabs)/crm/dashboard/rules', title: 'Rules' } : null,
       ].filter(Boolean) as ModuleItem[],
@@ -179,10 +183,23 @@ export default function CRMDashboardPage() {
         params.dateFrom ? `From: ${params.dateFrom}` : null,
         params.dateTo ? `To: ${params.dateTo}` : null,
         params.brand ? `Brand: ${params.brand}` : null,
+        params.source ? `Source: ${params.source}` : null,
+        params.paymentPref ? `Payment: ${params.paymentPref}` : null,
+        params.employeeId ? `Employee #${params.employeeId}` : null,
         params.leadStatus ? `Lead: ${params.leadStatus}` : null,
         params.templateStatus ? `Template: ${params.templateStatus}` : null,
       ].filter(Boolean) as string[],
-    [effectiveStoreId, params.dateFrom, params.dateTo, params.brand, params.leadStatus, params.templateStatus],
+    [
+      effectiveStoreId,
+      params.brand,
+      params.dateFrom,
+      params.dateTo,
+      params.employeeId,
+      params.leadStatus,
+      params.paymentPref,
+      params.source,
+      params.templateStatus,
+    ],
   );
 
   useEffect(() => {
@@ -220,6 +237,9 @@ export default function CRMDashboardPage() {
                 ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
                 ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
                 ...(params.dateTo ? { dateTo: params.dateTo } : {}),
+                ...(params.employeeId ? { employeeId: Number(params.employeeId) } : {}),
+                ...(params.paymentPref ? { paymentPref: params.paymentPref } : {}),
+                ...(params.source ? { source: params.source } : {}),
               },
               { accessToken },
             )
@@ -284,8 +304,11 @@ export default function CRMDashboardPage() {
     params.brand,
     params.dateFrom,
     params.dateTo,
+    params.employeeId,
     params.leadStatus,
+    params.paymentPref,
     params.search,
+    params.source,
     params.templateStatus,
   ]);
 
@@ -345,6 +368,17 @@ export default function CRMDashboardPage() {
               ? 'Filter by store, date, brand or status for deeper analysis.'
               : 'Date, brand and status filters available. Store is fixed.'}
           </Text>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/crm/dashboard/analysis',
+                params: { ...params, ...(isManager ? {} : { storeId: effectiveStoreId || params.storeId || '' }) },
+              } as any)
+            }
+            className="mt-4 self-start rounded-2xl border border-white/20 bg-white/15 px-4 py-2.5"
+          >
+            <Text className="text-xs font-bold uppercase tracking-widest text-white">Open Full Analytics</Text>
+          </Pressable>
         </LinearGradient>
 
         {/* ── Active Filters ── */}
@@ -353,7 +387,7 @@ export default function CRMDashboardPage() {
           action="Manage"
           onAction={() =>
             router.push({
-              params: isManager ? { ...params } : { ...params, storeId: effectiveStoreId },
+              params: { ...(isManager ? { ...params } : { ...params, storeId: effectiveStoreId }), target: 'dashboard' },
               pathname: '/(tabs)/crm/dashboard/filters',
             } as any)
           }
@@ -377,22 +411,6 @@ export default function CRMDashboardPage() {
             <Text className="text-xs text-gray-400 dark:text-gray-500 ml-2">
               No filters applied — showing all data.
             </Text>
-          </View>
-        )}
-
-        {/* ── Core Metrics ── */}
-        <SectionHeader title="Core Metrics" />
-
-        {loading ? (
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-6 mb-4 items-center border border-gray-100 dark:border-gray-800">
-            <MaterialIcons name="hourglass-empty" size={24} color="#6D00D9" />
-            <Text className="text-sm text-gray-400 mt-2">Loading metrics…</Text>
-          </View>
-        ) : (
-          <View className="flex-row flex-wrap justify-between mb-2">
-            {metrics.map((metric, i) => (
-              <MetricCard key={metric.label} {...metric} accent={i === 0} />
-            ))}
           </View>
         )}
 

@@ -153,6 +153,19 @@ function buildWhereClause(filter: CustomerFilter): Prisma.CustomerWhereInput {
   if (filter.preferredPaymentBanks && filter.preferredPaymentBanks.length > 0) {
     where.preferredPaymentBank = { in: filter.preferredPaymentBanks, mode: 'insensitive' };
   }
+  if (filter.storeIds && filter.storeIds.length > 0) {
+    const existingAnd = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    const storeScopedWhere: Prisma.CustomerWhereInput = {
+      OR: [
+        { sales: { some: { isActive: true, storeId: { in: filter.storeIds } } } },
+        { followUps: { some: { isActive: true, storeId: { in: filter.storeIds } } } },
+      ],
+    };
+    where.AND = [
+      ...existingAnd,
+      storeScopedWhere,
+    ];
+  }
 
   if (filter.tags && filter.tags.length > 0) {
     where.tags = { hasSome: filter.tags };

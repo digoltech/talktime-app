@@ -7,6 +7,7 @@ import {
   type ActionThresholds,
   type ScoreWeights,
 } from '../services/crm/crmRuleConfigService';
+import { getCRMAnalyticsOverview } from '../services/crm/crmAnalyticsOverviewService';
 import { getFunnelAnalytics } from '../services/crm/funnelAnalyticsService';
 import { generateCampaignRecommendations } from '../services/crm/campaignRecommendationService';
 import { errorResponse, successResponse, unauthorizedResponse } from '../utils/apiResponse';
@@ -109,5 +110,28 @@ export const getCRMFunnelAnalytics = async (req: Request, res: Response): Promis
     successResponse(res, analytics, 'CRM funnel analytics retrieved');
   } catch (error) {
     errorResponse(res, 'Failed to load CRM funnel analytics', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const getCRMAnalyticsOverviewSummary = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const requesterIsAdmin = req.user?.role === 'ADMIN';
+    const scopedStoreId = requesterIsAdmin ? undefined : req.user?.storeId ?? undefined;
+    const requestedStoreId = req.query.storeId ? Number(req.query.storeId) : undefined;
+
+    const analytics = await getCRMAnalyticsOverview({
+      dateFrom: req.query.dateFrom ? new Date(String(req.query.dateFrom)) : undefined,
+      dateTo: req.query.dateTo ? new Date(String(req.query.dateTo)) : undefined,
+      employeeId: req.query.employeeId ? Number(req.query.employeeId) : undefined,
+      leadStage: req.query.leadStage ? String(req.query.leadStage) : undefined,
+      paymentPref: req.query.paymentPref ? String(req.query.paymentPref) : undefined,
+      source: req.query.source ? String(req.query.source) : undefined,
+      storeId: scopedStoreId ?? requestedStoreId,
+      templateStatus: req.query.templateStatus ? String(req.query.templateStatus) : undefined,
+    });
+
+    successResponse(res, analytics, 'CRM analytics overview retrieved');
+  } catch (error) {
+    errorResponse(res, 'Failed to load CRM analytics overview', 500, 'INTERNAL_ERROR', error as Error);
   }
 };

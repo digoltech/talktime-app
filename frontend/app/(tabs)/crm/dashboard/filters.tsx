@@ -3,20 +3,27 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { StoreSelector } from '@/components/common/StoreSelector';
 
 type FilterParams = {
   brand?: string;
   dateFrom?: string;
   dateTo?: string;
+  employeeId?: string;
   leadStatus?: string;
+  paymentPref?: string;
   search?: string;
+  source?: string;
   storeId?: string;
+  target?: string;
   templateStatus?: string;
 };
 
 const leadStatuses = ['', 'PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 const templateStatuses = ['', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
+const leadSources = ['', 'WEBSITE_FORM', 'WHATSAPP_MESSAGE', 'INSTAGRAM_DM', 'FACEBOOK_AD', 'PHONE_CALL', 'WALK_IN_ENTRY', 'REFERRAL'];
+const paymentPrefs = ['', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'];
 
 export default function CRMDashboardFiltersPage() {
   const router = useRouter();
@@ -30,10 +37,14 @@ export default function CRMDashboardFiltersPage() {
   const [search, setSearch] = useState(params.search || '');
   const [leadStatus, setLeadStatus] = useState(params.leadStatus || '');
   const [templateStatus, setTemplateStatus] = useState(params.templateStatus || '');
+  const [source, setSource] = useState(params.source || '');
+  const [paymentPref, setPaymentPref] = useState(params.paymentPref || '');
+  const [employeeId, setEmployeeId] = useState<string | undefined>(params.employeeId || undefined);
 
   const apply = () => {
     const nextParams: Record<string, string> = {};
     const effectiveStore = role === 'STORE_MANAGER' ? '' : storeFilter;
+    const targetPath = params.target === 'analysis' ? '/(tabs)/crm/dashboard/analysis' : '/(tabs)/crm/dashboard';
 
     if (effectiveStore) nextParams.storeId = effectiveStore;
     if (dateFrom) nextParams.dateFrom = dateFrom;
@@ -42,8 +53,11 @@ export default function CRMDashboardFiltersPage() {
     if (search) nextParams.search = search;
     if (leadStatus) nextParams.leadStatus = leadStatus;
     if (templateStatus) nextParams.templateStatus = templateStatus;
+    if (source) nextParams.source = source;
+    if (paymentPref) nextParams.paymentPref = paymentPref;
+    if (employeeId) nextParams.employeeId = employeeId;
 
-    router.replace({ params: nextParams, pathname: '/(tabs)/crm/dashboard' } as any);
+    router.replace({ params: nextParams, pathname: targetPath } as any);
   };
 
   const clear = () => {
@@ -53,6 +67,9 @@ export default function CRMDashboardFiltersPage() {
     setSearch('');
     setLeadStatus('');
     setTemplateStatus('');
+    setSource('');
+    setPaymentPref('');
+    setEmployeeId(undefined);
     if (role !== 'STORE_MANAGER') setStoreFilter('');
   };
 
@@ -111,6 +128,38 @@ export default function CRMDashboardFiltersPage() {
           className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 mb-3 text-gray-900 dark:text-white"
         />
 
+        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Lead Source</Text>
+        <View className="flex-row flex-wrap mb-3">
+          {leadSources.map(s => (
+            <Pressable
+              key={s || 'ALL_SOURCE'}
+              onPress={() => setSource(s)}
+              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${source === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+            >
+              <Text className={`${source === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}>
+                {s ? s.replaceAll('_', ' ') : 'ALL'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Payment Preference</Text>
+        <View className="flex-row flex-wrap mb-3">
+          {paymentPrefs.map(s => (
+            <Pressable
+              key={s || 'ALL_PAYMENT'}
+              onPress={() => setPaymentPref(s)}
+              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${paymentPref === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
+            >
+              <Text
+                className={`${paymentPref === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
+              >
+                {s ? s.replaceAll('_', ' ') : 'ALL'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Lead Status</Text>
         <View className="flex-row flex-wrap mb-3">
           {leadStatuses.map(s => (
@@ -126,6 +175,11 @@ export default function CRMDashboardFiltersPage() {
               </Text>
             </Pressable>
           ))}
+        </View>
+
+        <View className="mb-4">
+          <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Employee</Text>
+          <EmployeeSelector selectedEmployee={employeeId} onSelectEmployee={id => setEmployeeId(id)} />
         </View>
 
         <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Template Status</Text>
