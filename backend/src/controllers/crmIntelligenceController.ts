@@ -9,8 +9,66 @@ import {
 } from '../services/crm/crmRuleConfigService';
 import { getCRMAnalyticsOverview } from '../services/crm/crmAnalyticsOverviewService';
 import { getFunnelAnalytics } from '../services/crm/funnelAnalyticsService';
+import { buildExportPayload, type ExportFormat } from '../utils/exportFile';
 import { generateCampaignRecommendations } from '../services/crm/campaignRecommendationService';
-import { errorResponse, successResponse, unauthorizedResponse } from '../utils/apiResponse';
+import { badRequestResponse, errorResponse, successResponse, unauthorizedResponse } from '../utils/apiResponse';
+
+const toExportRows = (analytics: Awaited<ReturnType<typeof getCRMAnalyticsOverview>>) => {
+  const rows: Record<string, unknown>[] = [];
+
+  Object.entries(analytics.overview || {}).forEach(([metric, value]) => {
+    rows.push({ section: 'OVERVIEW', label: metric, value });
+  });
+
+  Object.entries(analytics.funnel?.stageCounts || {}).forEach(([label, count]) => {
+    rows.push({ section: 'FUNNEL', label, value: count });
+  });
+
+  (analytics.sourceBreakdown || []).forEach((row) => {
+    rows.push({ section: 'LEAD_SOURCES', label: row.label, value: row.count });
+  });
+
+  (analytics.stageBreakdown || []).forEach((row) => {
+    rows.push({ section: 'PIPELINE_STAGES', label: row.label, value: row.count });
+  });
+
+  (analytics.ownerBreakdown || []).forEach((row) => {
+    rows.push({ section: 'OWNER_PERFORMANCE', label: row.label, value: row.count });
+  });
+
+  (analytics.followUpBreakdown?.statuses || []).forEach((row) => {
+    rows.push({ section: 'FOLLOW_UP_STATUSES', label: row.label, value: row.count });
+  });
+  rows.push({
+    section: 'FOLLOW_UP_STATUSES',
+    label: 'OVERDUE',
+    value: analytics.followUpBreakdown?.overdue || 0,
+  });
+
+  (analytics.campaignBreakdown?.statuses || []).forEach((row) => {
+    rows.push({ section: 'CAMPAIGN_STATUSES', label: row.label, value: row.count });
+  });
+  Object.entries(analytics.campaignBreakdown?.totals || {}).forEach(([metric, value]) => {
+    rows.push({ section: 'CAMPAIGN_TOTALS', label: metric, value });
+  });
+
+  (analytics.templateBreakdown || []).forEach((row) => {
+    rows.push({ section: 'TEMPLATE_STATUSES', label: row.label, value: row.count });
+  });
+
+  (analytics.reasonBreakdown?.wins || []).forEach((row) => {
+    rows.push({ section: 'WIN_REASONS', label: row.label, value: row.count });
+  });
+  (analytics.reasonBreakdown?.losses || []).forEach((row) => {
+    rows.push({ section: 'LOSS_REASONS', label: row.label, value: row.count });
+  });
+
+  (analytics.activityBreakdown || []).forEach((row) => {
+    rows.push({ section: 'ACTIVITY_TYPES', label: row.label, value: row.count });
+  });
+
+  return rows;
+};
 
 export const getRuleConfig = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -133,5 +191,46 @@ export const getCRMAnalyticsOverviewSummary = async (req: Request, res: Response
     successResponse(res, analytics, 'CRM analytics overview retrieved');
   } catch (error) {
     errorResponse(res, 'Failed to load CRM analytics overview', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const exportCRMAnalyticsOverview = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { format, dateFrom, dateTo, employeeId, leadStage, paymentPref, source, storeId, templateStatus } =
+      req.body as {
+        format?: ExportFormat;
+        dateFrom?: string;
+        dateTo?: string;
+        employeeId?: number;
+        leadStage?: string;
+        paymentPref?: string;
+        source?: string;
+        storeId?: number;
+        templateStatus?: string;
+      };
+
+    if (!format) {
+      badRequestResponse(res, 'Export format is required');
+      return;
+    }
+
+    const requesterIsAdmin = req.user?.role === 'ADMIN';
+    const scopedStoreId = requesterIsAdmin ? undefined : req.user?.storeId ?? undefined;
+
+    const analytics = await getCRMAnalyticsOverview({
+      dateFrom: dateFrom ? new Date(dateFrom) : undefined,
+      dateTo: dateTo ? new Date(dateTo) : undefined,
+      employeeId: employeeId || undefined,
+      leadStage: leadStage || undefined,
+      paymentPref: paymentPref || undefined,
+      source: source || undefined,
+      storeId: scopedStoreId ?? storeId,
+      templateStatus: templateStatus || undefined,
+    });
+
+    const payload = buildExportPayload(toExportRows(analytics), format, 'crm-analytics-overview');
+    successResponse(res, payload, 'CRM analytics exported successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to export CRM analytics overview', 500, 'INTERNAL_ERROR', error as Error);
   }
 };

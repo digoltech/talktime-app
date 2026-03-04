@@ -11,7 +11,9 @@ type FilterParams = {
   dateFrom?: string;
   dateTo?: string;
   employeeId?: string;
+  leadStage?: string;
   leadStatus?: string;
+  namespace?: string;
   paymentPref?: string;
   search?: string;
   source?: string;
@@ -35,7 +37,7 @@ export default function CRMDashboardFiltersPage() {
   const [dateTo, setDateTo] = useState(params.dateTo || '');
   const [brand, setBrand] = useState(params.brand || '');
   const [search, setSearch] = useState(params.search || '');
-  const [leadStatus, setLeadStatus] = useState(params.leadStatus || '');
+  const [leadStatus, setLeadStatus] = useState(params.leadStage || params.leadStatus || '');
   const [templateStatus, setTemplateStatus] = useState(params.templateStatus || '');
   const [source, setSource] = useState(params.source || '');
   const [paymentPref, setPaymentPref] = useState(params.paymentPref || '');
@@ -44,7 +46,12 @@ export default function CRMDashboardFiltersPage() {
   const apply = () => {
     const nextParams: Record<string, string> = {};
     const effectiveStore = role === 'STORE_MANAGER' ? '' : storeFilter;
-    const targetPath = params.target === 'analysis' ? '/(tabs)/crm/dashboard/analysis' : '/(tabs)/crm/dashboard';
+    const targetPath =
+      params.target === 'analysis'
+        ? params.namespace === 'sales'
+          ? '/(tabs)/sales/analysis'
+          : '/(tabs)/crm/dashboard/analysis'
+        : '/(tabs)/crm/dashboard';
 
     if (effectiveStore) nextParams.storeId = effectiveStore;
     if (dateFrom) nextParams.dateFrom = dateFrom;
@@ -56,6 +63,7 @@ export default function CRMDashboardFiltersPage() {
     if (source) nextParams.source = source;
     if (paymentPref) nextParams.paymentPref = paymentPref;
     if (employeeId) nextParams.employeeId = employeeId;
+    if (params.target === 'analysis' && params.namespace) nextParams.namespace = params.namespace;
 
     router.replace({ params: nextParams, pathname: targetPath } as any);
   };

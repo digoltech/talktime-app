@@ -18,6 +18,7 @@ export default function StoreLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Active Sales' }} />
+      <Stack.Screen name="analysis" options={{ title: 'Sales CRM Analytics' }} />
       <Stack.Screen name="add" options={{ title: 'Add Sales' }} />
       <Stack.Screen name="leads" options={{ headerShown: false }} />
       <Stack.Screen name="followups" options={{ headerShown: false }} />

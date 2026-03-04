@@ -69,3 +69,15 @@ export const crmAnalyticsOverviewQuerySchema = z.object({
   leadStage: z.string().optional(),
   templateStatus: z.string().optional(),
 });
+
+export const exportCRMAnalyticsBodySchema = z.object({
+  format: z.enum(['csv', 'xlsx', 'json']),
+  storeId: z.number().int().positive().optional(),
+  employeeId: z.number().int().positive().optional(),
+  dateFrom: z.string().optional(),
+  dateTo: z.string().optional(),
+  source: z.string().optional(),
+  paymentPref: z.string().optional(),
+  leadStage: z.string().optional(),
+  templateStatus: z.string().optional(),
+});

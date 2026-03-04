@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import {
   campaignRecommendationPreview,
+  exportCRMAnalyticsOverview,
   getCRMAnalyticsOverviewSummary,
   getCRMFunnelAnalytics,
   getRuleConfig,
@@ -11,6 +12,7 @@ import { authenticate, authorize } from '../middlewares/auth';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
   campaignRecommendationPreviewSchema,
+  exportCRMAnalyticsBodySchema,
   crmAnalyticsOverviewQuerySchema,
   crmFunnelAnalyticsQuerySchema,
   upsertCRMRuleConfigSchema,
@@ -52,6 +54,13 @@ router.get(
   authorize(['ADMIN', 'STORE_MANAGER', 'EMPLOYEE']),
   validateRequest({ query: crmAnalyticsOverviewQuerySchema }),
   getCRMAnalyticsOverviewSummary
+);
+
+router.post(
+  '/analytics/export',
+  authorize(['ADMIN', 'STORE_MANAGER', 'EMPLOYEE']),
+  validateRequest({ body: exportCRMAnalyticsBodySchema }),
+  exportCRMAnalyticsOverview
 );
 
 export default router;

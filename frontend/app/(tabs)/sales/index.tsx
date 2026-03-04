@@ -257,6 +257,15 @@ export default function SalesIndex() {
               onPress={() => router.push('/(tabs)/sales/customers')}
               style={{ marginBottom: 16, marginHorizontal: 16 }}
             />
+            <Button
+              title="CRM Analytics"
+              icon="area-chart"
+              iconSize={20}
+              variant="ternary"
+              size="small"
+              onPress={() => router.push('/(tabs)/sales/analysis')}
+              style={{ marginBottom: 16, marginHorizontal: 16 }}
+            />
             <SearchBar
               search={searchInput}
               onSearchChange={text => handleFilterChange('search', text)}
