@@ -13,6 +13,7 @@ import {
   exportSalesAnalyticsReport,
 } from '../controllers/salesAnalyticController';
 import { authorize, authenticate } from '../middlewares/auth';
+import { analyticsScopedRateLimiter } from '../middlewares/rateLimiter';
 
 const router = Router();
 const PERF_WARN_MS = 300;
@@ -33,6 +34,7 @@ const analyticsPerfLogger = (req: Request, res: Response, next: NextFunction) =>
 
 router.use(authenticate);
 router.use(analyticsPerfLogger);
+router.use(analyticsScopedRateLimiter);
 
 router.post(
   '/export',

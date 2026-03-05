@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { getPercentileSnapshot, getPrometheusMetrics } from '../services/metricsService';
 
 const router = Router();
 
@@ -66,7 +67,25 @@ router.get('/metrics', async (_req: Request, res: Response) => {
       rss: Math.round(memUsage.rss / 1024 / 1024) + ' MB',
     },
     nodeVersion: process.version,
+    latency: getPercentileSnapshot(),
     timestamp: new Date().toISOString(),
+  });
+});
+
+router.get('/metrics/prom', (_req: Request, res: Response) => {
+  void (async () => {
+    const exportStatus = await prisma.exportJob.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+    });
+    const statusLines = exportStatus.map(
+      row => `export_jobs_total{status="${row.status}"} ${row._count._all}`,
+    );
+    const content = [getPrometheusMetrics(), '# HELP export_jobs_total Export jobs by status', '# TYPE export_jobs_total gauge', ...statusLines].join('\n');
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4');
+    res.status(200).send(content);
+  })().catch((error) => {
+    res.status(500).send(`# metrics error: ${(error as Error).message}`);
   });
 });
 

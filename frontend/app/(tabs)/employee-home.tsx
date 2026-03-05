@@ -9,7 +9,7 @@ import { CommonHeader } from '@/components/common/CommonHeader';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError } from '@/lib/toast';
-import api from '@/services/dashboard.service';
+import dashboardService from '@/services/dashboard.service';
 
 interface Phone {
   id: number;
@@ -28,12 +28,28 @@ interface Sale {
   totalPrice?: number;
 }
 
-interface ListResponse<TItem> {
-  total?: number;
-  oldPhones?: TItem[];
-  newPhones?: TItem[];
-  sales?: TItem[];
-}
+type EmployeeDashboardResponse = {
+  kpis?: {
+    totals?: {
+      totalSales?: number;
+    };
+    inventory?: {
+      totalNewPhones?: number;
+      totalOldPhones?: number;
+    };
+  };
+  recentSales?: {
+    items?: Sale[];
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
+  };
+  inventory?: {
+    items?: {
+      oldPhones?: Phone[];
+      newPhones?: Phone[];
+    };
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
+  };
+};
 
 function formatCurrency(value: number) {
   return `₹${value.toLocaleString('en-IN')}`;
@@ -43,7 +59,7 @@ export default function EmployeeHome() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken, storeId } = useAuth();
+  const { accessToken } = useAuth();
 
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -55,7 +71,7 @@ export default function EmployeeHome() {
   const [totalSales, setTotalSales] = useState(0);
 
   const fetchDashboardData = async () => {
-    if (!accessToken || !storeId) {
+    if (!accessToken) {
       setRecentOldPhones([]);
       setRecentNewPhones([]);
       setRecentSales([]);
@@ -67,32 +83,24 @@ export default function EmployeeHome() {
     }
     setLoading(true);
     try {
-      const params = { limit: '10', page: '1', storeId };
-      const [oldPhonesRes, newPhonesRes, salesRes] = await Promise.all([
-        api.get<ListResponse<Phone>>('/oldPhones', {
-          params,
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        api.get<ListResponse<Phone>>('/newPhones', {
-          params,
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        api.get<ListResponse<Sale>>('/sales', {
-          params,
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-      ]);
+      const payload = await dashboardService.getAdminDashboard<EmployeeDashboardResponse>(
+        {
+          include: ['kpis', 'recentSales', 'inventory'],
+          limit: 10,
+        },
+        { accessToken },
+      );
 
-      const oldPhones = oldPhonesRes.data.oldPhones || [];
-      const newPhones = newPhonesRes.data.newPhones || [];
-      const sales = salesRes.data.sales || [];
+      const oldPhones = payload.inventory?.items?.oldPhones || [];
+      const newPhones = payload.inventory?.items?.newPhones || [];
+      const sales = payload.recentSales?.items || [];
 
       setRecentOldPhones(oldPhones);
       setRecentNewPhones(newPhones);
       setRecentSales(sales);
-      setTotalOldPhones(oldPhonesRes.data.total || oldPhones.length);
-      setTotalNewPhones(newPhonesRes.data.total || newPhones.length);
-      setTotalSales(salesRes.data.total || sales.length);
+      setTotalOldPhones(payload.kpis?.inventory?.totalOldPhones || oldPhones.length);
+      setTotalNewPhones(payload.kpis?.inventory?.totalNewPhones || newPhones.length);
+      setTotalSales(payload.kpis?.totals?.totalSales || sales.length);
     } catch (error) {
       notifyError('Error fetching dashboard data');
     } finally {
@@ -102,10 +110,11 @@ export default function EmployeeHome() {
 
   useEffect(() => {
     fetchDashboardData();
-  }, [accessToken, storeId]);
+  }, [accessToken]);
 
   const onRefresh = async () => {
     setRefreshing(true);
+    dashboardService.clearAdminDashboardCache();
     await fetchDashboardData();
     setRefreshing(false);
   };

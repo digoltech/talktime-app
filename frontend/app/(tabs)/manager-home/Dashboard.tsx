@@ -1,7 +1,7 @@
 import { ScrollView, Text, View, RefreshControl, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 
 import { SalesSummary } from '@/components/dashboard/SalesSummary';
@@ -9,25 +9,53 @@ import { SalesTrends } from '@/components/dashboard/SalesTrends';
 import { SalesByMonth } from '@/components/dashboard/SalesByMonth';
 import { CommonHeader } from '@/components/common/CommonHeader';
 import { Button } from '@/components/ui/Button';
+import dashboardService from '@/services/dashboard.service';
+import { useAuth } from '@/context/AuthContext';
+import { notifyError } from '@/lib/toast';
+
+type DashboardAnalyticsResponse = {
+  analytics?: {
+    summary?: any;
+    trends?: any;
+    byMonth?: any;
+  };
+};
 
 export default function Dashboard() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [analytics, setAnalytics] = useState<DashboardAnalyticsResponse['analytics'] | null>(null);
   const router = useRouter();
+  const { accessToken } = useAuth();
+
+  const loadAnalytics = useCallback(async (forceRefresh = false) => {
+    if (!accessToken) return;
+    setLoading(true);
+    try {
+      const payload = await dashboardService.getAdminDashboard<DashboardAnalyticsResponse>(
+        { include: ['kpis', 'analytics'], period: '30d' },
+        { accessToken, forceRefresh },
+      );
+      setAnalytics(payload.analytics || null);
+    } catch (error) {
+      notifyError('Failed to load dashboard analytics');
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
 
   const onRefresh = async () => {
+    if (!accessToken) return;
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
-  };
-
-  const getCurrentGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
+    dashboardService.clearAdminDashboardCache();
+    await loadAnalytics(true);
+    setRefreshing(false);
   };
 
   const getCurrentDate = () => {
@@ -77,9 +105,9 @@ export default function Dashboard() {
         </View>
         {/* Dashboard Components */}
         <View className="gap-4">
-          <SalesSummary />
-          <SalesTrends />
-          <SalesByMonth />
+          <SalesSummary initialSummary={analytics?.summary ?? null} loading={loading} onRefresh={() => void loadAnalytics(true)} />
+          <SalesTrends initialData={analytics?.trends ?? null} loading={loading} />
+          <SalesByMonth initialData={analytics?.byMonth ?? null} loading={loading} />
         </View>
 
         {/* Footer Spacer */}

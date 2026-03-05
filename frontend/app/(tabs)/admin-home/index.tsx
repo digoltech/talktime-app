@@ -30,13 +30,25 @@ interface Sale {
 }
 
 type AdminHomeDashboardResponse = {
-  recentSales?: Sale[];
-  inventory?: {
-    oldPhones?: Phone[];
-    newPhones?: Phone[];
+  recentSales?: {
+    items?: Sale[];
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
   };
-  tasks?: AdminTask[];
-  discountRequests?: DiscountRequest[];
+  inventory?: {
+    items?: {
+      oldPhones?: Phone[];
+      newPhones?: Phone[];
+    };
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
+  };
+  tasks?: {
+    items?: AdminTask[];
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
+  };
+  discountRequests?: {
+    items?: DiscountRequest[];
+    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
+  };
 };
 
 export default function AdminHome() {
@@ -65,9 +77,9 @@ export default function AdminHome() {
         },
         { accessToken, forceRefresh },
       );
-      setRecentOldPhones(payload.inventory?.oldPhones || []);
-      setRecentNewPhones(payload.inventory?.newPhones || []);
-      setRecentSales(payload.recentSales || []);
+      setRecentOldPhones(payload.inventory?.items?.oldPhones || []);
+      setRecentNewPhones(payload.inventory?.items?.newPhones || []);
+      setRecentSales(payload.recentSales?.items || []);
     } catch (error) {
       notifyError('Error fetching dashboard data');
     } finally {
@@ -86,8 +98,8 @@ export default function AdminHome() {
         },
         { accessToken, forceRefresh },
       );
-      setRecentTasks(payload.tasks || []);
-      setRecentDiscountRequests(payload.discountRequests || []);
+      setRecentTasks(payload.tasks?.items || []);
+      setRecentDiscountRequests(payload.discountRequests?.items || []);
     } catch (error) {
       notifyError('Error fetching secondary dashboard data');
       setRecentTasks([]);

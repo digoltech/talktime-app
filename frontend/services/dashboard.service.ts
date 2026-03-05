@@ -21,6 +21,7 @@ type AdminDashboardQuery = {
 type DashboardCacheEntry = {
   expiresAt: number;
   data?: unknown;
+  etag?: string;
   inFlight?: Promise<any>;
 };
 
@@ -90,18 +91,39 @@ const dashboardService = {
     }
 
     const requestPromise = crud
-      .get<TResponse>('/dashboard/admin', { params: buildDashboardParams(query) }, {
+      .get<TResponse>('/dashboard/admin', {
+        params: buildDashboardParams(query),
+        headers: cached?.etag ? { 'If-None-Match': cached.etag } : undefined,
+        validateStatus: (status) => status === 200 || status === 304,
+      }, {
         ...(options || {}),
         context: { action: 'Load admin dashboard failed', endpoint: '/dashboard/admin' },
       })
-      .then((response) => {
-        dashboardCache.set(key, { data: response.data, expiresAt: Date.now() + DASHBOARD_TTL_MS });
+      .then((response: any) => {
+        if (response.status === 304 && cached?.data) {
+          dashboardCache.set(key, {
+            data: cached.data,
+            etag: cached.etag,
+            expiresAt: Date.now() + DASHBOARD_TTL_MS,
+          });
+          return cached.data as TResponse;
+        }
+        const responseEtag = response?.headers?.etag as string | undefined;
+        dashboardCache.set(key, {
+          data: response.data,
+          etag: responseEtag || cached?.etag,
+          expiresAt: Date.now() + DASHBOARD_TTL_MS,
+        });
         return response.data;
       })
       .finally(() => {
         const latest = dashboardCache.get(key);
         if (!latest) return;
-        dashboardCache.set(key, { data: latest.data, expiresAt: latest.expiresAt });
+        dashboardCache.set(key, {
+          data: latest.data,
+          etag: latest.etag,
+          expiresAt: latest.expiresAt,
+        });
       });
 
     dashboardCache.set(key, { ...cached, inFlight: requestPromise, expiresAt: now + DASHBOARD_TTL_MS });

@@ -67,6 +67,9 @@ model Store {
   Task                  Task[]
   users                 User[]
   whatsappLogs          WhatsAppMessageLog[]
+  dailyStoreSales       DailyStoreSales[]
+  monthlyStoreSales     MonthlyStoreSales[]
+  salesSummaryRefreshTasks SalesSummaryRefreshTask[]
 
   @@index([name, city])
   @@index([name, isActive])
@@ -124,6 +127,7 @@ model User {
   employees              User[]                  @relation("AdminEmployees")
   store                  Store?                  @relation(fields: [storeId], references: [id])
   userDevices            UserDevice[]            @relation("UserDevices")
+  exportJobs             ExportJob[]
 
   @@index([email])
   @@index([phoneNumber])
@@ -877,6 +881,80 @@ model AuditLog {
   @@index([priority])
 }
 
+model DailyStoreSales {
+  id            Int      @id @default(autoincrement())
+  storeId       Int
+  salesDate     DateTime @db.Date
+  inventoryType InventoryType
+  totalSales    Int      @default(0)
+  totalQuantity Int      @default(0)
+  totalRevenue  Float    @default(0)
+  updatedAt     DateTime @updatedAt
+  store         Store    @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, salesDate, inventoryType])
+  @@index([storeId, salesDate])
+  @@index([salesDate])
+  @@map("daily_store_sales")
+}
+
+model MonthlyStoreSales {
+  id            Int      @id @default(autoincrement())
+  storeId       Int
+  yearMonth     DateTime @db.Date
+  inventoryType InventoryType
+  totalSales    Int      @default(0)
+  totalQuantity Int      @default(0)
+  totalRevenue  Float    @default(0)
+  updatedAt     DateTime @updatedAt
+  store         Store    @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, yearMonth, inventoryType])
+  @@index([storeId, yearMonth])
+  @@index([yearMonth])
+  @@map("monthly_store_sales")
+}
+
+model SalesSummaryRefreshTask {
+  id        Int      @id @default(autoincrement())
+  storeId   Int
+  salesDate DateTime @db.Date
+  status    String   @default("PENDING")
+  attempts  Int      @default(0)
+  error     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  store     Store    @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, salesDate, status])
+  @@index([status, createdAt])
+  @@map("sales_summary_refresh_tasks")
+}
+
+model ExportJob {
+  id         Int             @id @default(autoincrement())
+  userId     Int
+  type       String
+  format     ExportFormat
+  filtersJson Json?
+  status     ExportJobStatus @default(QUEUED)
+  progress   Int             @default(0)
+  objectPath String?
+  fileName   String?
+  mimeType   String?
+  totalRows  Int?
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  user       User            @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("export_jobs")
+}
+
 model RawInventory {
   id           Int       @id @default(autoincrement())
   branchMRPID  Int?
@@ -1081,6 +1159,19 @@ enum DeliveryStatus {
   PENDING
   PROCESSING
   SENT
+  FAILED
+}
+
+enum ExportFormat {
+  CSV
+  XLSX
+  JSON
+}
+
+enum ExportJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
   FAILED
 }
 

@@ -10,6 +10,7 @@ interface BucketRule {
 const MEDIA_BUCKET_RULES = {
   'campaign-media': { folderPrefixes: ['crm/campaigns'], publicRead: true },
   'customer-identity-documents': { folderPrefixes: ['customers/aadhar', 'customers/pan'], publicRead: false },
+  'exports-files': { folderPrefixes: ['exports'], publicRead: false },
   'old-phone-documents': { folderPrefixes: ['old-phones/documents'], publicRead: false },
   'old-phone-media': { folderPrefixes: ['old-phones/photos'], publicRead: true },
   'template-media': { folderPrefixes: ['crm/templates'], publicRead: true },
@@ -72,6 +73,8 @@ const getBucketRule = (bucket: AllowedBucket): BucketRule => {
       return MEDIA_BUCKET_RULES['campaign-media'];
     case 'customer-identity-documents':
       return MEDIA_BUCKET_RULES['customer-identity-documents'];
+    case 'exports-files':
+      return MEDIA_BUCKET_RULES['exports-files'];
     case 'old-phone-documents':
       return MEDIA_BUCKET_RULES['old-phone-documents'];
     case 'old-phone-media':
@@ -189,6 +192,33 @@ export const createSignedReadUrl = async ({ bucket, expiresInSeconds, objectPath
     signedUrl: toAbsoluteUrl(data.signedUrl),
     expiresInSeconds,
   };
+};
+
+export const uploadObjectToBucket = async ({
+  bucket,
+  contentType,
+  data,
+  objectPath,
+}: {
+  bucket: AllowedBucket;
+  objectPath: string;
+  data: Buffer;
+  contentType: string;
+}) => {
+  const safePath = normalizePath(objectPath);
+  const rule = getBucketRule(bucket);
+  if (!isFolderAllowed(safePath, rule.folderPrefixes)) {
+    throw new Error('Object path is not allowed for the selected bucket');
+  }
+
+  const { error } = await supabase.storage.from(bucket).upload(safePath, data, {
+    contentType,
+    upsert: true,
+  });
+  if (error) {
+    throw new Error(error.message || 'Failed to upload object');
+  }
+  return { bucket, objectPath: safePath };
 };
 
 export const normalizeMediaReferenceForStorage = (value: string | null | undefined, bucket: AllowedBucket) => {

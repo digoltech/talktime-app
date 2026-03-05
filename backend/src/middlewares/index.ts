@@ -11,6 +11,7 @@ import { cspDirectives } from '../configs/csp';
 
 import { correlationId } from './correlationId';
 import { rateLimiter } from './rateLimiter';
+import { requestMetrics } from './requestMetrics';
 import { defaultTimeout } from './timeout';
 
 export const applyMiddleware = (app: Express): void => {
@@ -43,6 +44,7 @@ export const applyMiddleware = (app: Express): void => {
   );
 
   app.use(rateLimiter);
+  app.use(requestMetrics);
 
   // Request timeout (30s default)
   app.use(defaultTimeout);

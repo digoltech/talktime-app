@@ -2,7 +2,7 @@ import { useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
@@ -64,6 +64,57 @@ export function AdminExportModal({
     if (!accessToken) return;
     setExporting(true);
     try {
+      try {
+        const asyncPayload = {
+          exportType: endpoint,
+          format,
+          filters: {
+            ...(filters || {}),
+            filePrefix: endpoint.replace(/\//g, '-').replace(/^-+/, ''),
+          },
+        };
+
+        const jobResponse = await crud.post<any>(
+          '/exports/jobs',
+          asyncPayload,
+          undefined,
+          { accessToken, context: { action: 'Queue export failed', endpoint: '/exports/jobs' } },
+        );
+
+        const jobId = Number(jobResponse?.data?.data?.jobId || 0);
+        if (jobId > 0) {
+          notifySuccess('Export queued', 'Preparing file in background...');
+          const startedAt = Date.now();
+          let fileUrl: string | null = null;
+
+          while (Date.now() - startedAt < 120000) {
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            const statusResponse = await crud.get<any>(
+              `/exports/jobs/${jobId}`,
+              undefined,
+              { accessToken, context: { action: 'Load export status failed', endpoint: `/exports/jobs/${jobId}` } },
+            );
+            const statusData = statusResponse?.data?.data;
+            if (statusData?.status === 'FAILED') {
+              throw new Error(statusData?.error || 'Export job failed');
+            }
+            if (statusData?.status === 'COMPLETED' && statusData?.file?.url) {
+              fileUrl = statusData.file.url;
+              break;
+            }
+          }
+
+          if (fileUrl) {
+            await Linking.openURL(fileUrl);
+            notifySuccess('Export ready', 'Download link opened');
+            setVisible(false);
+            return;
+          }
+        }
+      } catch (asyncError) {
+        // Backward-compatible fallback to synchronous export response.
+      }
+
       const response = await crud.post<any>(
         endpoint,
         {
