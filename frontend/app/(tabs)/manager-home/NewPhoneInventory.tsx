@@ -57,12 +57,13 @@ const NewPhoneInventory = () => {
 
       {/* Bottom Section for Navigation */}
       <View className="mt-8 px-2">
-        <Pressable
+        <Button
           onPress={() => router.push('/(tabs)/manager-home/OldPhoneInventory')}
-          className="w-full py-4 bg-gradient-to-r from-indigo-600 to-violet-600 rounded-2xl items-center"
-        >
-          <Text className="text-white text-base font-semibold">Go to Old Phone Inventory</Text>
-        </Pressable>
+          title="View Old Phone Inventory"
+          variant="primary"
+          size="small"
+          style={{ marginHorizontal: 6 }}
+        />
       </View>
     </ScrollView>
   );
