@@ -7,6 +7,10 @@ import type { Request, Response } from 'express';
 import { prisma } from '../configs/database';
 import { createAdminTask, resolveTaskByRelatedEntity } from '../services/adminTaskService';
 import { logActivity } from '../services/auditService';
+import {
+  normalizeMediaReferenceForStorage,
+  resolveMediaReference,
+} from '../services/supabaseMediaService';
 import { NotificationType } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
@@ -80,8 +84,8 @@ export const addOldPhone = async (req: Request, res: Response): Promise<void> =>
         customerId: customerId ?? undefined,
         accessories: accessories ?? undefined,
         basePrice: basePrice ?? undefined,
-        purchaseReceipt: purchaseReceipt ?? undefined,
-        paymentProof: paymentProof ?? undefined,
+        purchaseReceipt: normalizeMediaReferenceForStorage(purchaseReceipt, 'old-phone-documents'),
+        paymentProof: normalizeMediaReferenceForStorage(paymentProof, 'old-phone-documents'),
         storeId,
         addedById: userId,
         purchaseStatus: PurchaseStatus.PENDING,
@@ -430,8 +434,16 @@ export const updateOldPhone = async (req: Request, res: Response): Promise<void>
     if (customerId !== undefined) newInput.customerId = customerId ?? null;
     if (accessories !== undefined) newInput.accessories = accessories ?? null;
     if (basePrice !== undefined) newInput.basePrice = basePrice ?? null;
-    if (purchaseReceipt !== undefined) newInput.purchaseReceipt = purchaseReceipt ?? null;
-    if (paymentProof !== undefined) newInput.paymentProof = paymentProof ?? null;
+    if (purchaseReceipt !== undefined) {
+      newInput.purchaseReceipt = purchaseReceipt
+        ? normalizeMediaReferenceForStorage(purchaseReceipt, 'old-phone-documents')
+        : null;
+    }
+    if (paymentProof !== undefined) {
+      newInput.paymentProof = paymentProof
+        ? normalizeMediaReferenceForStorage(paymentProof, 'old-phone-documents')
+        : null;
+    }
     if (storeId !== undefined) newInput.storeId = storeId;
     if (comment !== undefined) newInput.comment = comment ?? null;
 
@@ -877,7 +889,17 @@ export const getOldPhoneById = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    res.status(200).json({ message: 'Old phone retrieved successfully', oldPhone });
+    const signedOldPhone = {
+      ...oldPhone,
+      purchaseReceipt: await resolveMediaReference(
+        oldPhone.purchaseReceipt,
+        'old-phone-documents',
+        3600
+      ),
+      paymentProof: await resolveMediaReference(oldPhone.paymentProof, 'old-phone-documents', 3600),
+    };
+
+    res.status(200).json({ message: 'Old phone retrieved successfully', oldPhone: signedOldPhone });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }

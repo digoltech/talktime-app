@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, Pressable } from 'react-native';
-import { Card, Section } from '@/components/ui/Kit';
-import type { OldPhoneFormData } from '@/types/oldPhone.types';
-import { useAuth } from '@/context/AuthContext';
-import { useColorScheme } from 'nativewind';
 import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'nativewind';
+import { View, Text, TextInput, ScrollView, Pressable } from 'react-native';
+
+import { useAuth } from '@/context/AuthContext';
+import { Card, Section } from '@/components/ui/Kit';
+import { notifyError } from '@/lib/toast';
+import { uploadFileToSupabaseStorage, uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
+import type { OldPhoneFormData } from '@/types/oldPhone.types';
 
 /* ---------- helpers & validator (exported) ---------- */
 function isValidIMEI(imei: string) {
@@ -29,17 +32,18 @@ export function validateBasicInfo(v: OldPhoneFormData): string[] {
 
 /* ------------------------------ component ------------------------------ */
 export default function BasicInfoStep({
-  value,
   setField,
+  value,
 }: {
-  value: OldPhoneFormData;
   setField: (k: keyof OldPhoneFormData, v: any) => void;
+  value: OldPhoneFormData;
 }) {
   const { colorScheme } = useColorScheme();
   const ph = colorScheme === 'dark' ? '#9CA3AF' : '#6B7280';
   const { storeId } = useAuth(); // could be number | string | undefined
 
   const [touched, setTouched] = useState<{ [k in keyof OldPhoneFormData]?: boolean }>({});
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   // Ensure storeId is present by default (read-only)
   const effectiveStoreId = value.storeId?.toString() || (storeId ? String(storeId) : '');
@@ -79,36 +83,91 @@ export default function BasicInfoStep({
   }, [touched, value, effectiveStoreId]);
 
   const takePhoto = async (field: keyof OldPhoneFormData, multiple: boolean = false) => {
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 1,
-    });
+    try {
+      setUploadingField(String(field));
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.85,
+      });
 
-    if (!result.canceled) {
-      const uri = result.assets[0].uri;
-      if (multiple) {
-        const current = (value[field] as string[]) || [];
-        setField(field, [...current, uri]);
-      } else {
-        setField(field, uri);
+      if (result.canceled || !result.assets.length) {
+        return;
       }
+
+      if (multiple) {
+        const uploadedUrls = await uploadFilesToSupabaseStorage(
+          result.assets.map(asset => ({
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          })),
+          {
+            bucket: 'old-phone-media',
+            fileNamePrefix: 'old-phone',
+            folder: 'old-phones/photos',
+          },
+        );
+        const current = (value[field] as string[]) || [];
+        setField(field, [...current, ...uploadedUrls]);
+      } else {
+        const isDocumentField = field === 'paymentProof' || field === 'purchaseReceipt';
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: isDocumentField ? 'old-phone-documents' : 'old-phone-media',
+          fileNamePrefix: String(field),
+          folder: isDocumentField ? 'old-phones/documents' : 'old-phones/photos',
+          localUri: result.assets[0].uri,
+          mimeType: result.assets[0].mimeType || 'image/jpeg',
+        });
+        setField(field, uploaded.publicUrl);
+      }
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload image' });
+    } finally {
+      setUploadingField(null);
     }
   };
 
   const pickImage = async (field: keyof OldPhoneFormData, multiple: boolean = false) => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: multiple,
-      quality: 1,
-    });
+    try {
+      setUploadingField(String(field));
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsMultipleSelection: multiple,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.85,
+      });
 
-    if (!result.canceled) {
-      const uris = result.assets.map(a => a.uri);
-      if (multiple) {
-        const current = (value[field] as string[]) || [];
-        setField(field, [...current, ...uris]);
-      } else {
-        setField(field, uris[0]);
+      if (result.canceled || !result.assets.length) {
+        return;
       }
+
+      if (multiple) {
+        const uploadedUrls = await uploadFilesToSupabaseStorage(
+          result.assets.map(asset => ({
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          })),
+          {
+            bucket: 'old-phone-media',
+            fileNamePrefix: 'old-phone',
+            folder: 'old-phones/photos',
+          },
+        );
+        const current = (value[field] as string[]) || [];
+        setField(field, [...current, ...uploadedUrls]);
+      } else {
+        const isDocumentField = field === 'paymentProof' || field === 'purchaseReceipt';
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: isDocumentField ? 'old-phone-documents' : 'old-phone-media',
+          fileNamePrefix: String(field),
+          folder: isDocumentField ? 'old-phones/documents' : 'old-phones/photos',
+          localUri: result.assets[0].uri,
+          mimeType: result.assets[0].mimeType || 'image/jpeg',
+        });
+        setField(field, uploaded.publicUrl);
+      }
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload image' });
+    } finally {
+      setUploadingField(null);
     }
   };
 
@@ -229,15 +288,21 @@ export default function BasicInfoStep({
             </Text>
             <Pressable
               onPress={() => takePhoto('paymentProof')}
+              disabled={uploadingField === 'paymentProof'}
               className="h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center mb-2"
             >
-              <Text className="text-blue-800 dark:text-blue-100 font-medium">Take Photo</Text>
+              <Text className="text-blue-800 dark:text-blue-100 font-medium">
+                {uploadingField === 'paymentProof' ? 'Uploading...' : 'Take Photo'}
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => pickImage('paymentProof')}
+              disabled={uploadingField === 'paymentProof'}
               className="h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
             >
-              <Text className="text-green-800 dark:text-green-100 font-medium">Upload from Gallery</Text>
+              <Text className="text-green-800 dark:text-green-100 font-medium">
+                {uploadingField === 'paymentProof' ? 'Uploading...' : 'Upload from Gallery'}
+              </Text>
             </Pressable>
             {value.paymentProof && (
               <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">Image selected</Text>
@@ -249,20 +314,24 @@ export default function BasicInfoStep({
           <View className="flex flex-row justify-between mb-6">
             <Pressable
               onPress={() => takePhoto('photos', true)}
+              disabled={uploadingField === 'photos'}
               className="w-24 h-12 bg-blue-600 rounded-xl justify-center items-center mb-2"
             >
-              <Text className="text-white font-bold">Take Photo</Text>
+              <Text className="text-white font-bold">
+                {uploadingField === 'photos' ? 'Uploading...' : 'Take Photo'}
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => pickImage('photos', true)}
+              disabled={uploadingField === 'photos'}
               className="w-48 h-12 bg-green-600 rounded-xl justify-center items-center"
             >
-              <Text className="text-white font-bold">Upload from Gallery</Text>
+              <Text className="text-white font-bold">
+                {uploadingField === 'photos' ? 'Uploading...' : 'Upload from Gallery'}
+              </Text>
             </Pressable>
             {value.photos?.length > 0 && (
-              <Text className="text-xs text-gray-500 mt-2">
-                {value.photos.length} images selected
-              </Text>
+              <Text className="text-xs text-gray-500 mt-2">{value.photos.length} images selected</Text>
             )}
           </View>
         </Section>

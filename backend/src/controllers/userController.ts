@@ -4,8 +4,14 @@ import bcrypt from 'bcrypt';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
-import { buildExportPayload } from '../utils/exportFile';
+import {
+  normalizeMediaReferenceArrayForStorage,
+  normalizeMediaReferenceForStorage,
+  resolveMediaReference,
+  resolveMediaReferenceArray,
+} from '../services/supabaseMediaService';
 import { NotificationType } from '../utils/constants';
+import { buildExportPayload } from '../utils/exportFile';
 import { notify } from '../workers/notifications/notificationFactory';
 
 const canStoreManagerAccessUser = (requestUser: Request['user'], targetStoreId: number | null | undefined) =>
@@ -78,8 +84,8 @@ export const addUser = async (req: Request, res: Response): Promise<void> => {
         aadharNumber: aadharNumber || undefined,
         panCardNumber: panCardNumber || undefined,
         profilePicture: profilePicture || undefined,
-        panCardImage: panCardImage || undefined,
-        aadharImage: aadharImage || undefined,
+        panCardImage: normalizeMediaReferenceForStorage(panCardImage, 'user-identity-documents'),
+        aadharImage: normalizeMediaReferenceArrayForStorage(aadharImage, 'user-identity-documents'),
         dateOfBirth: dateOfBirth || undefined,
       },
     });
@@ -172,9 +178,15 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
         profilePicture: profilePicture || undefined,
         dateOfBirth: dateOfBirth || undefined,
         aadharNumber: aadharNumber || undefined,
-        aadharImage: aadharImage || undefined,
+        aadharImage:
+          aadharImage !== undefined
+            ? normalizeMediaReferenceArrayForStorage(aadharImage, 'user-identity-documents')
+            : undefined,
         panCardNumber: panCardNumber || undefined,
-        panCardImage: panCardImage || undefined,
+        panCardImage:
+          panCardImage !== undefined
+            ? normalizeMediaReferenceForStorage(panCardImage, 'user-identity-documents')
+            : undefined,
         isActive: isActive !== undefined ? isActive : undefined,
       },
     });
@@ -553,7 +565,13 @@ export const getUserById = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.status(200).json({ user, message: 'User retrieved successfully' });
+    const signedUser = {
+      ...user,
+      aadharImage: await resolveMediaReferenceArray(user.aadharImage, 'user-identity-documents', 3600),
+      panCardImage: await resolveMediaReference(user.panCardImage, 'user-identity-documents', 3600),
+    };
+
+    res.status(200).json({ user: signedUser, message: 'User retrieved successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
   }

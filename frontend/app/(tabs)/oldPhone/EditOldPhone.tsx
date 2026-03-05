@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, Text, ActivityIndicator, ScrollView, Pressable, TextInput, Modal, Image } from 'react-native';
+import { View, Text, ScrollView, Pressable, TextInput, Modal, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as z from 'zod';
@@ -10,6 +10,7 @@ import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import OldPhoneImageField from '@/components/oldPhone/OldPhoneImageField';
 
@@ -268,7 +269,6 @@ export default function EditOldPhoneProfile() {
   const [pricingModalVisible, setPricingModalVisible] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken } = useAuth();
@@ -346,10 +346,20 @@ export default function EditOldPhoneProfile() {
         });
 
     if (!result.canceled) {
-      const photoUris = result.assets.map(asset => asset.uri);
+      const uploadedUrls = await uploadFilesToSupabaseStorage(
+        result.assets.map(asset => ({
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+        })),
+        {
+          bucket: 'old-phone-media',
+          fileNamePrefix: 'old-phone',
+          folder: 'old-phones/photos',
+        },
+      );
       setFormData(prev => ({
         ...prev,
-        photos: fromCamera ? [...(prev.photos || []), photoUris[0]] : [...(prev.photos || []), ...photoUris],
+        photos: [...(prev.photos || []), ...uploadedUrls],
       }));
     }
   };
@@ -505,8 +515,6 @@ export default function EditOldPhoneProfile() {
 
   if (loading) return <DetailSkeleton />;
 
-
-
   if (!phone) {
     return null;
   }
@@ -515,7 +523,6 @@ export default function EditOldPhoneProfile() {
     <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900" contentContainerStyle={{ paddingBottom: 20 }}>
       <SafeAreaView className="flex-1">
         <View className="relative bg-gradient-to-b from-purple-100 to-transparent dark:from-purple-900/30 px-6 pt-4 pb-4">
-        
           <View className="items-center">
             <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-0 text-center">
               {phone.brand} {phone.model}
@@ -669,7 +676,7 @@ export default function EditOldPhoneProfile() {
               <OldPhoneImageField
                 label="Purchase Receipt"
                 value={typeof formData.purchaseReceipt === 'string' ? formData.purchaseReceipt : undefined}
-                onChange={(uri) => setFormData(prev => ({ ...prev, purchaseReceipt: uri }))}
+                onChange={uri => setFormData(prev => ({ ...prev, purchaseReceipt: uri }))}
                 onClear={() => clearDocument('purchaseReceipt')}
               />
             </View>
@@ -677,7 +684,7 @@ export default function EditOldPhoneProfile() {
               <OldPhoneImageField
                 label="Payment Proof"
                 value={typeof formData.paymentProof === 'string' ? formData.paymentProof : undefined}
-                onChange={(uri) => setFormData(prev => ({ ...prev, paymentProof: uri }))}
+                onChange={uri => setFormData(prev => ({ ...prev, paymentProof: uri }))}
                 onClear={() => clearDocument('paymentProof')}
               />
             </View>
@@ -711,7 +718,12 @@ export default function EditOldPhoneProfile() {
           onSave={handlePricingSave}
           saving={saving}
         />
-        <Modal visible={!!previewImageUri} transparent animationType="fade" onRequestClose={() => setPreviewImageUri(null)}>
+        <Modal
+          visible={!!previewImageUri}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPreviewImageUri(null)}
+        >
           <Pressable
             className="flex-1 bg-black/90 items-center justify-center px-4"
             onPress={() => setPreviewImageUri(null)}

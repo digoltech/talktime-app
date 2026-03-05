@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
@@ -28,6 +30,7 @@ export default function TemplateAddScreen() {
   const [displayName, setDisplayName] = useState('');
   const [body, setBody] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'PREAPPROVED' | 'CUSTOM'>('PREAPPROVED');
   const [errors, setErrors] = useState<{ body?: string; displayName?: string; imageUrl?: string; name?: string }>({});
@@ -114,6 +117,40 @@ export default function TemplateAddScreen() {
     }
   };
 
+  const uploadPickedImage = async (fromCamera: boolean) => {
+    try {
+      setUploadingImage(true);
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 })
+        : await ImagePicker.launchImageLibraryAsync({
+            allowsMultipleSelection: false,
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.85,
+          });
+
+      if (result.canceled || !result.assets[0]) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const uploaded = await uploadFileToSupabaseStorage({
+        bucket: 'template-media',
+        fileNamePrefix: 'template',
+        folder: 'crm/templates',
+        localUri: asset.uri,
+        mimeType: asset.mimeType || 'image/jpeg',
+      });
+
+      setImageUrl(uploaded.publicUrl);
+      setErrors(prev => ({ ...prev, imageUrl: undefined }));
+      notifySuccess('Template image uploaded');
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload image' });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
@@ -127,6 +164,26 @@ export default function TemplateAddScreen() {
           <Text className="text-xs text-gray-500 dark:text-gray-400">
             Use lowercase underscores for internal name to pass WhatsApp naming rules.
           </Text>
+          <View className="mt-4 flex-row">
+            <Pressable
+              onPress={() => void uploadPickedImage(true)}
+              disabled={uploadingImage}
+              className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
+            >
+              <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
+                {uploadingImage ? 'Uploading...' : 'Take Photo'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void uploadPickedImage(false)}
+              disabled={uploadingImage}
+              className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
+            >
+              <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {uploadingImage ? 'Uploading...' : 'Upload Image'}
+              </Text>
+            </Pressable>
+          </View>
           <TextInput
             value={imageUrl}
             onChangeText={text => {
@@ -137,7 +194,9 @@ export default function TemplateAddScreen() {
             placeholderTextColor="#9CA3AF"
             autoCapitalize="none"
             autoCorrect={false}
-            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
+              errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+            }`}
           />
           {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
           {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (
@@ -150,20 +209,28 @@ export default function TemplateAddScreen() {
         <View className="mb-4 flex-row rounded-2xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
           <Pressable
             onPress={() => setMode('PREAPPROVED')}
-            className={`mr-2 flex-1 rounded-xl px-3 py-3 ${mode === 'PREAPPROVED' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
+            className={`mr-2 flex-1 rounded-xl px-3 py-3 ${
+              mode === 'PREAPPROVED' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'
+            }`}
           >
             <Text
-              className={`text-center text-sm font-semibold ${mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}
+              className={`text-center text-sm font-semibold ${
+                mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'
+              }`}
             >
               Preapproved Templates
             </Text>
           </Pressable>
           <Pressable
             onPress={() => setMode('CUSTOM')}
-            className={`flex-1 rounded-xl px-3 py-3 ${mode === 'CUSTOM' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'}`}
+            className={`flex-1 rounded-xl px-3 py-3 ${
+              mode === 'CUSTOM' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'
+            }`}
           >
             <Text
-              className={`text-center text-sm font-semibold ${mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}
+              className={`text-center text-sm font-semibold ${
+                mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'
+              }`}
             >
               Custom Templates
             </Text>
@@ -212,7 +279,9 @@ export default function TemplateAddScreen() {
                 }}
                 placeholder="name (lowercase_with_underscores)"
                 placeholderTextColor="#9CA3AF"
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.name ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
+                  errors.name ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+                }`}
               />
               {!!errors.name && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.name}</Text>}
               <TextInput
@@ -223,7 +292,9 @@ export default function TemplateAddScreen() {
                 }}
                 placeholder="Display name"
                 placeholderTextColor="#9CA3AF"
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.displayName ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
+                  errors.displayName ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+                }`}
               />
               {!!errors.displayName && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.displayName}</Text>}
               <TextInput
@@ -235,7 +306,9 @@ export default function TemplateAddScreen() {
                 placeholder="Body content"
                 placeholderTextColor="#9CA3AF"
                 multiline
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.body ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${
+                  errors.body ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+                }`}
               />
               {!!errors.body && <Text className="text-xs text-rose-500 mt-1">{errors.body}</Text>}
             </View>

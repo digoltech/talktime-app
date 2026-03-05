@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import campaignsService from '@/services/crm/campaigns.service';
 import templatesService from '@/services/crm/templates.service';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
@@ -33,6 +35,7 @@ export default function CampaignAddScreen() {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [creating, setCreating] = useState(false);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [errors, setErrors] = useState<{ imageUrl?: string; message?: string; title?: string }>({});
@@ -47,7 +50,9 @@ export default function CampaignAddScreen() {
     const labels: string[] = [];
     const labelToId = new Map<string, number>();
     templates.forEach(template => {
-      const label = `${template.displayName} [#${template.id}]${template.whatsappStatus === 'APPROVED' ? ' (Preapproved)' : ' (Custom)'}`;
+      const label = `${template.displayName} [#${template.id}]${
+        template.whatsappStatus === 'APPROVED' ? ' (Preapproved)' : ' (Custom)'
+      }`;
       labels.push(label);
       labelToId.set(label, template.id);
     });
@@ -135,6 +140,40 @@ export default function CampaignAddScreen() {
     }
   };
 
+  const uploadPickedImage = async (fromCamera: boolean) => {
+    try {
+      setUploadingImage(true);
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 })
+        : await ImagePicker.launchImageLibraryAsync({
+            allowsMultipleSelection: false,
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.85,
+          });
+
+      if (result.canceled || !result.assets[0]) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const uploaded = await uploadFileToSupabaseStorage({
+        bucket: 'campaign-media',
+        fileNamePrefix: 'campaign',
+        folder: 'crm/campaigns',
+        localUri: asset.uri,
+        mimeType: asset.mimeType || 'image/jpeg',
+      });
+
+      setImageUrl(uploaded.publicUrl);
+      setErrors(prev => ({ ...prev, imageUrl: undefined }));
+      notifySuccess('Campaign image uploaded');
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload image' });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const previewFilter = async (filter: CampaignFilter) => {
     if (!accessToken) return;
     try {
@@ -197,7 +236,9 @@ export default function CampaignAddScreen() {
             }}
             placeholder="Campaign title"
             placeholderTextColor="#9CA3AF"
-            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.title ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
+              errors.title ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+            }`}
           />
           {!!errors.title && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.title}</Text>}
           <TextInput
@@ -210,9 +251,31 @@ export default function CampaignAddScreen() {
             placeholder="Campaign message"
             placeholderTextColor="#9CA3AF"
             multiline
-            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${
+              errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+            }`}
           />
           {!!errors.message && <Text className="text-xs text-rose-500 mt-1">{errors.message}</Text>}
+          <View className="mt-4 flex-row">
+            <Pressable
+              onPress={() => void uploadPickedImage(true)}
+              disabled={uploadingImage}
+              className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
+            >
+              <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
+                {uploadingImage ? 'Uploading...' : 'Take Photo'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void uploadPickedImage(false)}
+              disabled={uploadingImage}
+              className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
+            >
+              <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {uploadingImage ? 'Uploading...' : 'Upload Image'}
+              </Text>
+            </Pressable>
+          </View>
           <TextInput
             value={imageUrl}
             onChangeText={text => {
@@ -223,7 +286,9 @@ export default function CampaignAddScreen() {
             placeholderTextColor="#9CA3AF"
             autoCapitalize="none"
             autoCorrect={false}
-            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
+              errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
+            }`}
           />
           {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
           {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (

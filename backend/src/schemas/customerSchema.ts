@@ -2,6 +2,15 @@ import { z } from 'zod';
 
 import { CustomerRole, PreferredPaymentMethod } from '../utils/constants';
 
+const mediaPathRegex = /^[a-zA-Z0-9/_\-.]+$/;
+const mediaReferenceSchema = z.union([
+  z.string().url('Invalid media URL'),
+  z
+    .string()
+    .regex(mediaPathRegex, 'Invalid media object path')
+    .min(3, 'Media object path is too short'),
+]);
+
 export const createCustomerBodySchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
   phoneNumber: z.string().regex(/^\d{10}$/, 'Phone number must be a 10-digit number'),
@@ -31,6 +40,10 @@ export const createCustomerBodySchema = z.object({
     ])
     .optional(),
   preferredPaymentBank: z.string().max(100, 'Bank name is too long').optional(),
+  aadharCardNumber: z.string().max(20, 'Aadhar number is too long').optional(),
+  panCardNumber: z.string().max(20, 'PAN number is too long').optional(),
+  aadharCardImageUrl: z.array(mediaReferenceSchema).max(3).optional(),
+  panCardImageUrl: z.array(mediaReferenceSchema).max(3).optional(),
 });
 
 export const updateCustomerBodySchema = z.object({
@@ -67,6 +80,14 @@ export const updateCustomerBodySchema = z.object({
     .nullable()
     .optional(),
   preferredPaymentBank: z.string().max(100, 'Bank name is too long').nullable().optional(),
+  aadharCardNumber: z.string().max(20, 'Aadhar number is too long').nullable().optional(),
+  panCardNumber: z.string().max(20, 'PAN number is too long').nullable().optional(),
+  aadharCardImageUrl: z
+    .array(mediaReferenceSchema)
+    .max(3)
+    .nullable()
+    .optional(),
+  panCardImageUrl: z.array(mediaReferenceSchema).max(3).nullable().optional(),
 });
 
 export const customerParamsSchema = z.object({
@@ -98,7 +119,9 @@ export const getCustomersQuerySchema = z.object({
     .string()
     .optional()
     .transform((val) => (val ? parseInt(val, 10) : undefined))
-    .refine((val) => val === undefined || val >= 1, { message: 'Inactive days must be at least 1' }),
+    .refine((val) => val === undefined || val >= 1, {
+      message: 'Inactive days must be at least 1',
+    }),
 });
 
 export const exportCustomersSchema = z.object({

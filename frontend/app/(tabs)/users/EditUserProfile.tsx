@@ -1,11 +1,10 @@
 import { useColorScheme } from 'nativewind';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
-import { notifyError, notifySuccess } from '@/lib/toast';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { View, Text, Pressable, ScrollView, Image } from 'react-native';
 
 import type { UserForm } from '@/types/user.types';
 
@@ -13,7 +12,10 @@ import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import { StoreSelector } from '@/components/common/StoreSelector';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
 const EditUserProfile = () => {
@@ -24,12 +26,16 @@ const EditUserProfile = () => {
   const isDark = colorScheme === 'dark';
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState<UserForm>({
+    aadharImage: [],
+    aadharNumber: '',
     address: '',
     city: '',
     dateOfBirth: '',
     email: '',
     isActive: true,
     name: '',
+    panCardImage: '',
+    panCardNumber: '',
     phoneNumber: '',
     pinCode: '',
     profilePicture: '',
@@ -37,14 +43,11 @@ const EditUserProfile = () => {
     state: '',
     storeId: null,
     storeName: '',
-    aadharImage: [],
-    aadharNumber: '',
-    panCardImage: '',
-    panCardNumber: '',
   });
   const [initialFormData, setInitialFormData] = useState<UserForm | null>(null);
   const [error, setError] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
+  const [uploadingField, setUploadingField] = useState<'aadhar' | 'pan' | 'profile' | null>(null);
   const isStoreManager = role === 'STORE_MANAGER';
 
   useEffect(() => {
@@ -56,12 +59,16 @@ const EditUserProfile = () => {
         });
         const user = response.data.user;
         const nextFormData = {
+          aadharImage: user?.aadharImage || [],
+          aadharNumber: user?.aadharNumber || '',
           address: user.address || '',
           city: user.city || '',
           dateOfBirth: user.dateOfBirth || '',
           email: user.email || '',
           isActive: user.isActive,
           name: user.name || '',
+          panCardImage: user?.panCardImage || '',
+          panCardNumber: user?.panCardNumber || '',
           phoneNumber: user.phoneNumber || '',
           pinCode: user.pinCode || '',
           profilePicture: user.profilePicture || '',
@@ -69,14 +76,10 @@ const EditUserProfile = () => {
           state: user.state || '',
           storeId: user.storeId?.toString() || null,
           storeName: user.store?.name || '',
-          aadharNumber: user?.aadharNumber || '',
-          aadharImage: user?.aadharImage || [],
-          panCardImage: user?.panCardImage || '',
-          panCardNumber: user?.panCardNumber || '',
         };
         setFormData(nextFormData);
         setInitialFormData(nextFormData);
-      } catch (err) {
+      } catch {
         notifyError('Failed to fetch user', { title: 'Error' });
       } finally {
         setLoading(false);
@@ -90,13 +93,73 @@ const EditUserProfile = () => {
     setFormData(prev => ({ ...prev, [key]: value }));
   };
 
+  const uploadPickedImage = async (field: 'aadhar' | 'pan' | 'profile', fromCamera = false) => {
+    try {
+      setUploadingField(field);
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.85,
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            allowsMultipleSelection: field === 'aadhar',
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.85,
+          });
+
+      if (result.canceled || !result.assets.length) {
+        return;
+      }
+
+      if (field === 'aadhar') {
+        const uploadedUrls = await Promise.all(
+          result.assets.slice(0, 2).map(asset =>
+            uploadFileToSupabaseStorage({
+              bucket: 'user-identity-documents',
+              fileNamePrefix: 'aadhar',
+              folder: 'users/aadhar',
+              localUri: asset.uri,
+              mimeType: asset.mimeType || 'image/jpeg',
+            }),
+          ),
+        );
+        handleChange(
+          'aadharImage',
+          uploadedUrls.map(item => item.publicUrl),
+        );
+      } else if (field === 'pan') {
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: 'user-identity-documents',
+          fileNamePrefix: 'pan',
+          folder: 'users/pan',
+          localUri: result.assets[0].uri,
+          mimeType: result.assets[0].mimeType || 'image/jpeg',
+        });
+        handleChange('panCardImage', uploaded.publicUrl);
+      } else {
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: 'user-profile-media',
+          fileNamePrefix: 'profile',
+          folder: 'users/profile-pictures',
+          localUri: result.assets[0].uri,
+          mimeType: result.assets[0].mimeType || 'image/jpeg',
+        });
+        handleChange('profilePicture', uploaded.publicUrl);
+      }
+    } catch (uploadError) {
+      notifyError(uploadError, { title: 'Failed to upload image' });
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
   const handleSubmit = async () => {
     try {
       const payload = Object.fromEntries(
         Object.entries({
-          address: formData.address || undefined,
           aadharImage: formData.aadharImage?.length ? formData.aadharImage : undefined,
           aadharNumber: formData.aadharNumber || undefined,
+          address: formData.address || undefined,
           city: formData.city || undefined,
           dateOfBirth: formData.dateOfBirth || undefined,
           email: formData.email || undefined,
@@ -108,8 +171,13 @@ const EditUserProfile = () => {
           profilePicture: formData.profilePicture || undefined,
           role: isStoreManager ? undefined : formData.role,
           state: formData.state || undefined,
-          storeId:
-            isStoreManager ? undefined : formData.storeId ? Number(formData.storeId) : formData.storeId === null ? null : undefined,
+          storeId: isStoreManager
+            ? undefined
+            : formData.storeId
+              ? Number(formData.storeId)
+              : formData.storeId === null
+                ? null
+                : undefined,
         }).filter(([key, value]) => {
           if (value === undefined) return false;
           const initialValue = initialFormData?.[key as keyof UserForm];
@@ -126,13 +194,9 @@ const EditUserProfile = () => {
         return;
       }
 
-      const response = await api.put(
-        `/users/${id}`,
-        payload,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        },
-      );
+      const response = await api.put(`/users/${id}`, payload, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
       notifySuccess('Success', response.data.message);
       router.back();
     } catch (err: any) {
@@ -148,14 +212,14 @@ const EditUserProfile = () => {
       });
       notifySuccess('Success', response.data.message);
       router.replace('/(tabs)/users');
-    } catch (err: any) {
+    } catch {
       notifyError('Failed to delete user', { title: 'Error' });
     }
   };
 
   const handleReactivate = async () => {
     try {
-      const response = await api.put(
+      await api.put(
         `/users/reactivate/${id}`,
         {},
         {
@@ -165,7 +229,7 @@ const EditUserProfile = () => {
       notifySuccess('Success', 'User reactivated');
       setFormData(prev => ({ ...prev, isActive: true }));
       router.replace('/(tabs)/users');
-    } catch (err: any) {
+    } catch {
       notifyError('Failed to reactivate user', { title: 'Error' });
     }
   };
@@ -177,8 +241,6 @@ const EditUserProfile = () => {
   };
 
   if (loading) return <DetailSkeleton />;
-
-
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -232,11 +294,35 @@ const EditUserProfile = () => {
             value={formData.dateOfBirth}
             onChangeText={text => handleChange('dateOfBirth', text)}
           />
-          <InputField
-            placeholder="Profile Picture URL"
-            value={formData.profilePicture}
-            onChangeText={text => handleChange('profilePicture', text)}
-          />
+          <View className="mb-4">
+            <Text className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Profile Picture</Text>
+            <View className="flex-row">
+              <Pressable
+                onPress={() => void uploadPickedImage('profile', true)}
+                disabled={uploadingField === 'profile'}
+                className="mr-2 flex-1 rounded-xl bg-sky-100 px-3 py-3 dark:bg-sky-900/30"
+              >
+                <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
+                  {uploadingField === 'profile' ? 'Uploading...' : 'Take Photo'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void uploadPickedImage('profile')}
+                disabled={uploadingField === 'profile'}
+                className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
+              >
+                <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {uploadingField === 'profile' ? 'Uploading...' : 'Upload'}
+                </Text>
+              </Pressable>
+            </View>
+            {!!formData.profilePicture && (
+              <Image
+                source={{ uri: formData.profilePicture }}
+                style={{ borderRadius: 12, height: 72, marginTop: 10, width: 72 }}
+              />
+            )}
+          </View>
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Role & Assignment</Text>
           {isStoreManager ? (
             <View className="mb-6">
@@ -290,26 +376,54 @@ const EditUserProfile = () => {
             value={formData.aadharNumber}
             onChangeText={text => handleChange('aadharNumber', text)}
           />
-          <InputField
-            placeholder="Aadhar Image URL"
-            value={(formData.aadharImage || []).join(', ')}
-            onChangeText={text =>
-              handleChange(
-                'aadharImage',
-                text.split(',').map(t => t.trim()),
-              )
-            }
-          />
+          <View className="mb-4">
+            <View className="flex-row">
+              <Pressable
+                onPress={() => void uploadPickedImage('aadhar')}
+                disabled={uploadingField === 'aadhar'}
+                className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
+              >
+                <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {uploadingField === 'aadhar' ? 'Uploading...' : 'Upload Aadhar Image(s)'}
+                </Text>
+              </Pressable>
+            </View>
+            {!!formData.aadharImage?.length && (
+              <View className="mt-2 flex-row">
+                {formData.aadharImage.map((uri, index) => (
+                  <Image
+                    key={`${uri}-${index}`}
+                    source={{ uri }}
+                    style={{ borderRadius: 10, height: 60, marginRight: 8, width: 60 }}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
           <InputField
             placeholder="PAN Card Number"
             value={formData.panCardNumber || ''}
             onChangeText={text => handleChange('panCardNumber', text)}
           />
-          <InputField
-            placeholder="PAN Card Image URL"
-            value={formData.panCardImage}
-            onChangeText={text => handleChange('panCardImage', text)}
-          />
+          <View className="mb-4">
+            <View className="flex-row">
+              <Pressable
+                onPress={() => void uploadPickedImage('pan')}
+                disabled={uploadingField === 'pan'}
+                className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
+              >
+                <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {uploadingField === 'pan' ? 'Uploading...' : 'Upload PAN Image'}
+                </Text>
+              </Pressable>
+            </View>
+            {!!formData.panCardImage && (
+              <Image
+                source={{ uri: formData.panCardImage }}
+                style={{ borderRadius: 10, height: 60, marginTop: 8, width: 60 }}
+              />
+            )}
+          </View>
           <Text className="text-xl font-semibold text-gray-900 dark:text-white mb-5 mt-8">Address Information</Text>
           <InputField
             placeholder="Street Address"

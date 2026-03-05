@@ -3,6 +3,13 @@ import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { recomputeScoresForCustomer } from '../services/crm/leadScoringService';
+import {
+  normalizeMediaReferenceArrayForStorage,
+  normalizeMediaReferenceForStorage,
+  resolveMediaReference,
+  resolveMediaReferenceArray,
+} from '../services/supabaseMediaService';
 import {
   successResponse,
   createdResponse,
@@ -13,7 +20,6 @@ import {
 import { CustomerRole } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
-import { recomputeScoresForCustomer } from '../services/crm/leadScoringService';
 
 const isPreferredPaymentColumnMissing = (error: unknown): boolean => {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -41,7 +47,37 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
       role,
       preferredPaymentMethod,
       preferredPaymentBank,
+      aadharCardNumber,
+      panCardNumber,
+      aadharCardImageUrl,
+      panCardImageUrl,
     } = req.body;
+
+    const normalizedAadharCardImage = normalizeMediaReferenceArrayForStorage(
+      aadharCardImageUrl,
+      'customer-identity-documents'
+    );
+    const normalizedPanCardImage = normalizeMediaReferenceArrayForStorage(
+      panCardImageUrl,
+      'customer-identity-documents'
+    );
+
+    const identityPayload =
+      aadharCardNumber || panCardNumber || aadharCardImageUrl?.length || panCardImageUrl?.length
+        ? {
+            identity: {
+              create: {
+                aadharNumber: aadharCardNumber || undefined,
+                aadharImage: normalizedAadharCardImage,
+                panCardImage: normalizeMediaReferenceForStorage(
+                  normalizedPanCardImage?.[0],
+                  'customer-identity-documents'
+                ),
+                panCardNumber: panCardNumber || undefined,
+              },
+            },
+          }
+        : {};
 
     let customer;
     try {
@@ -59,6 +95,7 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
           role: role || CustomerRole.CUSTOMER,
           preferredPaymentMethod,
           preferredPaymentBank,
+          ...identityPayload,
         } as any,
         select: {
           id: true,
@@ -72,6 +109,14 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
           district: true,
           city: true,
           role: true,
+          identity: {
+            select: {
+              aadharImage: true,
+              aadharNumber: true,
+              panCardImage: true,
+              panCardNumber: true,
+            },
+          },
         } as any,
       });
     } catch (error) {
@@ -88,6 +133,7 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
           state,
           country,
           role: role || CustomerRole.CUSTOMER,
+          ...identityPayload,
         },
         select: {
           id: true,
@@ -99,11 +145,39 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
           district: true,
           city: true,
           role: true,
+          identity: {
+            select: {
+              aadharImage: true,
+              aadharNumber: true,
+              panCardImage: true,
+              panCardNumber: true,
+            },
+          },
         },
       });
     }
 
-    createdResponse(res, customer, 'Customer created successfully');
+    const customerIdentity = (customer as any)?.identity;
+    const signedCustomer = customerIdentity
+      ? {
+          ...customer,
+          identity: {
+            ...customerIdentity,
+            aadharImage: await resolveMediaReferenceArray(
+              customerIdentity.aadharImage,
+              'customer-identity-documents',
+              3600
+            ),
+            panCardImage: await resolveMediaReference(
+              customerIdentity.panCardImage,
+              'customer-identity-documents',
+              3600
+            ),
+          },
+        }
+      : customer;
+
+    createdResponse(res, signedCustomer, 'Customer created successfully');
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
@@ -125,9 +199,27 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
       role,
       preferredPaymentMethod,
       preferredPaymentBank,
+      aadharCardNumber,
+      panCardNumber,
+      aadharCardImageUrl,
+      panCardImageUrl,
     } = req.body;
 
-    const customer = await prisma.customer.findUnique({ where: { id: Number(id) } });
+    const normalizedAadharCardImage = normalizeMediaReferenceArrayForStorage(
+      aadharCardImageUrl,
+      'customer-identity-documents'
+    );
+    const normalizedPanCardImage = normalizeMediaReferenceArrayForStorage(
+      panCardImageUrl,
+      'customer-identity-documents'
+    );
+
+    const customer = await prisma.customer.findUnique({
+      where: { id: Number(id) },
+      include: {
+        identity: true,
+      },
+    });
     if (!customer) {
       notFoundResponse(res, 'Customer not found');
       return;
@@ -146,9 +238,12 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
       role: customer.role,
       preferredPaymentMethod: customer.preferredPaymentMethod,
       preferredPaymentBank: (customer as any).preferredPaymentBank,
+      aadharCardNumber: customer.identity?.aadharNumber,
+      panCardNumber: customer.identity?.panCardNumber,
+      aadharCardImageUrl: customer.identity?.aadharImage,
+      panCardImageUrl: customer.identity?.panCardImage ? [customer.identity.panCardImage] : [],
     };
 
-     
     const newInput: Record<string, any> = {
       name,
       phoneNumber,
@@ -162,6 +257,10 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
       role,
       preferredPaymentMethod,
       preferredPaymentBank,
+      aadharCardNumber,
+      panCardNumber,
+      aadharCardImageUrl,
+      panCardImageUrl,
     };
 
     const updatedFields = getUpdatedFields(originalInput, newInput);
@@ -183,12 +282,57 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
           role,
           preferredPaymentMethod,
           preferredPaymentBank,
+          ...(aadharCardNumber !== undefined ||
+          panCardNumber !== undefined ||
+          aadharCardImageUrl !== undefined ||
+          panCardImageUrl !== undefined
+            ? {
+                identity: {
+                  upsert: {
+                    create: {
+                      aadharNumber: aadharCardNumber || undefined,
+                      aadharImage: normalizedAadharCardImage,
+                      panCardImage: normalizeMediaReferenceForStorage(
+                        normalizedPanCardImage?.[0],
+                        'customer-identity-documents'
+                      ),
+                      panCardNumber: panCardNumber || undefined,
+                    },
+                    update: {
+                      ...(aadharCardNumber !== undefined && {
+                        aadharNumber: aadharCardNumber || null,
+                      }),
+                      ...(panCardNumber !== undefined && { panCardNumber: panCardNumber || null }),
+                      ...(aadharCardImageUrl !== undefined && {
+                        aadharImage: normalizedAadharCardImage,
+                      }),
+                      ...(panCardImageUrl !== undefined && {
+                        panCardImage: normalizedPanCardImage.length
+                          ? normalizeMediaReferenceForStorage(
+                              normalizedPanCardImage[0],
+                              'customer-identity-documents'
+                            )
+                          : null,
+                      }),
+                    },
+                  },
+                },
+              }
+            : {}),
         } as any,
         select: {
           id: true,
           name: true,
           preferredPaymentMethod: true,
           preferredPaymentBank: true,
+          identity: {
+            select: {
+              aadharImage: true,
+              aadharNumber: true,
+              panCardImage: true,
+              panCardNumber: true,
+            },
+          },
         } as any,
       });
     } catch (error) {
@@ -206,21 +350,86 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
           state,
           country,
           role,
+          ...(aadharCardNumber !== undefined ||
+          panCardNumber !== undefined ||
+          aadharCardImageUrl !== undefined ||
+          panCardImageUrl !== undefined
+            ? {
+                identity: {
+                  upsert: {
+                    create: {
+                      aadharNumber: aadharCardNumber || undefined,
+                      aadharImage: normalizedAadharCardImage,
+                      panCardImage: normalizeMediaReferenceForStorage(
+                        normalizedPanCardImage?.[0],
+                        'customer-identity-documents'
+                      ),
+                      panCardNumber: panCardNumber || undefined,
+                    },
+                    update: {
+                      ...(aadharCardNumber !== undefined && {
+                        aadharNumber: aadharCardNumber || null,
+                      }),
+                      ...(panCardNumber !== undefined && { panCardNumber: panCardNumber || null }),
+                      ...(aadharCardImageUrl !== undefined && {
+                        aadharImage: normalizedAadharCardImage,
+                      }),
+                      ...(panCardImageUrl !== undefined && {
+                        panCardImage: normalizedPanCardImage.length
+                          ? normalizeMediaReferenceForStorage(
+                              normalizedPanCardImage[0],
+                              'customer-identity-documents'
+                            )
+                          : null,
+                      }),
+                    },
+                  },
+                },
+              }
+            : {}),
         },
         select: {
           id: true,
           name: true,
+          identity: {
+            select: {
+              aadharImage: true,
+              aadharNumber: true,
+              panCardImage: true,
+              panCardNumber: true,
+            },
+          },
         },
       });
     }
 
-    successResponse(res, { customer: updatedCustomer, updatedFields }, 'Customer updated successfully');
+    const updatedCustomerIdentity = (updatedCustomer as any)?.identity;
+    const signedUpdatedCustomer = updatedCustomerIdentity
+      ? {
+          ...updatedCustomer,
+          identity: {
+            ...updatedCustomerIdentity,
+            aadharImage: await resolveMediaReferenceArray(
+              updatedCustomerIdentity.aadharImage,
+              'customer-identity-documents',
+              3600
+            ),
+            panCardImage: await resolveMediaReference(
+              updatedCustomerIdentity.panCardImage,
+              'customer-identity-documents',
+              3600
+            ),
+          },
+        }
+      : updatedCustomer;
+
+    successResponse(res, { customer: signedUpdatedCustomer, updatedFields }, 'Customer updated successfully');
 
     if (updatedFields.preferredPaymentMethod || updatedFields.preferredPaymentBank) {
       await recomputeScoresForCustomer(Number(id)).catch(() => null);
     }
   } catch (error) {
-    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error) ;
+    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -245,7 +454,7 @@ export const deleteCustomer = async (req: Request, res: Response): Promise<void>
 
     successResponse(res, { id: Number(id) }, 'Customer deleted successfully');
   } catch (error) {
-    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error) ;
+    errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 
@@ -308,7 +517,9 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
           },
           identity: {
             select: {
+              aadharImage: true,
               aadharNumber: true,
+              panCardImage: true,
               panCardNumber: true,
               createdAt: true,
             },
@@ -368,7 +579,9 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
           },
           identity: {
             select: {
+              aadharImage: true,
               aadharNumber: true,
+              panCardImage: true,
               panCardNumber: true,
               createdAt: true,
             },
@@ -382,7 +595,27 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    successResponse(res, customer, 'Customer retrieved successfully');
+    const customerIdentity = (customer as any)?.identity;
+    const signedCustomer = customerIdentity
+      ? {
+          ...customer,
+          identity: {
+            ...customerIdentity,
+            aadharImage: await resolveMediaReferenceArray(
+              customerIdentity.aadharImage,
+              'customer-identity-documents',
+              3600
+            ),
+            panCardImage: await resolveMediaReference(
+              customerIdentity.panCardImage,
+              'customer-identity-documents',
+              3600
+            ),
+          },
+        }
+      : customer;
+
+    successResponse(res, signedCustomer, 'Customer retrieved successfully');
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
@@ -623,7 +856,7 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
     });
 
     paginatedResponse(
-      res,       
+      res,
       customers as any[],
       {
         page: pageNumber,
@@ -640,7 +873,19 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
 
 export const exportCustomers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { city, role, search, state, format, hasOpenLead, hasWonLead, hasLostLead, leadOwnerId, lastActivityBefore, inactiveDays } = req.body as {
+    const {
+      city,
+      role,
+      search,
+      state,
+      format,
+      hasOpenLead,
+      hasWonLead,
+      hasLostLead,
+      leadOwnerId,
+      lastActivityBefore,
+      inactiveDays,
+    } = req.body as {
       city?: string;
       format: 'csv' | 'xlsx' | 'json';
       role?: string;
@@ -653,7 +898,7 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
       lastActivityBefore?: string;
       inactiveDays?: number;
     };
-    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : (req.user?.storeId ?? null);
 
     if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
       errorResponse(res, 'A store assignment is required to export customers', 403, 'FORBIDDEN');
@@ -851,14 +1096,24 @@ export const exportCustomers = async (req: Request, res: Response): Promise<void
       preferredPaymentMethod: (item as any).preferredPaymentMethod ?? '',
       role: item.role,
       state: item.state ?? '',
-      convertedFromLeadAt: item.convertedFromLeadAt ? new Date(item.convertedFromLeadAt).toISOString() : '',
-      hasOpenLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => !['WON', 'LOST'].includes(lead.status)) : false,
-      hasWonLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => lead.status === 'WON') : false,
-      hasLostLead: Array.isArray(item.leads) ? item.leads.some((lead: any) => lead.status === 'LOST') : false,
+      convertedFromLeadAt: item.convertedFromLeadAt
+        ? new Date(item.convertedFromLeadAt).toISOString()
+        : '',
+      hasOpenLead: Array.isArray(item.leads)
+        ? item.leads.some((lead: any) => !['WON', 'LOST'].includes(lead.status))
+        : false,
+      hasWonLead: Array.isArray(item.leads)
+        ? item.leads.some((lead: any) => lead.status === 'WON')
+        : false,
+      hasLostLead: Array.isArray(item.leads)
+        ? item.leads.some((lead: any) => lead.status === 'LOST')
+        : false,
       leadOwnerIds: Array.isArray(item.leads)
         ? [...new Set(item.leads.map((lead: any) => lead.ownerId).filter(Boolean))].join(',')
         : '',
-      lastActivityAt: item.activities?.[0]?.createdAt ? new Date(item.activities[0].createdAt).toISOString() : '',
+      lastActivityAt: item.activities?.[0]?.createdAt
+        ? new Date(item.activities[0].createdAt).toISOString()
+        : '',
     }));
 
     const payload = buildExportPayload(rows, format, 'customers-export');

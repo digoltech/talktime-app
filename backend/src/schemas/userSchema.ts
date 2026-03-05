@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+const mediaPathRegex = /^[a-zA-Z0-9/_\-.]+$/;
+const mediaReferenceSchema = z.union([
+  z.string().url('Invalid media URL'),
+  z
+    .string()
+    .regex(mediaPathRegex, 'Invalid media object path')
+    .min(3, 'Media object path is too short'),
+]);
+
 export const addUserBodySchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
   email: z.string().email('Invalid email address'),
@@ -24,10 +33,10 @@ export const addUserBodySchema = z.object({
     .string()
     .regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Invalid PAN number')
     .optional(),
-  profilePicture: z.string().url('Invalid URL for profile picture').optional(),
-  panCardImage: z.string().url('Invalid URL for PAN card image').optional(),
+  profilePicture: mediaReferenceSchema.optional(),
+  panCardImage: mediaReferenceSchema.optional(),
   aadharImage: z
-    .array(z.string().url('Invalid Aadhar image URL'))
+    .array(mediaReferenceSchema)
     .max(2, 'Maximum 2 Aadhar images allowed')
     .optional()
     .nullable(),
@@ -57,10 +66,10 @@ export const updateUserBodySchema = z.object({
     .string()
     .regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Invalid PAN number')
     .optional(),
-  profilePicture: z.string().url('Invalid URL for profile picture').optional(),
-  panCardImage: z.string().url('Invalid URL for PAN card image').optional(),
+  profilePicture: mediaReferenceSchema.optional(),
+  panCardImage: mediaReferenceSchema.optional(),
   aadharImage: z
-    .array(z.string().url('Invalid Aadhar image URL'))
+    .array(mediaReferenceSchema)
     .max(2, 'Maximum 2 Aadhar images allowed')
     .optional()
     .nullable(),

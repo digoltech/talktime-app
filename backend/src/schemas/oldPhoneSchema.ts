@@ -4,6 +4,15 @@ import { z } from 'zod';
 
 import { PurchaseStatus } from '../utils/constants';
 
+const mediaPathRegex = /^[a-zA-Z0-9/_\-.]+$/;
+const mediaReferenceSchema = z.union([
+  z.string().url('Invalid URL'),
+  z
+    .string()
+    .regex(mediaPathRegex, 'Invalid media object path')
+    .min(3, 'Media object path is too short'),
+]);
+
 export const addOldPhoneBodySchema = z.object({
   imei: z.string().max(15, 'IMEI is too long'),
   brand: z.string().min(1, 'Brand is required').max(50, 'Brand is too long'),
@@ -21,8 +30,8 @@ export const addOldPhoneBodySchema = z.object({
   customerId: z.number().int().positive('Valid customer ID is required').optional(),
   accessories: z.record(z.any()).optional(),
   basePrice: z.number().positive('Base price must be positive').optional(),
-  purchaseReceipt: z.string().url('Invalid URL').optional(),
-  paymentProof: z.string().url('Invalid URL').optional(),
+  purchaseReceipt: mediaReferenceSchema.optional(),
+  paymentProof: mediaReferenceSchema.optional(),
   storeId: z.number().int().positive('Valid store ID is required'),
   comment: z.string().max(500, 'Comment is too long').optional(),
 });
@@ -44,8 +53,8 @@ export const updateOldPhoneBodySchema = z.object({
   customerId: z.number().int().positive('Valid customer ID is required').nullable().optional(),
   accessories: z.record(z.any()).optional(),
   basePrice: z.number().positive('Base price must be positive').optional(),
-  purchaseReceipt: z.string().url('Invalid URL').optional(),
-  paymentProof: z.string().url('Invalid URL').optional(),
+  purchaseReceipt: mediaReferenceSchema.optional(),
+  paymentProof: mediaReferenceSchema.optional(),
   storeId: z.number().int().positive('Valid store ID is required').optional(),
   comment: z.string().max(500, 'Comment is too long').optional(),
 });

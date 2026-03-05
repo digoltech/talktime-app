@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ScrollView, View, Text, TextInput, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -67,30 +68,43 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
 
   // ---------- Image helpers ----------
   const pickImage = async (kind: 'aadhar' | 'pan') => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: false, // add one-by-one; repeat to add more
-      quality: 0.9,
-    });
-
-    if (!result.canceled) {
-      const uri = result.assets?.[0]?.uri;
-      if (!uri) return;
-      setFormData(prev => {
-        const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
-        const arr = [...prev[key]];
-        if (arr.length >= 3) {
-          notifyInfo('Limit reached', 'You can add up to 3 photos.');
-          return prev;
-        }
-        arr.push(uri);
-        return { ...prev, [key]: arr } as CustomerFormData;
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsMultipleSelection: false,
+        quality: 0.9,
       });
+
+      if (!result.canceled) {
+        const asset = result.assets?.[0];
+        if (!asset?.uri) return;
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: 'customer-identity-documents',
+          fileNamePrefix: kind,
+          folder: `customers/${kind}`,
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+        });
+
+        setFormData(prev => {
+          const key = kind === 'aadhar' ? 'aadharCardImageUris' : 'panCardImageUris';
+          const arr = [...prev[key]];
+          if (arr.length >= 3) {
+            notifyInfo('Limit reached', 'You can add up to 3 photos.');
+            return prev;
+          }
+          arr.push(uploaded.publicUrl);
+          return { ...prev, [key]: arr } as CustomerFormData;
+        });
+        notifySuccess('Document uploaded');
+      }
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload document' });
     }
   };
 
@@ -111,49 +125,36 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
     try {
       setLoading(true);
 
-      // --- Multipart payload (fields + images) ---
-      const fd = new FormData();
-      fd.append('name', formData.name);
-      fd.append('email', formData.email || '');
-      fd.append('phoneNumber', formData.phoneNumber);
-      fd.append('role', formData.role || CustomerRole.CUSTOMER);
-      fd.append('address', formData.address || '');
-      fd.append('city', formData.city);
-      fd.append('district', formData.district || '');
-      fd.append('state', formData.state || '');
-      fd.append('country', formData.country || '');
-      fd.append('pinCode', formData.pinCode);
+      const payload = {
+        address: formData.address || undefined,
+        aadharCardImageUrl: formData.aadharCardImageUris.length ? formData.aadharCardImageUris : undefined,
+        aadharCardNumber: formData.aadharCardNumber || undefined,
+        city: formData.city,
+        country: formData.country || undefined,
+        district: formData.district || undefined,
+        email: formData.email || undefined,
+        name: formData.name,
+        panCardImageUrl: formData.panCardImageUris.length ? formData.panCardImageUris : undefined,
+        panCardNumber: formData.panCardNumber || undefined,
+        phoneNumber: formData.phoneNumber,
+        pinCode: formData.pinCode,
+        role: formData.role || CustomerRole.CUSTOMER,
+        state: formData.state || undefined,
+      };
 
-      // NEW fields
-      fd.append('aadharCardNumber', formData.aadharCardNumber || '');
-      fd.append('panCardNumber', formData.panCardNumber || '');
-
-      // Attach images (name keys expected by backend; adjust if needed)
-      formData.aadharCardImageUris.forEach((uri, i) => {
-        fd.append('aadharCardImages', {
-          uri,
-          name: `aadhar_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-      formData.panCardImageUris.forEach((uri, i) => {
-        fd.append('panCardImages', {
-          uri,
-          name: `pan_${i + 1}.jpg`,
-          type: 'image/jpeg',
-        } as any);
-      });
-
-      const response = await api.post('/customers/add', fd, {
+      const response = await api.post('/customers/add', payload, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'multipart/form-data',
         },
       });
 
       notifySuccess('Customer Added', 'Customer created successfully');
 
-      onCustomerAdded(response.data.customer.id.toString());
+      const createdCustomerId = response.data?.data?.id || response.data?.customer?.id || response.data?.id;
+      if (!createdCustomerId) {
+        throw new Error('Customer ID missing in response');
+      }
+      onCustomerAdded(String(createdCustomerId));
 
       setFormData({
         address: '',
@@ -182,7 +183,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
 
   const handleClose = () => {
     // get back to initial state
-    // go back on click 
+    // go back on click
     router.back();
     setFormData({
       address: '',

@@ -21,6 +21,7 @@ import { CommonHeader } from '@/components/common/CommonHeader';
 
 import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
+import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 interface ProfileData {
   id: number;
@@ -97,7 +98,7 @@ export default function EditProfileScreen() {
           profilePicture: u.profilePicture || '',
         });
       } catch (err: any) {
-        notifyError('Failed to load profile' , { title: 'Error' });
+        notifyError('Failed to load profile', { title: 'Error' });
       } finally {
         setLoading(false);
       }
@@ -111,7 +112,7 @@ export default function EditProfileScreen() {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        notifyError('Camera roll access is required.' , { title: 'Permission Denied' });
+        notifyError('Camera roll access is required.', { title: 'Permission Denied' });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -119,13 +120,17 @@ export default function EditProfileScreen() {
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.6,
-        base64: true,
       });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
-        const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
-        setForm(prev => ({ ...prev, profilePicture: dataUri }));
+        const uploaded = await uploadFileToSupabaseStorage({
+          bucket: 'user-profile-media',
+          fileNamePrefix: 'profile',
+          folder: 'users/profile-pictures',
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+        });
+        setForm(prev => ({ ...prev, profilePicture: uploaded.publicUrl }));
       }
     } finally {
       setPickingImage(false);
@@ -137,11 +142,11 @@ export default function EditProfileScreen() {
   // ─── Save ─────────────────────────────────────────────────────────────────
   const handleSave = async () => {
     if (!form.name.trim()) {
-      notifyError('Name is required.' , { title: 'Validation' });
+      notifyError('Name is required.', { title: 'Validation' });
       return;
     }
     if (form.pinCode && !/^\d{6}$/.test(form.pinCode)) {
-      notifyError('Pin code must be 6 digits.' , { title: 'Validation' });
+      notifyError('Pin code must be 6 digits.', { title: 'Validation' });
       return;
     }
 
@@ -165,7 +170,7 @@ export default function EditProfileScreen() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
-      notifySuccess('Profile Updated', 'Your changes have been saved.' );
+      notifySuccess('Profile Updated', 'Your changes have been saved.');
       router.back();
     } catch (err: any) {
       notifyError(err, { title: 'Update Failed' });
@@ -227,8 +232,6 @@ export default function EditProfileScreen() {
   // ─── Loading state ────────────────────────────────────────────────────────
   if (loading) return <DetailSkeleton />;
 
-
-
   const avatarBg = pickColor(form.name || profile?.name || 'U');
   const initials = getInitials(form.name || profile?.name || 'U');
   const hasPhoto = !!form.profilePicture;
@@ -240,10 +243,7 @@ export default function EditProfileScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={90}
       >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 48 }}
-        >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
           {/* <CommonHeader title="Edit Profile" description="Update your account details" showBackButton /> */}
           {/* ── Avatar section ─────────────────────────────────── */}
           <View className="items-center pt-8 pb-6 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
@@ -280,9 +280,7 @@ export default function EditProfileScreen() {
             <Text className="mt-3 text-base font-semibold text-gray-900 dark:text-white">
               {form.name || profile?.name}
             </Text>
-            <Text className="text-sm text-violet-500 font-medium mt-0.5">
-              {profile?.role.replace('_', ' ')}
-            </Text>
+            <Text className="text-sm text-violet-500 font-medium mt-0.5">{profile?.role.replace('_', ' ')}</Text>
 
             <View className="flex-row mt-3 gap-3">
               <Pressable
@@ -408,7 +406,3 @@ export default function EditProfileScreen() {
     </SafeAreaView>
   );
 }
-
-
-
-

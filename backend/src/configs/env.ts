@@ -13,6 +13,8 @@ const envSchema = z.object({
   EMAIL_PORT: z.coerce.number(),
   BILLING_API_URL: z.string().url(),
   BILLING_API_KEY: z.string().min(10, 'BILLING_API_KEY is too short'),
+  SUPABASE_URL: z.string().url(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(30, 'SUPABASE_SERVICE_ROLE_KEY is too short'),
   CORS_ALLOWED_ORIGINS: z
     .string()
     .optional()
