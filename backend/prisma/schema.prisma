@@ -31,6 +31,7 @@ model Task {
   @@index([priority])
   @@index([status])
   @@index([storeId])
+  @@index([storeId, status, isActive, createdAt])
   @@index([createdById])
   @@index([assignedToId])
   @@index([relatedEntity, relatedId])
@@ -260,6 +261,8 @@ model Sale {
   @@index([paymentMethod])
   @@index([status])
   @@index([isActive])
+  @@index([isActive, createdAt])
+  @@index([storeId, isActive, createdAt])
 }
 
 model OtherInventorySpec {

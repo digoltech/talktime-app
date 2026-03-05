@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ActivityIndicator, Dimensions, ScrollView, Pressable, Modal, FlatList } from 'react-native';
+import { View, Text, Dimensions, ScrollView, Pressable, Modal, FlatList } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { PieChart } from 'react-native-chart-kit';
 import api from '@/services/dashboard.service';
@@ -53,10 +53,16 @@ interface SalesSummaryResponse {
   };
 }
 
-export const SalesSummary = () => {
+type SalesSummaryProps = {
+  initialSummary?: SalesSummaryResponse | null;
+  loading?: boolean;
+  onRefresh?: () => void;
+};
+
+export const SalesSummary = ({ initialSummary = null, loading: externalLoading = false, onRefresh }: SalesSummaryProps) => {
   const { accessToken } = useAuth();
-  const [summary, setSummary] = useState<SalesSummaryResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<SalesSummaryResponse | null>(initialSummary);
+  const [loading, setLoading] = useState(!initialSummary);
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -79,12 +85,18 @@ export const SalesSummary = () => {
   }, [accessToken]);
 
   useEffect(() => {
+    setSummary(initialSummary);
+    setLoading(!initialSummary);
+  }, [initialSummary]);
+
+  useEffect(() => {
+    if (initialSummary) return;
     void fetchSummary();
-  }, [fetchSummary]);
+  }, [fetchSummary, initialSummary]);
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-  if (loading) return <CardSkeleton />;
+  if (loading || externalLoading) return <CardSkeleton />;
 
 
 
@@ -153,7 +165,12 @@ export const SalesSummary = () => {
                   Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
                 </Text>
                 <View className="ml-10" style={{ width: 120 }}>
-                  <Button title="Refresh" variant="outline" size="extra-small" onPress={() => void fetchSummary()} />
+                  <Button
+                    title="Refresh"
+                    variant="outline"
+                    size="extra-small"
+                    onPress={() => (onRefresh ? onRefresh() : void fetchSummary())}
+                  />
                 </View>
               </View>
             </View>

@@ -2,6 +2,43 @@ import { createCrudService } from '@/services/core/request';
 import type { RequestOptions } from '@/services/core/types';
 
 const crud = createCrudService('Dashboard request failed');
+const DASHBOARD_TTL_MS = 60 * 1000;
+
+export type AdminDashboardInclude =
+  | 'kpis'
+  | 'analytics'
+  | 'recentSales'
+  | 'inventory'
+  | 'tasks'
+  | 'discountRequests';
+
+type AdminDashboardQuery = {
+  include?: AdminDashboardInclude[];
+  period?: '7d' | '30d' | '90d' | '12m';
+  limit?: number;
+};
+
+type DashboardCacheEntry = {
+  expiresAt: number;
+  data?: unknown;
+  inFlight?: Promise<any>;
+};
+
+const dashboardCache = new Map<string, DashboardCacheEntry>();
+
+const cacheKeyForDashboard = (query: AdminDashboardQuery | undefined, accessToken: string | null | undefined) => {
+  const include = [...(query?.include || [])].sort().join(',');
+  const period = query?.period || '30d';
+  const limit = query?.limit ?? '';
+  const tokenKey = accessToken ? accessToken.slice(-18) : 'anon';
+  return `${tokenKey}|${include}|${period}|${limit}`;
+};
+
+const buildDashboardParams = (query?: AdminDashboardQuery) => ({
+  ...(query?.include?.length ? { include: query.include.join(',') } : {}),
+  ...(query?.period ? { period: query.period } : {}),
+  ...(query?.limit ? { limit: query.limit } : {}),
+});
 
 const dashboardService = {
   ...crud,
@@ -35,6 +72,44 @@ const dashboardService = {
       ...(options || {}),
       context: { action: 'Load phones by brand failed', endpoint: '/oldPhones/by-brand' },
     }),
+  getAdminDashboard: <TResponse = any>(
+    query?: AdminDashboardQuery,
+    options?: RequestOptions & { forceRefresh?: boolean },
+  ) => {
+    const key = cacheKeyForDashboard(query, options?.accessToken);
+    const now = Date.now();
+    const cached = dashboardCache.get(key);
+
+    if (!options?.forceRefresh) {
+      if (cached?.data && cached.expiresAt > now) {
+        return Promise.resolve(cached.data as TResponse);
+      }
+      if (cached?.inFlight) {
+        return cached.inFlight as Promise<TResponse>;
+      }
+    }
+
+    const requestPromise = crud
+      .get<TResponse>('/dashboard/admin', { params: buildDashboardParams(query) }, {
+        ...(options || {}),
+        context: { action: 'Load admin dashboard failed', endpoint: '/dashboard/admin' },
+      })
+      .then((response) => {
+        dashboardCache.set(key, { data: response.data, expiresAt: Date.now() + DASHBOARD_TTL_MS });
+        return response.data;
+      })
+      .finally(() => {
+        const latest = dashboardCache.get(key);
+        if (!latest) return;
+        dashboardCache.set(key, { data: latest.data, expiresAt: latest.expiresAt });
+      });
+
+    dashboardCache.set(key, { ...cached, inFlight: requestPromise, expiresAt: now + DASHBOARD_TTL_MS });
+    return requestPromise;
+  },
+  clearAdminDashboardCache: () => {
+    dashboardCache.clear();
+  },
 };
 
 export default dashboardService;

@@ -31,6 +31,20 @@ const normalizeExportValue = (value: unknown): string | number | boolean | null 
   return String(value);
 };
 
+const emptyInventoryTypeTotals = () => ({
+  NEW_PHONE: { revenue: 0, quantity: 0, sales: 0 },
+  OLD_PHONE: { revenue: 0, quantity: 0, sales: 0 },
+  OTHER_INVENTORY: { revenue: 0, quantity: 0, sales: 0 },
+});
+
+const normalizeInventoryTypeBucket = (
+  inventoryType: string | null
+): keyof ReturnType<typeof emptyInventoryTypeTotals> => {
+  if (inventoryType === 'NEW_PHONE') return 'NEW_PHONE';
+  if (inventoryType === 'OLD_PHONE') return 'OLD_PHONE';
+  return 'OTHER_INVENTORY';
+};
+
 export const exportSalesAnalyticsReport = async (req: Request, res: Response): Promise<void> => {
   try {
     const { format, reportType, rows } = req.body as {
@@ -164,125 +178,89 @@ export const getSalesTrends = async (req: Request, res: Response): Promise<void>
       startDate?: string;
       endDate?: string;
     };
+    const periodSql = Prisma.raw(
+      interval === 'weekly'
+        ? `date_trunc('week', "createdAt")`
+        : interval === 'monthly'
+          ? `date_trunc('month', "createdAt")`
+          : `date_trunc('day', "createdAt")`
+    );
 
-    const where: Prisma.SaleWhereInput = { isActive: true };
+    const rows = await prisma.$queryRaw<
+      {
+        period: Date;
+        inventoryType: string | null;
+        totalRevenue: number;
+        totalQuantity: number;
+        totalSales: number;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        ${periodSql}::date AS "period",
+        "inventoryType"::text AS "inventoryType",
+        COUNT(*)::int AS "totalSales",
+        COALESCE(SUM("totalPrice"), 0)::double precision AS "totalRevenue",
+        COALESCE(SUM("quantity"), 0)::int AS "totalQuantity"
+      FROM "Sale"
+      WHERE "isActive" = true
+        ${startDate ? Prisma.sql`AND "createdAt" >= ${new Date(startDate)}` : Prisma.empty}
+        ${endDate ? Prisma.sql`AND "createdAt" <= ${new Date(`${endDate}T23:59:59.999Z`)}` : Prisma.empty}
+      GROUP BY 1, 2
+      ORDER BY 1 ASC
+    `);
 
-    if (startDate || endDate) {
-      where.createdAt = {
-        gte: startDate ? new Date(startDate) : undefined,
-        lte: endDate ? new Date(`${endDate}T23:59:59.999Z`) : undefined,
-      };
-    }
-
-    const sales = await prisma.sale.findMany({
-      where,
-      select: {
-        createdAt: true,
-        totalPrice: true,
-        quantity: true,
-        inventoryType: true,
-      },
-    });
-
-    interface TrendStats {
-      totalRevenue: number;
-      totalQuantity: number;
-      totalSales: number;
-      label: string;
-      byType: Record<string, { revenue: number; quantity: number; sales: number }>;
-    }
-
-    const trendMap = new Map<string, TrendStats>();
-
-    for (const sale of sales) {
-      const date = new Date(sale.createdAt);
-      let key: string;
-      let label: string;
-
-      // 🔹 Grouping by interval
-      if (interval === 'daily') {
-        key = date.toISOString().split('T')[0];
-        label = date.toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        });
-      } else if (interval === 'weekly') {
-        const firstDay = new Date(date);
-        const lastDay = new Date(date);
-        firstDay.setDate(date.getDate() - date.getDay());
-        lastDay.setDate(firstDay.getDate() + 6);
-        key = firstDay.toISOString().split('T')[0];
-        label = `${firstDay.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}–${lastDay.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`;
-      } else {
-        key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-        label = date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const trendMap = new Map<
+      string,
+      {
+        period: string;
+        label: string;
+        totalRevenue: number;
+        totalQuantity: number;
+        totalSales: number;
+        byType: ReturnType<typeof emptyInventoryTypeTotals>;
       }
+    >();
 
-      const existing = trendMap.get(key) || {
+    for (const row of rows) {
+      const periodKey = row.period.toISOString().slice(0, 10);
+      const existing = trendMap.get(periodKey) || {
+        period: periodKey,
+        label: periodKey,
         totalRevenue: 0,
         totalQuantity: 0,
         totalSales: 0,
-        label,
-        byType: {},
+        byType: emptyInventoryTypeTotals(),
       };
 
-      // 🔹 Update totals
-      existing.totalRevenue += sale.totalPrice || 0;
-      existing.totalQuantity += sale.quantity || 0;
-      existing.totalSales += 1;
-
-      const type = sale.inventoryType || 'OTHER_INVENTORY';
-      const typeStats = existing.byType[type] || { revenue: 0, quantity: 0, sales: 0 };
-
-      typeStats.revenue += sale.totalPrice || 0;
-      typeStats.quantity += sale.quantity || 0;
-      typeStats.sales += 1;
-
-      existing.byType[type] = typeStats;
-      trendMap.set(key, existing);
+      const bucket = normalizeInventoryTypeBucket(row.inventoryType);
+      existing.totalRevenue += Number(row.totalRevenue || 0);
+      existing.totalQuantity += Number(row.totalQuantity || 0);
+      existing.totalSales += Number(row.totalSales || 0);
+      existing.byType[bucket].revenue += Number(row.totalRevenue || 0);
+      existing.byType[bucket].quantity += Number(row.totalQuantity || 0);
+      existing.byType[bucket].sales += Number(row.totalSales || 0);
+      trendMap.set(periodKey, existing);
     }
 
-    const trends = Array.from(trendMap.entries()).map(([period, data]) => ({
-      period,
-      label: data.label,
-      totalRevenue: data.totalRevenue,
-      totalQuantity: data.totalQuantity,
-      totalSales: data.totalSales,
-      byType: {
-        NEW_PHONE: data.byType.NEW_PHONE || { revenue: 0, quantity: 0, sales: 0 },
-        OLD_PHONE: data.byType.OLD_PHONE || { revenue: 0, quantity: 0, sales: 0 },
-        OTHER_INVENTORY: data.byType.OTHER_INVENTORY || { revenue: 0, quantity: 0, sales: 0 },
-      },
-    }));
+    const trends = Array.from(trendMap.values()).sort((a, b) => a.period.localeCompare(b.period));
 
-    trends.sort((a, b) => new Date(a.period).getTime() - new Date(b.period).getTime());
-
-    // 🔹 Global summary (optional)
     const totalSummary = trends.reduce(
-      (acc, t) => {
-        acc.totalRevenue += t.totalRevenue;
-        acc.totalQuantity += t.totalQuantity;
-        acc.totalSales += t.totalSales;
-
-        for (const type of Object.keys(t.byType)) {
-          const key = type as keyof typeof t.byType;
-          acc.byType[key].revenue += t.byType[key].revenue;
-          acc.byType[key].quantity += t.byType[key].quantity;
-          acc.byType[key].sales += t.byType[key].sales;
+      (acc, trend) => {
+        acc.totalRevenue += trend.totalRevenue;
+        acc.totalQuantity += trend.totalQuantity;
+        acc.totalSales += trend.totalSales;
+        for (const bucket of Object.keys(acc.byType) as (keyof ReturnType<typeof emptyInventoryTypeTotals>)[]) {
+          acc.byType[bucket].revenue += trend.byType[bucket].revenue;
+          acc.byType[bucket].quantity += trend.byType[bucket].quantity;
+          acc.byType[bucket].sales += trend.byType[bucket].sales;
         }
-
         return acc;
       },
       {
         totalRevenue: 0,
         totalQuantity: 0,
         totalSales: 0,
-        byType: {
-          NEW_PHONE: { revenue: 0, quantity: 0, sales: 0 },
-          OLD_PHONE: { revenue: 0, quantity: 0, sales: 0 },
-          OTHER_INVENTORY: { revenue: 0, quantity: 0, sales: 0 },
-        },
+        byType: emptyInventoryTypeTotals(),
       }
     );
 
@@ -323,79 +301,70 @@ export const getSalesByMonth = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const where: Prisma.SaleWhereInput = {
-      isActive: true,
-      createdAt: {
-        gte: new Date(parsedYear, start - 1, 1),
-        lte: new Date(parsedYear, end, 0, 23, 59, 59, 999),
-      },
-    };
+    const rows = await prisma.$queryRaw<
+      {
+        year: number;
+        month: number;
+        inventoryType: string | null;
+        totalRevenue: number;
+        totalQuantity: number;
+        totalSales: number;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        EXTRACT(YEAR FROM "createdAt")::int AS "year",
+        EXTRACT(MONTH FROM "createdAt")::int AS "month",
+        "inventoryType"::text AS "inventoryType",
+        COUNT(*)::int AS "totalSales",
+        COALESCE(SUM("totalPrice"), 0)::double precision AS "totalRevenue",
+        COALESCE(SUM("quantity"), 0)::int AS "totalQuantity"
+      FROM "Sale"
+      WHERE "isActive" = true
+        AND "createdAt" >= ${new Date(parsedYear, start - 1, 1)}
+        AND "createdAt" <= ${new Date(parsedYear, end, 0, 23, 59, 59, 999)}
+        ${inventoryType && inventoryType !== 'ALL' ? Prisma.sql`AND "inventoryType" = ${inventoryType}` : Prisma.empty}
+      GROUP BY 1, 2, 3
+      ORDER BY 1 ASC, 2 ASC
+    `);
 
-    if (inventoryType && inventoryType !== 'ALL') {
-      where.inventoryType = inventoryType;
-    }
-
-    const sales = await prisma.sale.findMany({
-      where,
-      select: { createdAt: true, totalPrice: true, quantity: true, inventoryType: true },
-    });
-
-    if (!sales.length) {
+    if (!rows.length) {
       res.status(404).json({ message: 'No sales found for the specified period or type' });
       return;
     }
 
-    // 🔹 Group by month
     const monthlyMap = new Map<
       string,
       {
+        month: number;
+        year: number;
         totalRevenue: number;
         totalQuantity: number;
         totalSales: number;
-        byType: Record<string, { revenue: number; quantity: number; sales: number }>;
+        byType: ReturnType<typeof emptyInventoryTypeTotals>;
       }
     >();
 
-    for (const sale of sales) {
-      const date = new Date(sale.createdAt);
-      const key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-
+    for (const row of rows) {
+      const key = `${row.year}-${String(row.month).padStart(2, '0')}`;
       const existing = monthlyMap.get(key) || {
+        month: row.month,
+        year: row.year,
         totalRevenue: 0,
         totalQuantity: 0,
         totalSales: 0,
-        byType: {},
+        byType: emptyInventoryTypeTotals(),
       };
-
-      existing.totalRevenue += sale.totalPrice || 0;
-      existing.totalQuantity += sale.quantity || 0;
-      existing.totalSales += 1;
-
-      const type = sale.inventoryType || 'OTHER_INVENTORY';
-      const typeStats = existing.byType[type] || { revenue: 0, quantity: 0, sales: 0 };
-      typeStats.revenue += sale.totalPrice || 0;
-      typeStats.quantity += sale.quantity || 0;
-      typeStats.sales += 1;
-      existing.byType[type] = typeStats;
-
+      const bucket = normalizeInventoryTypeBucket(row.inventoryType);
+      existing.totalRevenue += Number(row.totalRevenue || 0);
+      existing.totalQuantity += Number(row.totalQuantity || 0);
+      existing.totalSales += Number(row.totalSales || 0);
+      existing.byType[bucket].revenue += Number(row.totalRevenue || 0);
+      existing.byType[bucket].quantity += Number(row.totalQuantity || 0);
+      existing.byType[bucket].sales += Number(row.totalSales || 0);
       monthlyMap.set(key, existing);
     }
 
-    const monthlySales = Array.from(monthlyMap.entries()).map(([period, data]) => ({
-      period,
-      month: parseInt(period.split('-')[1], 10),
-      year: parsedYear,
-      totalRevenue: data.totalRevenue,
-      totalQuantity: data.totalQuantity,
-      totalSales: data.totalSales,
-      byType: {
-        NEW_PHONE: data.byType.NEW_PHONE || { revenue: 0, quantity: 0, sales: 0 },
-        OLD_PHONE: data.byType.OLD_PHONE || { revenue: 0, quantity: 0, sales: 0 },
-        OTHER_INVENTORY: data.byType.OTHER_INVENTORY || { revenue: 0, quantity: 0, sales: 0 },
-      },
-    }));
-
-    monthlySales.sort((a, b) => a.month - b.month);
+    const monthlySales = Array.from(monthlyMap.values()).sort((a, b) => a.month - b.month);
 
     res.status(200).json({
       message: 'Sales by month retrieved successfully',

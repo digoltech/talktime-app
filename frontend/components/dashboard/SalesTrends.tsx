@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ActivityIndicator, Pressable, Dimensions, Modal, ScrollView, Platform } from 'react-native';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { View, Text, Pressable, Dimensions, Modal, ScrollView, Platform } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { LineChart } from 'react-native-chart-kit';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -63,22 +63,28 @@ const formatPeriodLabel = (period: string, interval: 'daily' | 'weekly' | 'month
   }
 };
 
-export const SalesTrends = () => {
+type SalesTrendsProps = {
+  initialData?: SalesTrendData | null;
+  loading?: boolean;
+};
+
+export const SalesTrends = ({ initialData = null, loading: externalLoading = false }: SalesTrendsProps) => {
   const { accessToken } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const [trends, setTrends] = useState<SalesTrendData | null>(null);
+  const [trends, setTrends] = useState<SalesTrendData | null>(initialData);
   const [interval, setInterval] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [inventoryType, setInventoryType] = useState<'all' | 'NEW_PHONE' | 'OLD_PHONE' | 'OTHER_INVENTORY'>('all');
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialData);
   const [isModalVisible, setModalVisible] = useState(false);
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
   const chartOpacity = useSharedValue(1);
   const chartAnimatedStyles = useAnimatedStyle(() => ({ opacity: chartOpacity.value }));
   const formatDate = (d: Date | null) => (d ? d.toISOString().split('T')[0] : '');
+  const skipInitialFetchRef = useRef(Boolean(initialData));
 
   // --- Fetch trends wrapped in useCallback for stability ---
   const fetchTrends = useCallback(async () => {
@@ -132,12 +138,22 @@ export const SalesTrends = () => {
   }, [accessToken, interval, startDate, endDate]);
 
   useEffect(() => {
-    fetchTrends();
+    setTrends(initialData);
+    setLoading(!initialData);
+    skipInitialFetchRef.current = Boolean(initialData);
+  }, [initialData]);
+
+  useEffect(() => {
+    if (skipInitialFetchRef.current && interval === 'daily' && !startDate && !endDate) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
+    void fetchTrends();
   }, [fetchTrends]);
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-  if (loading) return <CardSkeleton />;
+  if (loading || externalLoading) return <CardSkeleton />;
 
   if (!trends) return null;
 

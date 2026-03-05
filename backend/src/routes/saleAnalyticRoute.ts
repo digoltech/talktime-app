@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 
 import {
   getTotalSales,
@@ -15,8 +15,24 @@ import {
 import { authorize, authenticate } from '../middlewares/auth';
 
 const router = Router();
+const PERF_WARN_MS = 300;
+
+const analyticsPerfLogger = (req: Request, res: Response, next: NextFunction) => {
+  const startedAt = Date.now();
+  const originalJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    const duration = Date.now() - startedAt;
+    const payloadBytes = Buffer.byteLength(JSON.stringify(body ?? {}));
+    if (duration >= PERF_WARN_MS) {
+      console.warn(`[analytics] ${req.method} ${req.originalUrl} ${duration}ms payload=${payloadBytes}B`);
+    }
+    return originalJson(body);
+  }) as typeof res.json;
+  next();
+};
 
 router.use(authenticate);
+router.use(analyticsPerfLogger);
 
 router.post(
   '/export',

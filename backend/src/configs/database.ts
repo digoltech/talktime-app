@@ -16,9 +16,25 @@ const prisma =
         url: envConfig.DATABASE_URL,
       },
     },
-    // Connection pool logging for production debugging
-    log: envConfig.NODE_ENV === 'production' ? ['error', 'warn'] : ['error', 'warn'],
+    // Keep error/warn logs + query timing for dashboard performance diagnostics.
+    log: [
+      { emit: 'stdout', level: 'error' },
+      { emit: 'stdout', level: 'warn' },
+    ],
   });
+
+const SLOW_DASHBOARD_QUERY_MS = 300;
+const DASHBOARD_MODELS = new Set(['Sale', 'Task', 'DiscountRequest', 'NewPhone', 'OldPhone']);
+
+prisma.$use(async (params, next) => {
+  const startedAt = Date.now();
+  const result = await next(params);
+  const duration = Date.now() - startedAt;
+  if (duration >= SLOW_DASHBOARD_QUERY_MS && params.model && DASHBOARD_MODELS.has(params.model)) {
+    console.warn(`[db.slow-query] ${params.model}.${params.action} ${duration}ms`);
+  }
+  return result;
+});
 
 if (process.env.NODE_ENV !== 'production') {
   global.prisma = prisma;

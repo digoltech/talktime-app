@@ -1,18 +1,16 @@
-import { ScrollView, Text, View, RefreshControl, Pressable, Image, FlatList } from 'react-native';
+import { ScrollView, Text, View, RefreshControl, Pressable, Image, FlatList, InteractionManager } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { notifyError } from '@/lib/toast';
 import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
-import api from '@/services/dashboard.service';
+import dashboardService from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import type { AdminTask } from '@/types/task.types';
 import type { DiscountRequest } from '@/types/discountRequest.types';
-import adminTasksService from '@/services/adminTasks.service';
-import discountRequestService from '@/services/discountRequest.service';
 import { HomeTaskPreview } from '@/components/tasks/HomeTaskPreview';
 interface Phone {
   id: number;
@@ -31,6 +29,16 @@ interface Sale {
   totalPrice?: number;
 }
 
+type AdminHomeDashboardResponse = {
+  recentSales?: Sale[];
+  inventory?: {
+    oldPhones?: Phone[];
+    newPhones?: Phone[];
+  };
+  tasks?: AdminTask[];
+  discountRequests?: DiscountRequest[];
+};
+
 export default function AdminHome() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -43,59 +51,71 @@ export default function AdminHome() {
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
   const [recentDiscountRequests, setRecentDiscountRequests] = useState<DiscountRequest[]>([]);
   const [recentTasks, setRecentTasks] = useState<AdminTask[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [criticalLoading, setCriticalLoading] = useState(true);
+  const [secondaryLoading, setSecondaryLoading] = useState(true);
 
-  const fetchRecentData = async () => {
+  const fetchCriticalSections = useCallback(async (forceRefresh = false) => {
     if (!accessToken) return;
-    setLoading(true);
+    setCriticalLoading(true);
     try {
-      const [oldPhonesRes, newPhonesRes, salesRes, discountRequestsRes, tasksRes] = await Promise.all([
-        api.get('/oldPhones', {
-          params: { limit: '10', page: '1' },
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        api.get('/newPhones', {
-          params: { limit: '10', page: '1' },
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        api.get('/sales', {
-          params: { limit: '10', page: '1' },
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        discountRequestService.list<any>({ limit: 6, page: 1 }, { accessToken }),
-        adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
-      ]);
-      setRecentOldPhones(oldPhonesRes.data.oldPhones || []);
-      setRecentNewPhones(newPhonesRes.data.newPhones || []);
-      setRecentSales(salesRes.data.sales || []);
-      setRecentDiscountRequests((discountRequestsRes.data?.discountRequests || []) as DiscountRequest[]);
-      setRecentTasks((tasksRes.data?.data || []) as AdminTask[]);
+      const payload = await dashboardService.getAdminDashboard<AdminHomeDashboardResponse>(
+        {
+          include: ['recentSales', 'inventory'],
+          limit: 10,
+        },
+        { accessToken, forceRefresh },
+      );
+      setRecentOldPhones(payload.inventory?.oldPhones || []);
+      setRecentNewPhones(payload.inventory?.newPhones || []);
+      setRecentSales(payload.recentSales || []);
     } catch (error) {
-      notifyError('Error fetching recent data');
-      setRecentDiscountRequests([]);
-      setRecentTasks([]);
+      notifyError('Error fetching dashboard data');
     } finally {
-      setLoading(false);
+      setCriticalLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchRecentData();
   }, [accessToken]);
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await fetchRecentData();
-    setRefreshing(false);
-  };
+  const fetchDeferredSections = useCallback(async (forceRefresh = false) => {
+    if (!accessToken) return;
+    setSecondaryLoading(true);
+    try {
+      const payload = await dashboardService.getAdminDashboard<AdminHomeDashboardResponse>(
+        {
+          include: ['tasks', 'discountRequests'],
+          limit: 8,
+        },
+        { accessToken, forceRefresh },
+      );
+      setRecentTasks(payload.tasks || []);
+      setRecentDiscountRequests(payload.discountRequests || []);
+    } catch (error) {
+      notifyError('Error fetching secondary dashboard data');
+      setRecentTasks([]);
+      setRecentDiscountRequests([]);
+    } finally {
+      setSecondaryLoading(false);
+    }
+  }, [accessToken]);
 
-  const getCurrentDate = () => {
-    const options: Intl.DateTimeFormatOptions = {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
+  useEffect(() => {
+    if (!accessToken) return;
+    void fetchCriticalSections();
+
+    const handle = InteractionManager.runAfterInteractions(() => {
+      void fetchDeferredSections();
+    });
+
+    return () => {
+      handle.cancel();
     };
-    return new Date().toLocaleDateString('en-US', options);
+  }, [accessToken, fetchCriticalSections, fetchDeferredSections]);
+
+  const onRefresh = async () => {
+    if (!accessToken) return;
+    setRefreshing(true);
+    dashboardService.clearAdminDashboardCache();
+    await Promise.all([fetchCriticalSections(true), fetchDeferredSections(true)]);
+    setRefreshing(false);
   };
 
   const ActionIcon = ({
@@ -274,7 +294,7 @@ export default function AdminHome() {
         <View className="px-4 pb-6 gap-4">
           <HomeTaskPreview
             tasks={recentTasks}
-            loading={loading}
+            loading={secondaryLoading}
             onViewAll={() => router.push('/(tabs)/admin-home/Tasks')}
           />
 
@@ -285,7 +305,7 @@ export default function AdminHome() {
                 <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
               </Pressable>
             </View>
-            {loading ? (
+            {criticalLoading ? (
               <View className="h-32 justify-center px-2">
                 <SkeletonBlock height={56} rounded="lg" className="mb-3" />
                 <SkeletonBlock width="70%" height={16} className="mb-2" />
@@ -315,7 +335,7 @@ export default function AdminHome() {
                 <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
               </Pressable>
             </View>
-            {loading ? (
+            {criticalLoading ? (
               <View className="h-48 justify-center px-2">
                 <SkeletonBlock height={80} rounded="lg" className="mb-3" />
                 <SkeletonBlock width="82%" height={14} className="mb-2" />
@@ -345,7 +365,7 @@ export default function AdminHome() {
                 <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
               </Pressable>
             </View>
-            {loading ? (
+            {criticalLoading ? (
               <View className="h-48 justify-center px-2">
                 <SkeletonBlock height={80} rounded="lg" className="mb-3" />
                 <SkeletonBlock width="82%" height={14} className="mb-2" />
@@ -374,7 +394,7 @@ export default function AdminHome() {
                 <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
               </Pressable>
             </View>
-            {loading ? (
+            {secondaryLoading ? (
               <View className="h-44 justify-center px-2">
                 <SkeletonBlock height={72} rounded="lg" className="mb-3" />
                 <SkeletonBlock width="74%" height={14} className="mb-2" />

@@ -36,16 +36,21 @@ interface SalesByMonthData {
   sales: MonthlySale[];
 }
 
+type SalesByMonthProps = {
+  initialData?: SalesByMonthData | null;
+  loading?: boolean;
+};
+
 const screenWidth = Dimensions.get('window').width;
 
-export const SalesByMonth = () => {
+export const SalesByMonth = ({ initialData = null, loading: externalLoading = false }: SalesByMonthProps) => {
   const { accessToken } = useAuth();
-  const [monthlySales, setMonthlySales] = useState<SalesByMonthData | null>(null);
+  const [monthlySales, setMonthlySales] = useState<SalesByMonthData | null>(initialData);
   const [year, setYear] = useState(new Date().getFullYear());
   const [startMonth, setStartMonth] = useState('1');
   const [endMonth, setEndMonth] = useState('12');
   const [inventoryType, setInventoryType] = useState<'NEW_PHONE' | 'OLD_PHONE' | 'OTHER_INVENTORY' | 'ALL'>('ALL');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialData);
   const [isRangeModalVisible, setIsRangeModalVisible] = useState(false);
   const [isBreakdownModalVisible, setIsBreakdownModalVisible] = useState(false);
   const [tempYear, setTempYear] = useState(year);
@@ -60,8 +65,16 @@ export const SalesByMonth = () => {
   }));
 
   useEffect(() => {
+    setMonthlySales(initialData);
+    setLoading(!initialData);
+  }, [initialData]);
+
+  useEffect(() => {
     const fetchMonthlySales = async () => {
       if (!accessToken) return;
+      if (initialData && year === new Date().getFullYear() && startMonth === '1' && endMonth === '12' && inventoryType === 'ALL') {
+        return;
+      }
       setLoading(true);
       try {
         const response = await api.get('/salesAnalytics/by-month', {
@@ -75,8 +88,8 @@ export const SalesByMonth = () => {
         setLoading(false);
       }
     };
-    fetchMonthlySales();
-  }, [accessToken, year, startMonth, endMonth, inventoryType]);
+    void fetchMonthlySales();
+  }, [accessToken, year, startMonth, endMonth, inventoryType, initialData]);
 
   const currency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -95,7 +108,7 @@ export const SalesByMonth = () => {
     { label: 'Dec', value: '12' },
   ];
 
-  if (loading) return <CardSkeleton />;
+  if (loading || externalLoading) return <CardSkeleton />;
 
 
 
