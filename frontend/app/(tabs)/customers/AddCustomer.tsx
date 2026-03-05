@@ -39,6 +39,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
 
   const [errors, setErrors] = useState<Partial<Record<keyof CustomerFormData, string>>>({});
   const [loading, setLoading] = useState(false);
+  const [uploadingKind, setUploadingKind] = useState<'aadhar' | 'pan' | null>(null);
   const { accessToken } = useAuth();
 
   const nameRef = useRef<TextInput>(null);
@@ -69,13 +70,14 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   // ---------- Image helpers ----------
   const pickImage = async (kind: 'aadhar' | 'pan') => {
     try {
+      setUploadingKind(kind);
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
         notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: 'images',
         allowsMultipleSelection: false,
         quality: 0.9,
       });
@@ -105,6 +107,8 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
       }
     } catch (error) {
       notifyError(error, { title: 'Failed to upload document' });
+    } finally {
+      setUploadingKind(null);
     }
   };
 
@@ -207,19 +211,83 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
 
   const renderThumbs = (kind: 'aadhar' | 'pan') => {
     const uris = kind === 'aadhar' ? formData.aadharCardImageUris : formData.panCardImageUris;
+
+    if (!uris.length) {
+      return (
+        <View className="mt-3 rounded-2xl border border-dashed border-gray-300 px-4 py-5 dark:border-gray-700">
+          <View className="flex-row items-center">
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-800">
+              <FontAwesome name="image" size={16} color={isDark ? '#9CA3AF' : '#6B7280'} />
+            </View>
+            <View className="ml-3 flex-1">
+              <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">No files uploaded</Text>
+              <Text className="text-xs text-gray-500 dark:text-gray-400">Upload up to 3 images</Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
     return (
-      <View className="flex-row flex-wrap mt-2">
+      <View className="mt-3 flex-row flex-wrap">
         {uris.map((u, idx) => (
-          <View key={`${kind}-${idx}`} className="mr-3 mb-3 relative">
-            <Image source={{ uri: u }} style={{ width: 74, height: 74, borderRadius: 12 }} />
+          <View key={`${kind}-${idx}`} className="relative mb-3 mr-3">
+            <Image source={{ uri: u }} style={{ borderRadius: 12, height: 74, width: 74 }} />
             <Pressable
               onPress={() => removeImage(kind, idx)}
-              className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-red-600 items-center justify-center"
+              className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full bg-red-600"
             >
               <FontAwesome name="trash" size={14} color="#fff" />
             </Pressable>
           </View>
         ))}
+      </View>
+    );
+  };
+
+  const renderUploadPanel = (
+    kind: 'aadhar' | 'pan',
+    title: string,
+    helperText: string,
+  ) => {
+    const uris = kind === 'aadhar' ? formData.aadharCardImageUris : formData.panCardImageUris;
+    const isUploading = uploadingKind === kind;
+
+    return (
+      <View className="mt-4 rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/50">
+        <View className="flex-row items-center justify-between">
+          <View className="pr-3">
+            <Text className="text-sm font-semibold text-gray-900 dark:text-white">{title}</Text>
+            <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">{helperText}</Text>
+          </View>
+          <View className="rounded-full bg-white px-3 py-1 dark:bg-gray-900">
+            <Text className="text-xs font-semibold text-gray-700 dark:text-gray-300">{uris.length}/3</Text>
+          </View>
+        </View>
+
+        <View className="mt-3 flex-row">
+          <Pressable
+            onPress={() => pickImage(kind)}
+            disabled={isUploading || uris.length >= 3}
+            className={`flex-1 rounded-xl px-4 py-3 ${
+              isUploading || uris.length >= 3
+                ? 'bg-gray-200 dark:bg-gray-700'
+                : 'bg-primary/10 dark:bg-primary/30'
+            }`}
+          >
+            <Text
+              className={`text-center text-xs font-semibold ${
+                isUploading || uris.length >= 3
+                  ? 'text-gray-500 dark:text-gray-400'
+                  : 'text-primary dark:text-white'
+              }`}
+            >
+              {isUploading ? 'Uploading...' : uris.length >= 3 ? 'Limit Reached' : 'Upload Photo'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {renderThumbs(kind)}
       </View>
     );
   };
@@ -363,18 +431,11 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
               onChangeText={value => handleInputChange('aadharCardNumber', value)}
             />
 
-            <View>
-              <View className="flex-row items-center justify-between mt-3">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">Aadhar Photos</Text>
-                <Pressable
-                  onPress={() => pickImage('aadhar')}
-                  className="px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800"
-                >
-                  <Text className="text-xs font-semibold text-gray-800 dark:text-gray-200">+ Add Photo</Text>
-                </Pressable>
-              </View>
-              {renderThumbs('aadhar')}
-            </View>
+            {renderUploadPanel(
+              'aadhar',
+              'Aadhar Document Images',
+              'Front/back image or supporting photos',
+            )}
 
             <InputField
               placeholder="PAN Card Number"
@@ -383,18 +444,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
               className="mt-4"
             />
 
-            <View>
-              <View className="flex-row items-center justify-between mt-3">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">PAN Photos</Text>
-                <Pressable
-                  onPress={() => pickImage('pan')}
-                  className="px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800"
-                >
-                  <Text className="text-xs font-semibold text-gray-800 dark:text-gray-200">+ Add Photo</Text>
-                </Pressable>
-              </View>
-              {renderThumbs('pan')}
-            </View>
+            {renderUploadPanel('pan', 'PAN Document Images', 'Upload clear PAN card images')}
 
             <Button
               title="Add Customer"

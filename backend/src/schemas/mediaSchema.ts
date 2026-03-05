@@ -11,6 +11,7 @@ const allowedBuckets = [
 ] as const;
 
 const pathSegmentRegex = /^[a-zA-Z0-9/_-]+$/;
+const objectPathRegex = /^[a-zA-Z0-9/._-]+$/;
 
 export const createSignedUploadBodySchema = z.object({
   bucket: z.enum(allowedBuckets),
@@ -41,7 +42,7 @@ export const createSignedReadBodySchema = z.object({
     .default(300),
   objectPath: z
     .string()
-    .regex(pathSegmentRegex, 'Object path can contain letters, numbers, _ - and / only')
+    .regex(objectPathRegex, 'Object path can contain letters, numbers, _, -, . and / only')
     .min(3, 'Object path is required')
     .max(220, 'Object path is too long'),
 });

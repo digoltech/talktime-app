@@ -199,10 +199,10 @@ export default function CustomerIndex() {
               variant="secondary"
               size="small"
               onPress={() => setFilterModalVisible(true)}
-              style={{ marginBottom: 24, marginHorizontal: 24 }}
+              style={{ marginBottom: 4, marginHorizontal: 24 }}
             />
             {isAdmin && (
-              <View className="mb-4 mx-4">
+              <View className="mb-4 mx-8">
                 <AdminExportModal
                   buttonLabel="Export Customers"
                   endpoint="/customers/export"

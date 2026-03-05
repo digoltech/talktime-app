@@ -35,7 +35,7 @@ export default function OldPhoneImageField({
       const result = fromCamera
         ? await ImagePicker.launchCameraAsync({ quality: 1 })
         : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: 'images',
             quality: 1,
           });
 

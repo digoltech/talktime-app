@@ -340,7 +340,7 @@ export default function EditOldPhoneProfile() {
     const result = fromCamera
       ? await ImagePicker.launchCameraAsync({ quality: 1 })
       : await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          mediaTypes: 'images',
           allowsMultipleSelection: !fromCamera,
           quality: 1,
         });

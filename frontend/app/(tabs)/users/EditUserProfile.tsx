@@ -98,12 +98,12 @@ const EditUserProfile = () => {
       setUploadingField(field);
       const result = fromCamera
         ? await ImagePicker.launchCameraAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: 'images',
             quality: 0.85,
           })
         : await ImagePicker.launchImageLibraryAsync({
             allowsMultipleSelection: field === 'aadhar',
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: 'images',
             quality: 0.85,
           });
 

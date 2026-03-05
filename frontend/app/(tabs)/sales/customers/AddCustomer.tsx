@@ -1,5 +1,4 @@
 import { useState, useRef } from 'react';
-import { FontAwesome } from '@expo/vector-icons';
 import { ScrollView, View, Text, TextInput, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notifyError, notifySuccess } from '@/lib/toast';

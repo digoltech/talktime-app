@@ -121,10 +121,10 @@ export default function TemplateAddScreen() {
     try {
       setUploadingImage(true);
       const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 })
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85 })
         : await ImagePicker.launchImageLibraryAsync({
             allowsMultipleSelection: false,
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: 'images',
             quality: 0.85,
           });
 

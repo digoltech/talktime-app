@@ -86,7 +86,7 @@ export default function BasicInfoStep({
     try {
       setUploadingField(String(field));
       const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: 'images',
         quality: 0.85,
       });
 
@@ -131,7 +131,7 @@ export default function BasicInfoStep({
       setUploadingField(String(field));
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsMultipleSelection: multiple,
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: 'images',
         quality: 0.85,
       });
 
