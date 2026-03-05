@@ -16,6 +16,10 @@ web-build/
 *.key
 *.mobileprovision
 
+dist-bundle/
+dist-bundle/rn-bundle/
+
+
 # Metro
 .metro-health-check*
 
