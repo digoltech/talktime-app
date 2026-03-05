@@ -1,16 +1,16 @@
 import { ScrollView, Text, View, RefreshControl, Pressable, Image, FlatList, InteractionManager } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { notifyError } from '@/lib/toast';
 import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
-import dashboardService from '@/services/dashboard.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import type { AdminTask } from '@/types/task.types';
 import { HomeTaskPreview } from '@/components/tasks/HomeTaskPreview';
+import { useDashboardSection } from '@/hooks/useDashboardSection';
 interface Phone {
   id: number;
   brand: string;
@@ -53,82 +53,50 @@ export default function Store_ManagerHome() {
   const { accessToken } = useAuth();
   const router = useRouter();
 
-  const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
-  const [recentNewPhones, setRecentNewPhones] = useState<Phone[]>([]);
-  const [recentSales, setRecentSales] = useState<Sale[]>([]);
-  const [recentTasks, setRecentTasks] = useState<AdminTask[]>([]);
-  const [criticalLoading, setCriticalLoading] = useState(true);
-  const [secondaryLoading, setSecondaryLoading] = useState(true);
+  const criticalSections = useDashboardSection<ManagerHomeDashboardResponse>({
+    accessToken,
+    include: ['recentSales', 'inventory'],
+    limit: 10,
+    revalidateIntervalMs: 15000,
+  });
+  const deferredSections = useDashboardSection<ManagerHomeDashboardResponse>({
+    accessToken,
+    include: ['tasks'],
+    immediate: false,
+    limit: 8,
+    revalidateIntervalMs: 20000,
+  });
 
-  const fetchCriticalSections = useCallback(async (forceRefresh = false) => {
-    if (!accessToken) {
-      setRecentOldPhones([]);
-      setRecentNewPhones([]);
-      setRecentSales([]);
-      setCriticalLoading(false);
-      return;
-    }
-    setCriticalLoading(true);
-    try {
-      const payload = await dashboardService.getAdminDashboard<ManagerHomeDashboardResponse>(
-        {
-          include: ['recentSales', 'inventory'],
-          limit: 10,
-        },
-        { accessToken, forceRefresh },
-      );
-      setRecentOldPhones(payload.inventory?.items?.oldPhones || []);
-      setRecentNewPhones(payload.inventory?.items?.newPhones || []);
-      setRecentSales(payload.recentSales?.items || []);
-    } catch (error) {
-      notifyError('Error fetching dashboard data');
-    } finally {
-      setCriticalLoading(false);
-    }
-  }, [accessToken]);
-
-  const fetchDeferredSections = useCallback(async (forceRefresh = false) => {
-    if (!accessToken) {
-      setRecentTasks([]);
-      setSecondaryLoading(false);
-      return;
-    }
-    setSecondaryLoading(true);
-    try {
-      const payload = await dashboardService.getAdminDashboard<ManagerHomeDashboardResponse>(
-        {
-          include: ['tasks'],
-          limit: 8,
-        },
-        { accessToken, forceRefresh },
-      );
-      setRecentTasks(payload.tasks?.items || []);
-    } catch (error) {
-      notifyError('Error fetching task data');
-      setRecentTasks([]);
-    } finally {
-      setSecondaryLoading(false);
-    }
-  }, [accessToken]);
+  const recentOldPhones = criticalSections.data?.inventory?.items?.oldPhones || [];
+  const recentNewPhones = criticalSections.data?.inventory?.items?.newPhones || [];
+  const recentSales = criticalSections.data?.recentSales?.items || [];
+  const recentTasks = deferredSections.data?.tasks?.items || [];
+  const criticalLoading = criticalSections.loading && !criticalSections.data;
+  const secondaryLoading = deferredSections.loading && !deferredSections.data;
 
   useEffect(() => {
     if (!accessToken) return;
-    void fetchCriticalSections();
-
     const handle = InteractionManager.runAfterInteractions(() => {
-      void fetchDeferredSections();
+      void deferredSections.fetchSection(false, false);
     });
 
     return () => {
       handle.cancel();
     };
-  }, [accessToken, fetchCriticalSections, fetchDeferredSections]);
+  }, [accessToken, deferredSections.fetchSection]);
+
+  useEffect(() => {
+    if (criticalSections.error) notifyError('Error fetching dashboard data');
+  }, [criticalSections.error]);
+
+  useEffect(() => {
+    if (deferredSections.error) notifyError('Error fetching task data');
+  }, [deferredSections.error]);
 
   const onRefresh = async () => {
     if (!accessToken) return;
     setRefreshing(true);
-    dashboardService.clearAdminDashboardCache();
-    await Promise.all([fetchCriticalSections(true), fetchDeferredSections(true)]);
+    await Promise.all([criticalSections.refresh(), deferredSections.refresh()]);
     setRefreshing(false);
   };
 

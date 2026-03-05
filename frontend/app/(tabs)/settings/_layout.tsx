@@ -28,6 +28,7 @@ export default function SettingsLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'Settings' }}  />
       <Stack.Screen name="profile" options={{ title: 'My Profile' }}  />
+      <Stack.Screen name="export-jobs" options={{ title: 'Download Center' }} />
       <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy Settings' }} />

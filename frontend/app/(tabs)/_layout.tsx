@@ -3,12 +3,23 @@ import { Tabs, Redirect } from 'expo-router';
 import { useRef, useEffect, useState } from 'react';
 import { View, Animated, Text } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Notifications from 'expo-notifications';
 
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import adminTasksService from '@/services/adminTasks.service';
 import notificationsService from '@/services/crm/notifications.service';
 import { FullScreenSkeleton } from '@/components/feedback/FullScreenSkeleton';
+import { getNotificationPlatform, registerForPushToken } from '@/lib/pushNotifications';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 function HighlightedTabIcon({ focused }: { focused: boolean }) {
   const scale = useRef(new Animated.Value(focused ? 1.05 : 1)).current;
@@ -87,6 +98,7 @@ function TabLayout() {
   const { accessToken, isAuthenticated, loading, role } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [pendingTaskCount, setPendingTaskCount] = useState(0);
+  const [registeredPushToken, setRegisteredPushToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -135,6 +147,35 @@ function TabLayout() {
       clearInterval(timer);
     };
   }, [accessToken, role]);
+
+  useEffect(() => {
+    if (!accessToken || registeredPushToken) return;
+    let mounted = true;
+
+    const registerPush = async () => {
+      try {
+        const token = await registerForPushToken();
+        if (!token) return;
+        await notificationsService.registerDevice(
+          {
+            token,
+            platform: getNotificationPlatform(),
+          },
+          { accessToken },
+        );
+        if (mounted) setRegisteredPushToken(token);
+      } catch (error) {
+        if (__DEV__) {
+          console.log('Push registration failed', error);
+        }
+      }
+    };
+
+    void registerPush();
+    return () => {
+      mounted = false;
+    };
+  }, [accessToken, registeredPushToken]);
 
   if (loading) return <FullScreenSkeleton showHeader={false} />;
   if (!isAuthenticated) return <Redirect href="/auth/login" />;

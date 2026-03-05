@@ -79,6 +79,13 @@ const Settings = () => {
               onPress={() => router.push('/(tabs)/settings/profile')}
             />
             <SettingsItem
+              icon="download"
+              title="Download Center"
+              subtitle="Track exports, retry failed jobs, open files"
+              iconColor="#059669"
+              onPress={() => router.push('/(tabs)/settings/export-jobs')}
+            />
+            <SettingsItem
               icon="bell"
               title="Notifications"
               subtitle="Manage alerts and sounds"

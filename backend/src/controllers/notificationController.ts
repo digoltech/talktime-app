@@ -59,3 +59,37 @@ export const markAllRead = async (req: Request, res: Response) => {
   successResponse(res, null, 'All notifications marked as read');
 };
 
+export const registerDevice = async (req: Request, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) {
+    unauthorizedResponse(res, 'User not authenticated');
+    return;
+  }
+
+  const token = String(req.body?.token || '').trim();
+  const platform = String(req.body?.platform || '').trim().toLowerCase();
+  if (!token || !platform) {
+    res.status(400).json({ success: false, message: 'token and platform are required' });
+    return;
+  }
+
+  await notificationService.registerUserDevice(userId, token, platform);
+  successResponse(res, { token }, 'Device registered');
+};
+
+export const unregisterDevice = async (req: Request, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) {
+    unauthorizedResponse(res, 'User not authenticated');
+    return;
+  }
+
+  const token = String(req.body?.token || '').trim();
+  if (!token) {
+    res.status(400).json({ success: false, message: 'token is required' });
+    return;
+  }
+
+  await notificationService.unregisterUserDevice(userId, token);
+  successResponse(res, { token }, 'Device unregistered');
+};

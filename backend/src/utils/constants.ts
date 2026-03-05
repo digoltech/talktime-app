@@ -122,6 +122,8 @@ export const NotificationType = {
   TASK_ASSIGNED: 'TASK_ASSIGNED',
   TASK_UPDATED: 'TASK_UPDATED',
   USER_REACTIVATED: 'USER_REACTIVATED',
+  EXPORT_JOB_COMPLETED: 'EXPORT_JOB_COMPLETED',
+  EXPORT_JOB_FAILED: 'EXPORT_JOB_FAILED',
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

@@ -40,6 +40,15 @@ export async function dispatchPushNotifications() {
     const devices = notification.user.userDevices;
 
     if (devices.length === 0) {
+      await prisma.notificationDelivery.create({
+        data: {
+          notificationId: notification.id,
+          deviceToken: `NO_DEVICE:${notification.userId}`,
+          channel: 'EXPO',
+          status: 'FAILED',
+          error: 'No active device token registered for user',
+        },
+      });
       continue;
     }
 

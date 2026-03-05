@@ -89,3 +89,33 @@ export async function markAllAsRead(userId: number) {
     },
   });
 }
+
+export async function registerUserDevice(userId: number, token: string, platform: string) {
+  return prisma.userDevice.upsert({
+    where: { token },
+    update: {
+      isActive: true,
+      platform,
+      userId,
+    },
+    create: {
+      userId,
+      token,
+      platform,
+      isActive: true,
+    },
+  });
+}
+
+export async function unregisterUserDevice(userId: number, token: string) {
+  return prisma.userDevice.updateMany({
+    where: {
+      userId,
+      token,
+      isActive: true,
+    },
+    data: {
+      isActive: false,
+    },
+  });
+}

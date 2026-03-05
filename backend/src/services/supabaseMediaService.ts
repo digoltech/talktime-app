@@ -221,6 +221,25 @@ export const uploadObjectToBucket = async ({
   return { bucket, objectPath: safePath };
 };
 
+export const deleteObjectFromBucket = async ({
+  bucket,
+  objectPath,
+}: {
+  bucket: AllowedBucket;
+  objectPath: string;
+}) => {
+  const safePath = normalizePath(objectPath);
+  const rule = getBucketRule(bucket);
+  if (!isFolderAllowed(safePath, rule.folderPrefixes)) {
+    throw new Error('Object path is not allowed for the selected bucket');
+  }
+  const { error } = await supabase.storage.from(bucket).remove([safePath]);
+  if (error) {
+    throw new Error(error.message || 'Failed to delete object');
+  }
+  return { bucket, objectPath: safePath };
+};
+
 export const normalizeMediaReferenceForStorage = (value: string | null | undefined, bucket: AllowedBucket) => {
   if (!value || !value.trim()) {
     return value ?? undefined;

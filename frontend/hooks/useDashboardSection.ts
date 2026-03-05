@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import dashboardService, { type AdminDashboardInclude } from '@/services/dashboard.service';
 
@@ -8,6 +9,8 @@ type UseDashboardSectionOptions = {
   limit?: number;
   period?: '7d' | '30d' | '90d' | '12m';
   immediate?: boolean;
+  revalidateOnFocus?: boolean;
+  revalidateIntervalMs?: number;
 };
 
 export function useDashboardSection<TResponse>({
@@ -16,21 +19,32 @@ export function useDashboardSection<TResponse>({
   limit,
   period,
   immediate = true,
+  revalidateOnFocus = true,
+  revalidateIntervalMs = 0,
 }: UseDashboardSectionOptions) {
+  const includeToken = useMemo(() => [...include].sort().join(','), [include]);
+  const stableInclude = useMemo(
+    () => (includeToken ? (includeToken.split(',') as AdminDashboardInclude[]) : []),
+    [includeToken],
+  );
+  const appStateRef = useRef(AppState.currentState);
+
   const [data, setData] = useState<TResponse | null>(null);
   const [loading, setLoading] = useState(Boolean(immediate));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const fetchSection = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, silent = false) => {
       if (!accessToken) return null;
-      setLoading(prev => (forceRefresh ? prev : prev || !data));
+      if (!silent) {
+        setLoading(prev => (forceRefresh ? prev : prev || !data));
+      }
       setError(null);
       try {
         const response = await dashboardService.getAdminDashboard<TResponse>(
           {
-            include,
+            include: stableInclude,
             limit,
             period,
           },
@@ -42,18 +56,17 @@ export function useDashboardSection<TResponse>({
         setError(err);
         throw err;
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
-    [accessToken, data, include, limit, period],
+    [accessToken, data, limit, period, stableInclude],
   );
 
   const refresh = useCallback(async () => {
     if (!accessToken) return;
     setRefreshing(true);
-    dashboardService.clearAdminDashboardCache();
     try {
-      await fetchSection(true);
+      await fetchSection(true, true);
     } finally {
       setRefreshing(false);
     }
@@ -64,6 +77,25 @@ export function useDashboardSection<TResponse>({
     void fetchSection();
   }, [accessToken, fetchSection, immediate]);
 
+  useEffect(() => {
+    if (!revalidateOnFocus || !accessToken) return;
+    const subscription = AppState.addEventListener('change', nextAppState => {
+      if (appStateRef.current.match(/inactive|background/) && nextAppState === 'active') {
+        void fetchSection(true, true);
+      }
+      appStateRef.current = nextAppState;
+    });
+    return () => subscription.remove();
+  }, [accessToken, fetchSection, revalidateOnFocus]);
+
+  useEffect(() => {
+    if (!revalidateIntervalMs || revalidateIntervalMs < 1000 || !accessToken) return;
+    const timer = setInterval(() => {
+      void fetchSection(true, true);
+    }, revalidateIntervalMs);
+    return () => clearInterval(timer);
+  }, [accessToken, fetchSection, revalidateIntervalMs]);
+
   return {
     data,
     error,
@@ -73,4 +105,3 @@ export function useDashboardSection<TResponse>({
     refreshing,
   };
 }
-

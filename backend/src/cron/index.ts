@@ -7,7 +7,6 @@ import {
   processPendingSalesSummaryRefreshTasks,
   runNightlySalesSummaryReconcile,
 } from '../services/salesSummaryService';
-import { processQueuedExportJobs } from '../services/exportJobService';
 
 let tasks: ScheduledTask[] = [];
 
@@ -21,7 +20,6 @@ export function startCrons() {
   tasks.push(cron.schedule('* * * * *', async () => {
     await processScheduledNotifications();
     await processPendingSalesSummaryRefreshTasks(120);
-    await processQueuedExportJobs(8);
   }));
 
   // Every 10 minutes → missed follow-ups

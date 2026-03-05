@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
@@ -9,7 +9,7 @@ import { CommonHeader } from '@/components/common/CommonHeader';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError } from '@/lib/toast';
-import dashboardService from '@/services/dashboard.service';
+import { useDashboardSection } from '@/hooks/useDashboardSection';
 
 interface Phone {
   id: number;
@@ -62,67 +62,30 @@ export default function EmployeeHome() {
   const { accessToken } = useAuth();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [recentOldPhones, setRecentOldPhones] = useState<Phone[]>([]);
-  const [recentNewPhones, setRecentNewPhones] = useState<Phone[]>([]);
-  const [recentSales, setRecentSales] = useState<Sale[]>([]);
-  const [totalOldPhones, setTotalOldPhones] = useState(0);
-  const [totalNewPhones, setTotalNewPhones] = useState(0);
-  const [totalSales, setTotalSales] = useState(0);
+  const dashboard = useDashboardSection<EmployeeDashboardResponse>({
+    accessToken,
+    include: ['kpis', 'recentSales', 'inventory'],
+    limit: 10,
+    revalidateIntervalMs: 15000,
+  });
 
-  const fetchDashboardData = async () => {
-    if (!accessToken) {
-      setRecentOldPhones([]);
-      setRecentNewPhones([]);
-      setRecentSales([]);
-      setTotalOldPhones(0);
-      setTotalNewPhones(0);
-      setTotalSales(0);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const payload = await dashboardService.getAdminDashboard<EmployeeDashboardResponse>(
-        {
-          include: ['kpis', 'recentSales', 'inventory'],
-          limit: 10,
-        },
-        { accessToken },
-      );
-
-      const oldPhones = payload.inventory?.items?.oldPhones || [];
-      const newPhones = payload.inventory?.items?.newPhones || [];
-      const sales = payload.recentSales?.items || [];
-
-      setRecentOldPhones(oldPhones);
-      setRecentNewPhones(newPhones);
-      setRecentSales(sales);
-      setTotalOldPhones(payload.kpis?.inventory?.totalOldPhones || oldPhones.length);
-      setTotalNewPhones(payload.kpis?.inventory?.totalNewPhones || newPhones.length);
-      setTotalSales(payload.kpis?.totals?.totalSales || sales.length);
-    } catch (error) {
-      notifyError('Error fetching dashboard data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [accessToken]);
+  const loading = dashboard.loading && !dashboard.data;
+  const recentOldPhones = dashboard.data?.inventory?.items?.oldPhones || [];
+  const recentNewPhones = dashboard.data?.inventory?.items?.newPhones || [];
+  const recentSales = dashboard.data?.recentSales?.items || [];
+  const totalOldPhones = dashboard.data?.kpis?.inventory?.totalOldPhones || recentOldPhones.length;
+  const totalNewPhones = dashboard.data?.kpis?.inventory?.totalNewPhones || recentNewPhones.length;
+  const totalSales = dashboard.data?.kpis?.totals?.totalSales || recentSales.length;
 
   const onRefresh = async () => {
     setRefreshing(true);
-    dashboardService.clearAdminDashboardCache();
-    await fetchDashboardData();
+    await dashboard.refresh();
     setRefreshing(false);
   };
 
-  const totalRevenue = useMemo(
-    () => recentSales.reduce((sum, sale) => sum + (sale.totalPrice || 0), 0),
-    [recentSales],
-  );
+  useEffect(() => {
+    if (dashboard.error) notifyError('Error fetching dashboard data');
+  }, [dashboard.error]);
 
   const getCurrentDate = () => {
     const options: Intl.DateTimeFormatOptions = {

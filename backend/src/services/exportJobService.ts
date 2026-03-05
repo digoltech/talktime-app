@@ -1,8 +1,10 @@
 import { ExportFormat, ExportJobStatus, Prisma } from '@prisma/client';
 
 import { prisma } from '../configs/database';
-import { createSignedReadUrl, uploadObjectToBucket } from './supabaseMediaService';
+import { createSignedReadUrl, deleteObjectFromBucket, uploadObjectToBucket } from './supabaseMediaService';
 import { buildExportBinary } from '../utils/exportFile';
+import { createNotification } from './crm/notificationService';
+import { NotificationType } from '../utils/constants';
 
 const EXPORT_BUCKET = 'exports-files';
 const SIGNED_URL_TTL_SECONDS = 15 * 60;
@@ -34,6 +36,21 @@ export const createExportJob = async (input: CreateExportJobInput) =>
 
 export const listExportJobs = async (userId: number, status?: ExportJobStatus) =>
   prisma.exportJob.findMany({
+    select: {
+      id: true,
+      type: true,
+      format: true,
+      status: true,
+      progress: true,
+      fileName: true,
+      mimeType: true,
+      totalRows: true,
+      error: true,
+      startedAt: true,
+      finishedAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
     where: {
       userId,
       ...(status ? { status } : {}),
@@ -47,11 +64,97 @@ export const getExportJobByIdForUser = async (jobId: number, userId: number) =>
     where: { id: jobId, userId },
   });
 
+export const retryExportJobForUser = async (jobId: number, userId: number) => {
+  const sourceJob = await prisma.exportJob.findFirst({
+    where: { id: jobId, userId },
+  });
+  if (!sourceJob) return null;
+  if (sourceJob.status !== ExportJobStatus.FAILED) {
+    throw new Error('Only failed export jobs can be retried');
+  }
+  const sourceFilters = (sourceJob.filtersJson as Record<string, unknown> | null) || null;
+  if (!hasAsyncRowsPayload(sourceFilters)) {
+    throw new Error('This export cannot be retried asynchronously because rows[] is missing');
+  }
+
+  return prisma.exportJob.create({
+    data: {
+      userId,
+      type: sourceJob.type,
+      format: sourceJob.format,
+      filtersJson: (sourceFilters ?? null) as Prisma.InputJsonValue,
+      status: ExportJobStatus.QUEUED,
+      progress: 0,
+    },
+  });
+};
+
+export const deleteExportJobForUser = async (jobId: number, userId: number) => {
+  const job = await prisma.exportJob.findFirst({
+    where: { id: jobId, userId },
+  });
+  if (!job) return null;
+
+  if (job.objectPath) {
+    try {
+      await deleteObjectFromBucket({
+        bucket: EXPORT_BUCKET,
+        objectPath: job.objectPath,
+      });
+    } catch (error) {
+      console.error('[export-job.delete-file-failed]', {
+        error: (error as Error).message,
+        jobId: job.id,
+        objectPath: job.objectPath,
+        userId,
+      });
+    }
+  }
+
+  await prisma.exportJob.delete({
+    where: { id: job.id },
+  });
+
+  return { deleted: true };
+};
+
+const notifyExportJobStatus = async (
+  userId: number,
+  jobId: number,
+  status: 'COMPLETED' | 'FAILED',
+  fileName?: string | null,
+  failureReason?: string | null,
+) => {
+  const isCompleted = status === ExportJobStatus.COMPLETED;
+  try {
+    await createNotification({
+      userId,
+      title: isCompleted ? 'Export completed' : 'Export failed',
+      message: isCompleted
+        ? `Your export${fileName ? ` (${fileName})` : ''} is ready to download.`
+        : `Export job #${jobId} failed${failureReason ? `: ${failureReason}` : '.'}`,
+      type: isCompleted ? NotificationType.EXPORT_JOB_COMPLETED : NotificationType.EXPORT_JOB_FAILED,
+      entity: 'export_job',
+      entityId: jobId,
+    });
+  } catch (notificationError) {
+    console.error('[export-job.notify-failed]', {
+      error: (notificationError as Error).message,
+      jobId,
+      status,
+      userId,
+    });
+  }
+};
+
 const resolveRowsFromFilters = (filters: Record<string, unknown> | null | undefined) => {
   const rows = (filters?.rows as unknown[]) || [];
   if (!Array.isArray(rows)) return [];
   return rows.filter(row => !!row && typeof row === 'object' && !Array.isArray(row)) as Record<string, unknown>[];
 };
+
+const hasAsyncRowsPayload = (filters: Record<string, unknown> | null | undefined) =>
+  resolveRowsFromFilters(filters).length > 0;
 
 const resolveFilePrefix = (jobType: string, filters: Record<string, unknown> | null | undefined) => {
   const explicit = String(filters?.filePrefix || '').trim();
@@ -97,7 +200,7 @@ const processJob = async (jobId: number) => {
       data: binary.content,
     });
 
-    await prisma.exportJob.update({
+    const completedJob = await prisma.exportJob.update({
       where: { id: job.id },
       data: {
         status: ExportJobStatus.COMPLETED,
@@ -109,16 +212,19 @@ const processJob = async (jobId: number) => {
         finishedAt: new Date(),
       },
     });
+    await notifyExportJobStatus(job.userId, job.id, ExportJobStatus.COMPLETED, completedJob.fileName, null);
   } catch (error) {
+    const message = (error as Error).message;
     await prisma.exportJob.update({
       where: { id: job.id },
       data: {
         status: ExportJobStatus.FAILED,
         progress: 100,
-        error: (error as Error).message,
+        error: message,
         finishedAt: new Date(),
       },
     });
+    await notifyExportJobStatus(job.userId, job.id, ExportJobStatus.FAILED, null, message);
   }
 };
 
