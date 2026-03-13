@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { AdminTask, TaskStatus } from '@/types/task.types';
+import type { AdminTask, AdminTaskBoardResponse, TaskStatus } from '@/types/task.types';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
@@ -11,6 +11,7 @@ import { getTaskTargetRoute } from '@/lib/taskNavigation';
 import adminTasksService from '@/services/adminTasks.service';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 import { ActionSelectionModal } from '@/components/common/ActionSelectionModal';
+import { Button } from '@/components/ui/Button';
 
 type AllTasksScreenProps = {
   title: string;
@@ -40,16 +41,23 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
   const [selectedView, setSelectedView] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
   const [deleteTaskId, setDeleteTaskId] = useState<number | null>(null);
   const [statusTask, setStatusTask] = useState<AdminTask | null>(null);
+  const [board, setBoard] = useState<AdminTaskBoardResponse | null>(null);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
 
   const loadTasks = async () => {
     if (!accessToken) return;
     if (!refreshing) setLoading(true);
     try {
-      const res = await adminTasksService.list<any>({ includeResolved: true }, { accessToken });
+      const [res, boardRes] = await Promise.all([
+        adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
+        adminTasksService.board<any>(undefined, { accessToken }),
+      ]);
       setTasks((res.data?.data || []) as AdminTask[]);
+      setBoard((boardRes.data?.data || null) as AdminTaskBoardResponse | null);
     } catch (error) {
       notifyError(error, { title: 'Failed to load tasks' });
       setTasks([]);
+      setBoard(null);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -111,6 +119,32 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
     router.push(route as any);
   };
 
+  const toggleSelectedTask = (taskId: number) => {
+    setSelectedTaskIds(prev => (prev.includes(taskId) ? prev.filter(id => id !== taskId) : [...prev, taskId]));
+  };
+
+  const bulkResolve = async () => {
+    if (!accessToken || !selectedTaskIds.length) return;
+    setBusyTaskId(selectedTaskIds[0]);
+    try {
+      await adminTasksService.bulkUpdate(
+        {
+          ids: selectedTaskIds,
+          status: 'RESOLVED',
+          adminComment: 'Bulk resolved from board',
+        },
+        { accessToken },
+      );
+      notifySuccess('Selected tasks resolved');
+      setSelectedTaskIds([]);
+      await loadTasks();
+    } catch (error) {
+      notifyError(error, { title: 'Failed to resolve selected tasks' });
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
   const filteredTasks =
     selectedView === 'ACTIVE'
       ? tasks.filter(task => task.status === 'PENDING' || task.status === 'IN_PROGRESS')
@@ -125,6 +159,36 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
         contentContainerStyle={{ paddingBottom: 120 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
+        {!!board && (
+          <>
+            <View className="flex-row flex-wrap gap-2 mb-3">
+              {[
+                ['Total', board.metrics.total],
+                ['Due Today', board.metrics.dueToday],
+                ['Overdue', board.metrics.overdue],
+                ['In Progress', board.metrics.inProgress],
+                ['Resolved', board.metrics.resolved],
+              ].map(([label, value]) => (
+                <View key={label} className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2">
+                  <Text className="text-[10px] text-gray-500 dark:text-gray-400">{label}</Text>
+                  <Text className="text-sm font-semibold text-gray-900 dark:text-white">{value}</Text>
+                </View>
+              ))}
+            </View>
+
+            {!!selectedTaskIds.length && (
+              <View className="mb-3">
+                <Button
+                  title={`Resolve Selected (${selectedTaskIds.length})`}
+                  variant="success"
+                  size="small"
+                  onPress={bulkResolve}
+                />
+              </View>
+            )}
+          </>
+        )}
+
         <View className="flex-row gap-2 mb-3">
           <Pressable
             onPress={() => setSelectedView('ALL')}
@@ -158,6 +222,33 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
           <Text className="text-gray-600 dark:text-gray-300">No tasks found.</Text>
         ) : (
           <View className="gap-3">
+            {!!board && (
+              <View className="mb-2">
+                {(['overdue', 'dueToday', 'inProgress'] as const).map(lane => {
+                  const laneTasks = board.lanes[lane] || [];
+                  if (!laneTasks.length) return null;
+                  return (
+                    <View key={lane} className="mb-3">
+                      <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
+                        {lane.replace(/[A-Z]/g, match => ` ${match}`).trim()} ({laneTasks.length})
+                      </Text>
+                      {laneTasks.slice(0, 3).map(task => (
+                        <Pressable
+                          key={`${lane}-${task.id}`}
+                          onPress={() => toggleSelectedTask(task.id)}
+                          className={`rounded-xl border p-3 mb-2 ${selectedTaskIds.includes(task.id) ? 'border-violet-500 bg-violet-50 dark:bg-violet-950/30' : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900'}`}
+                        >
+                          <Text className="text-xs font-semibold text-gray-900 dark:text-white">{task.title}</Text>
+                          <Text className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                            {task.dueDate ? new Date(task.dueDate).toLocaleString() : task.status}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
             {filteredTasks.map(task => (
               <View
                 key={task.id}
@@ -182,6 +273,11 @@ export function AllTasksScreen({ title }: AllTasksScreenProps) {
                   <Text className="text-xs text-gray-500 dark:text-gray-400">Priority: {task.priority}</Text>
                   <Text className="text-xs text-gray-500 dark:text-gray-400">#{task.id}</Text>
                 </View>
+                {!!task.dueDate && (
+                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    Due {new Date(task.dueDate).toLocaleString()}
+                  </Text>
+                )}
 
                 <View className="flex-row gap-2 mt-3">
                   <Pressable

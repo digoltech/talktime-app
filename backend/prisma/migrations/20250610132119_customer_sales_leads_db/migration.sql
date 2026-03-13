@@ -1,0 +1,5 @@
+-- Placeholder migration restored from production migration history.
+-- Original migration name: 20250610132119_customer_sales_leads_db
+-- The original SQL was not present in this repository when history was reconciled.
+-- This file exists so Prisma local migration history matches the database ledger.
+-- No SQL should be executed from this placeholder.

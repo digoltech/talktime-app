@@ -64,6 +64,10 @@ model Store {
   oldPhones             OldPhone[]
   otherInventories      OtherInventory[]
   sales                 Sale[]
+  quotes                Quote[]
+  inventoryReservations InventoryReservation[]
+  inventoryWaitlists    InventoryWaitlist[]
+  customerJourneys      CustomerJourney[]
   Task                  Task[]
   users                 User[]
   whatsappLogs          WhatsAppMessageLog[]
@@ -128,6 +132,9 @@ model User {
   store                  Store?                  @relation(fields: [storeId], references: [id])
   userDevices            UserDevice[]            @relation("UserDevices")
   exportJobs             ExportJob[]
+  createdQuotes          Quote[]                 @relation("QuoteCreatedBy")
+  createdReservations    InventoryReservation[]  @relation("ReservationCreatedBy")
+  createdWaitlists       InventoryWaitlist[]     @relation("WaitlistCreatedBy")
 
   @@index([email])
   @@index([phoneNumber])
@@ -257,6 +264,9 @@ model Sale {
   employee       User?         @relation(fields: [employeeId], references: [id])
   phoneVariant   PhoneVariant? @relation(fields: [phoneVariantId], references: [id])
   store          Store         @relation(fields: [storeId], references: [id])
+  quotes         Quote[]
+  convertedReservations InventoryReservation[] @relation("ReservationConvertedSale")
+  customerJourneys CustomerJourney[]
 
   @@index([storeId, createdAt])
   @@index([inventoryType, inventoryId])
@@ -371,6 +381,10 @@ model Customer {
   DiscountRequest        DiscountRequest[]
   followUps              FollowUp[]
   leads                  Lead[]
+  quotes                 Quote[]
+  inventoryReservations  InventoryReservation[]
+  inventoryWaitlists     InventoryWaitlist[]
+  customerJourneys       CustomerJourney[]
   oldPhonesSold          OldPhone[]              @relation("OldPhoneSoldBy")
   sales                  Sale[]
   scheduledNotifications ScheduledNotification[]
@@ -513,6 +527,9 @@ model Lead {
   followUps        FollowUp[]
   scoreSnapshots   LeadScoreSnapshot[]
   recommendations  LeadRecommendation[]
+  quotes           Quote[]
+  inventoryReservations InventoryReservation[]
+  inventoryWaitlists InventoryWaitlist[]
   customer         Customer        @relation(fields: [customerId], references: [id])
   owner            User?           @relation("LeadOwner", fields: [ownerId], references: [id])
   convertedBy      User?           @relation("LeadConvertedBy", fields: [convertedById], references: [id])
@@ -953,6 +970,136 @@ model ExportJob {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("export_jobs")
+}
+
+model Quote {
+  id             Int            @id @default(autoincrement())
+  quoteNumber    String         @unique
+  customerId     Int
+  leadId         Int?
+  saleId         Int?
+  storeId        Int
+  createdById    Int
+  inventoryType  InventoryType?
+  inventoryId    Int?
+  phoneVariantId Int?
+  title          String?
+  status         String         @default("DRAFT")
+  unitPrice      Float
+  quantity       Int            @default(1)
+  discountAmount Float          @default(0)
+  totalAmount    Float
+  paymentMethod  String?
+  paymentLink    String?
+  validUntil     DateTime?
+  notes          String?
+  sharedAt       DateTime?
+  viewedAt       DateTime?
+  acceptedAt     DateTime?
+  convertedAt    DateTime?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  customer       Customer       @relation(fields: [customerId], references: [id])
+  lead           Lead?          @relation(fields: [leadId], references: [id])
+  sale           Sale?          @relation(fields: [saleId], references: [id])
+  store          Store          @relation(fields: [storeId], references: [id])
+  createdBy      User           @relation("QuoteCreatedBy", fields: [createdById], references: [id])
+
+  @@index([customerId, status, createdAt])
+  @@index([leadId, status])
+  @@index([saleId])
+  @@index([storeId, status, validUntil])
+  @@index([phoneVariantId])
+  @@index([isActive])
+}
+
+model InventoryReservation {
+  id              Int           @id @default(autoincrement())
+  customerId      Int
+  leadId          Int?
+  storeId         Int
+  createdById     Int
+  inventoryType   InventoryType
+  inventoryId     Int
+  phoneVariantId  Int?
+  status          String        @default("ACTIVE")
+  reservedUntil   DateTime
+  note            String?
+  convertedSaleId Int?
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  lead            Lead?         @relation(fields: [leadId], references: [id])
+  store           Store         @relation(fields: [storeId], references: [id])
+  createdBy       User          @relation("ReservationCreatedBy", fields: [createdById], references: [id])
+  convertedSale   Sale?         @relation("ReservationConvertedSale", fields: [convertedSaleId], references: [id])
+
+  @@index([customerId, status, reservedUntil])
+  @@index([leadId, status])
+  @@index([storeId, status, reservedUntil])
+  @@index([inventoryType, inventoryId, phoneVariantId, status])
+  @@index([convertedSaleId])
+  @@index([isActive])
+}
+
+model InventoryWaitlist {
+  id                  Int           @id @default(autoincrement())
+  customerId          Int
+  leadId              Int?
+  storeId             Int
+  createdById         Int
+  inventoryType       InventoryType?
+  brand               String?
+  model               String?
+  budgetMin           Float?
+  budgetMax           Float?
+  note                String?
+  status              String        @default("WAITING")
+  matchedInventoryType InventoryType?
+  matchedInventoryId  Int?
+  matchedPhoneVariantId Int?
+  matchedAt           DateTime?
+  isActive            Boolean       @default(true)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  customer            Customer      @relation(fields: [customerId], references: [id])
+  lead                Lead?         @relation(fields: [leadId], references: [id])
+  store               Store         @relation(fields: [storeId], references: [id])
+  createdBy           User          @relation("WaitlistCreatedBy", fields: [createdById], references: [id])
+
+  @@index([customerId, status, createdAt])
+  @@index([leadId, status])
+  @@index([storeId, status, createdAt])
+  @@index([inventoryType, brand, model, status])
+  @@index([matchedInventoryType, matchedInventoryId, matchedPhoneVariantId])
+  @@index([isActive])
+}
+
+model CustomerJourney {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  saleId       Int?
+  storeId      Int?
+  journeyType  String
+  status       String   @default("PENDING")
+  triggerAt    DateTime @default(now())
+  scheduledFor DateTime?
+  completedAt  DateTime?
+  metadata     Json?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  customer     Customer @relation(fields: [customerId], references: [id])
+  sale         Sale?    @relation(fields: [saleId], references: [id])
+  store        Store?   @relation(fields: [storeId], references: [id])
+
+  @@index([customerId, journeyType, status])
+  @@index([saleId])
+  @@index([storeId, status, scheduledFor])
+  @@index([journeyType, status])
+  @@index([isActive])
 }
 
 model RawInventory {

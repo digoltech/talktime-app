@@ -79,6 +79,13 @@ const Settings = () => {
               onPress={() => router.push('/(tabs)/settings/profile')}
             />
             <SettingsItem
+              icon="tasks"
+              title="Action Center"
+              subtitle="See urgent work, approvals, and follow-up escalations"
+              iconColor="#7C3AED"
+              onPress={() => router.push('/settings/action-center' as any)}
+            />
+            <SettingsItem
               icon="download"
               title="Download Center"
               subtitle="Track exports, retry failed jobs, open files"

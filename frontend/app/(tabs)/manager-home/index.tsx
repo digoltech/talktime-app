@@ -208,6 +208,7 @@ export default function Store_ManagerHome() {
               <ActionIcon icon="mobile" label="New Phone" onPress={() => router.push('/(tabs)/newPhone')} />
               <ActionIcon icon="mobile-phone" label="Old Phone" onPress={() => router.push('/(tabs)/oldPhone')} />
               <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
+              <ActionIcon icon="tasks" label="Actions" onPress={() => router.push('/settings/action-center' as any)} />
             </View>
           </View>
         </View>

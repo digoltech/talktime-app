@@ -34,3 +34,25 @@ export type UpdateAdminTaskInput = {
   status: TaskStatus;
   adminComment?: string;
 };
+
+export type AdminTaskBoardResponse = {
+  lanes: {
+    blocked: AdminTask[];
+    dueToday: AdminTask[];
+    inProgress: AdminTask[];
+    overdue: AdminTask[];
+    pending: AdminTask[];
+    resolved: AdminTask[];
+  };
+  metrics: {
+    averageResolutionHours: number;
+    dueToday: number;
+    inProgress: number;
+    overdue: number;
+    pending: number;
+    rejected: number;
+    resolved: number;
+    slaBreached: number;
+    total: number;
+  };
+};

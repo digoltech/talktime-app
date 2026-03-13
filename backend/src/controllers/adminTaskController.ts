@@ -6,7 +6,9 @@ import { TaskStatus } from '@prisma/client';
 import { Request, Response } from 'express';
 
 import {
+  bulkUpdateAdminTaskStatus,
   deleteAdminTask,
+  getAdminTaskBoard,
   getAdminTasks,
   updateAdminTaskStatus,
 } from '../services/adminTaskService';
@@ -74,6 +76,44 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
       return;
     }
     errorResponse(res, 'Failed to update task', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const getTaskBoard = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const storeId = req.user?.storeId;
+    if (!storeId) {
+      unauthorizedResponse(res, 'User is not associated with a store');
+      return;
+    }
+
+    const assigneeId = req.query.assigneeId ? Number(req.query.assigneeId) : undefined;
+    const board = await getAdminTaskBoard(storeId, assigneeId);
+    successResponse(res, board, 'Task board retrieved successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to fetch task board', 500, 'INTERNAL_ERROR', error as Error);
+  }
+};
+
+export const bulkUpdateTasks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const storeId = req.user?.storeId;
+    if (!storeId) {
+      unauthorizedResponse(res, 'User is not associated with a store');
+      return;
+    }
+
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
+    const { adminComment, status } = req.body;
+    if (!ids.length || !status || !Object.values(TaskStatus).includes(status)) {
+      badRequestResponse(res, 'ids and valid status are required');
+      return;
+    }
+
+    const result = await bulkUpdateAdminTaskStatus({ ids, status, adminComment, storeId });
+    successResponse(res, result, 'Tasks updated successfully');
+  } catch (error) {
+    errorResponse(res, 'Failed to bulk update tasks', 500, 'INTERNAL_ERROR', error as Error);
   }
 };
 

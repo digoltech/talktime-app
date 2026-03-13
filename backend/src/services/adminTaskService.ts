@@ -74,6 +74,98 @@ export async function getAdminTasks(storeId: number, status?: TaskStatus, includ
   });
 }
 
+export async function getAdminTaskBoard(storeId: number, assigneeId?: number) {
+  const where = {
+    isActive: true,
+    storeId,
+    ...(assigneeId ? { assignedToId: assigneeId } : {}),
+  };
+
+  const [tasks, total, pending, inProgress, resolved, rejected, overdue, dueToday] = await Promise.all([
+    prisma.task.findMany({
+      where,
+      include: {
+        createdBy: {
+          select: { id: true, name: true, role: true },
+        },
+        assignedTo: {
+          select: { id: true, name: true, role: true },
+        },
+      },
+      orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }, { createdAt: 'desc' }],
+    }),
+    prisma.task.count({ where }),
+    prisma.task.count({ where: { ...where, status: 'PENDING' } }),
+    prisma.task.count({ where: { ...where, status: 'IN_PROGRESS' } }),
+    prisma.task.count({ where: { ...where, status: 'RESOLVED' } }),
+    prisma.task.count({ where: { ...where, status: 'REJECTED' } }),
+    prisma.task.count({
+      where: {
+        ...where,
+        dueDate: { lt: new Date() },
+        status: { in: ['PENDING', 'IN_PROGRESS'] },
+      },
+    }),
+    prisma.task.count({
+      where: {
+        ...where,
+        dueDate: {
+          gte: new Date(new Date().setHours(0, 0, 0, 0)),
+          lte: new Date(new Date().setHours(23, 59, 59, 999)),
+        },
+        status: { in: ['PENDING', 'IN_PROGRESS'] },
+      },
+    }),
+  ]);
+
+  return {
+    lanes: {
+      blocked: tasks.filter(task => task.status === 'REJECTED'),
+      dueToday: tasks.filter(task => task.status === 'PENDING' && task.dueDate && new Date(task.dueDate) <= new Date(new Date().setHours(23, 59, 59, 999))),
+      inProgress: tasks.filter(task => task.status === 'IN_PROGRESS'),
+      overdue: tasks.filter(task => task.dueDate && new Date(task.dueDate) < new Date() && ['PENDING', 'IN_PROGRESS'].includes(task.status)),
+      pending: tasks.filter(task => task.status === 'PENDING'),
+      resolved: tasks.filter(task => task.status === 'RESOLVED'),
+    },
+    metrics: {
+      averageResolutionHours: 0,
+      dueToday,
+      overdue,
+      resolved,
+      total,
+      rejected,
+      inProgress,
+      pending,
+      slaBreached: overdue,
+    },
+  };
+}
+
+export async function bulkUpdateAdminTaskStatus({
+  ids,
+  status,
+  adminComment,
+  storeId,
+}: {
+  ids: number[];
+  status: TaskStatus;
+  adminComment?: string;
+  storeId: number;
+}) {
+  return prisma.task.updateMany({
+    where: {
+      id: { in: ids },
+      storeId,
+      isActive: true,
+    },
+    data: {
+      status,
+      adminComment,
+      resolvedAt: status === 'RESOLVED' || status === 'REJECTED' ? new Date() : null,
+    },
+  });
+}
+
 /**
  * Update task status (Resolve/Reject)
  */

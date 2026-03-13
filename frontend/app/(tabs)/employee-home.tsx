@@ -230,6 +230,7 @@ export default function EmployeeHome() {
                 onPress={() => router.push('/(tabs)/oldPhone')}
               />
               <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
+              <ActionIcon icon="tasks" label="Actions" onPress={() => router.push('/settings/action-center' as any)} />
             </View>
           </View>
         </View>

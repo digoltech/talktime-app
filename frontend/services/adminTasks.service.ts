@@ -15,6 +15,23 @@ const adminTasksService = {
         context: { action: 'Load tasks failed', endpoint: '/admin-tasks' },
       },
     ),
+  board: <TResponse = any>(params?: { assigneeId?: number }, options?: RequestOptions) =>
+    crud.get<TResponse>(
+      '/admin-tasks/board',
+      { params },
+      {
+        ...(options || {}),
+        context: { action: 'Load task board failed', endpoint: '/admin-tasks/board' },
+      },
+    ),
+  bulkUpdate: <TResponse = any>(
+    payload: { ids: number[]; status: string; adminComment?: string },
+    options?: RequestOptions,
+  ) =>
+    crud.patch<TResponse>('/admin-tasks/bulk', payload, undefined, {
+      ...(options || {}),
+      context: { action: 'Bulk update tasks failed', endpoint: '/admin-tasks/bulk' },
+    }),
   update: <TResponse = any>(id: number | string, payload: UpdateAdminTaskInput, options?: RequestOptions) =>
     crud.patch<TResponse>(`/admin-tasks/${id}`, payload, undefined, {
       ...(options || {}),

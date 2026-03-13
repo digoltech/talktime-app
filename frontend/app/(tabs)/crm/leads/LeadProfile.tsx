@@ -13,6 +13,7 @@ import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { LeadWorkflowPanel } from '@/components/crm/LeadWorkflowPanel';
 import { Button } from '@/components/ui/Button';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { PickerField, PickerModal } from '@/components/ui/PickerModal';
@@ -396,6 +397,8 @@ export default function LeadProfileScreen() {
                 </View>
               )}
             </View>
+
+            <LeadWorkflowPanel lead={lead} />
 
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
               <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Pipeline Stage</Text>

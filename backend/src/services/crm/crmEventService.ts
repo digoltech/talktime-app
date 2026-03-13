@@ -59,6 +59,52 @@ async function handleSaleCompleted({ customerId, userId }: CRMEventPayload) {
       status: 'RESOLVED',
     },
   });
+
+  const sale = await prisma.sale.findFirst({
+    where: { customerId },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, storeId: true, paymentMethod: true, inventoryType: true, totalPrice: true },
+  });
+
+  if (sale) {
+    const baseDate = new Date();
+    const scheduleAfterDays = (days: number) => new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+    const journeys = [
+      {
+        journeyType: 'FEEDBACK_REQUEST',
+        scheduledFor: scheduleAfterDays(2),
+      },
+      {
+        journeyType: 'ACCESSORIES_UPSELL',
+        scheduledFor: scheduleAfterDays(7),
+      },
+      {
+        journeyType: 'REFERRAL_REQUEST',
+        scheduledFor: scheduleAfterDays(14),
+      },
+      {
+        journeyType: 'UPGRADE_REMINDER',
+        scheduledFor: scheduleAfterDays(90),
+      },
+    ];
+
+    await prisma.customerJourney.createMany({
+      data: journeys.map((journey) => ({
+        customerId,
+        saleId: sale.id,
+        storeId: sale.storeId,
+        journeyType: journey.journeyType,
+        status: 'PENDING',
+        scheduledFor: journey.scheduledFor,
+        metadata: {
+          inventoryType: sale.inventoryType,
+          paymentMethod: sale.paymentMethod,
+          totalPrice: sale.totalPrice,
+        },
+      })),
+      skipDuplicates: false,
+    });
+  }
 }
 
 async function handleFollowUpCreated({ userId, followUpId }: CRMEventPayload) {

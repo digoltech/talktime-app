@@ -3,6 +3,8 @@ import cron, { ScheduledTask } from 'node-cron';
 import { processMissedFollowUps } from './followUpCron';
 import { processScheduledNotifications } from './notificationCron';
 import { runNightlyLeadScoreBackfill } from '../services/crm/leadScoringService';
+import { prisma } from '../configs/database';
+import { runOpsAutomation } from '../services/opsService';
 import {
   processPendingSalesSummaryRefreshTasks,
   runNightlySalesSummaryReconcile,
@@ -25,6 +27,21 @@ export function startCrons() {
   // Every 10 minutes → missed follow-ups
   tasks.push(cron.schedule('*/10 * * * *', async () => {
     await processMissedFollowUps();
+  }));
+
+  tasks.push(cron.schedule('*/30 * * * *', async () => {
+    const users = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: ['ADMIN', 'STORE_MANAGER'] },
+        storeId: { not: null },
+      },
+      distinct: ['storeId'],
+      select: { id: true, role: true, storeId: true },
+    });
+    for (const user of users) {
+      await runOpsAutomation({ id: user.id, role: user.role, storeId: user.storeId });
+    }
   }));
 
   // Daily at 01:30 server time -> recompute stale lead scores
