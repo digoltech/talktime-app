@@ -10,6 +10,7 @@ import type { LeadExportFilters, LeadExportFormat } from '@/types/crm/lead.types
 import { useAuth } from '@/context/AuthContext';
 import storesService from '@/services/stores.service';
 import leadsService from '@/services/crm/leads.service';
+import { LEAD_SOURCE_VALUES } from '@/constants/crm/leadSources';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { Button } from '@/components/ui/Button';
 import { FormModal } from '@/components/common/FormModal';
@@ -27,15 +28,7 @@ type StoreOption = {
 };
 
 const LEAD_STATUS_OPTIONS = ['NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'];
-const LEAD_SOURCE_OPTIONS = [
-  'WEBSITE_FORM',
-  'WHATSAPP_MESSAGE',
-  'INSTAGRAM_DM',
-  'FACEBOOK_AD',
-  'PHONE_CALL',
-  'WALK_IN_ENTRY',
-  'REFERRAL',
-];
+const LEAD_SOURCE_OPTIONS = LEAD_SOURCE_VALUES;
 const TIMELINE_OPTIONS = ['IMMEDIATE', 'WITHIN_7_DAYS', 'WITHIN_30_DAYS', 'WITHIN_90_DAYS', 'EXPLORING', 'UNKNOWN'];
 
 const INVENTORY_TYPE_OPTIONS = ['NEW_PHONE', 'OLD_PHONE', 'OTHER_INVENTORY'];

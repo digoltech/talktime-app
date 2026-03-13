@@ -15,6 +15,7 @@ import { LeadImportModal } from '@/components/crm/LeadImportModal';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { Button } from '@/components/ui/Button';
+import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
 import { notifyError } from '@/lib/toast';
 import leadsService from '@/services/crm/leads.service';
 
@@ -23,10 +24,7 @@ const filterConfig = [
     { label: 'New Lead', value: 'NEW_LEAD' }, { label: 'Contacted', value: 'CONTACTED' }, { label: 'Interested', value: 'INTERESTED' },
     { label: 'Qualified', value: 'QUALIFIED' }, { label: 'Proposal Sent', value: 'PROPOSAL_SENT' }, { label: 'Won', value: 'WON' }, { label: 'Lost', value: 'LOST' },
   ]},
-  { key: 'leadSource', label: 'Lead Source', type: 'select' as const, options: [
-    { label: 'Website Form', value: 'WEBSITE_FORM' }, { label: 'WhatsApp Message', value: 'WHATSAPP_MESSAGE' }, { label: 'Instagram DM', value: 'INSTAGRAM_DM' },
-    { label: 'Facebook Ad', value: 'FACEBOOK_AD' }, { label: 'Phone Call', value: 'PHONE_CALL' }, { label: 'Walk-in Entry', value: 'WALK_IN_ENTRY' }, { label: 'Referral', value: 'REFERRAL' },
-  ]},
+  { key: 'leadSource', label: 'Lead Source', type: 'select' as const, options: LEAD_SOURCE_OPTIONS },
   { key: 'purchaseTimeline', label: 'Timeline', type: 'select' as const, options: [
     { label: 'Immediate', value: 'IMMEDIATE' }, { label: 'Within 7 Days', value: 'WITHIN_7_DAYS' }, { label: 'Within 30 Days', value: 'WITHIN_30_DAYS' },
     { label: 'Within 90 Days', value: 'WITHIN_90_DAYS' }, { label: 'Exploring', value: 'EXPLORING' }, { label: 'Unknown', value: 'UNKNOWN' },

@@ -110,6 +110,8 @@ type LeadSource =
   | 'WHATSAPP_MESSAGE'
   | 'INSTAGRAM_DM'
   | 'FACEBOOK_AD'
+  | 'GOOGLE_LEADS'
+  | 'FACEBOOK_META_LEADS'
   | 'PHONE_CALL'
   | 'WALK_IN_ENTRY'
   | 'REFERRAL';

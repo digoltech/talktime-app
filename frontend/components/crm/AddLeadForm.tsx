@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import leadsService from '@/services/crm/leads.service';
 import customersService from '@/services/crm/customers.service';
+import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
 import { Button } from '@/components/ui/Button';
 import { CustomerSelector } from '@/components/sale/CustomerSelector';
 import { AddCustomerModal } from '@/components/sale/AddCustomerModal';
@@ -25,15 +26,7 @@ const preferredPaymentItems: { label: string; value: PreferredPaymentMethod }[] 
   { label: 'Other', value: 'OTHER' },
 ];
 
-const leadSourceItems: { label: string; value: LeadSource }[] = [
-  { label: 'Website Form', value: 'WEBSITE_FORM' },
-  { label: 'WhatsApp Message', value: 'WHATSAPP_MESSAGE' },
-  { label: 'Instagram DM', value: 'INSTAGRAM_DM' },
-  { label: 'Facebook Ad', value: 'FACEBOOK_AD' },
-  { label: 'Phone Call', value: 'PHONE_CALL' },
-  { label: 'Walk-in Entry', value: 'WALK_IN_ENTRY' },
-  { label: 'Referral', value: 'REFERRAL' },
-];
+const leadSourceItems: { label: string; value: LeadSource }[] = LEAD_SOURCE_OPTIONS;
 
 const purchaseTimelineItems: { label: string; value: PurchaseTimeline }[] = [
   { label: 'Immediate', value: 'IMMEDIATE' },

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { StoreSelector } from '@/components/common/StoreSelector';
+import { LEAD_SOURCE_VALUES } from '@/constants/crm/leadSources';
 
 type FilterParams = {
   brand?: string;
@@ -24,7 +25,7 @@ type FilterParams = {
 
 const leadStatuses = ['', 'PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
 const templateStatuses = ['', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
-const leadSources = ['', 'WEBSITE_FORM', 'WHATSAPP_MESSAGE', 'INSTAGRAM_DM', 'FACEBOOK_AD', 'PHONE_CALL', 'WALK_IN_ENTRY', 'REFERRAL'];
+const leadSources = ['', ...LEAD_SOURCE_VALUES];
 const paymentPrefs = ['', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'];
 
 export default function CRMDashboardFiltersPage() {

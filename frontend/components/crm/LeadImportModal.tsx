@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
+import { LEAD_IMPORT_PROVIDER_OPTIONS, type LeadImportProvider } from '@/constants/crm/leadSources';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 import { Button } from '@/components/ui/Button';
 import { FormModal } from '@/components/common/FormModal';
@@ -32,6 +33,7 @@ export function LeadImportModal({
   const [visible, setVisible] = useState(false);
   const [importing, setImporting] = useState(false);
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
+  const [importProvider, setImportProvider] = useState<LeadImportProvider>('GENERIC');
 
   const pickFile = async () => {
     try {
@@ -70,6 +72,7 @@ export function LeadImportModal({
         {
           contentBase64,
           fileName: selectedFile.name,
+          importProvider,
         },
         { accessToken },
       );
@@ -111,11 +114,37 @@ export function LeadImportModal({
         onClose={() => {
           setVisible(false);
           setSelectedFile(null);
+          setImportProvider('GENERIC');
         }}
       >
+        <Text className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+          Pick the file type first. Google and Meta imports map their common export columns
+          automatically. Generic import still supports your existing columns.
+        </Text>
+
+        <View className="mb-4">
+          {LEAD_IMPORT_PROVIDER_OPTIONS.map(option => {
+            const selected = importProvider === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => setImportProvider(option.value)}
+                className={`rounded-lg border px-3 py-3 mb-2 ${selected ? 'border-violet-600 bg-violet-50 dark:bg-violet-950/40' : 'border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800'}`}
+              >
+                <Text className={`text-sm font-semibold ${selected ? 'text-violet-700 dark:text-violet-300' : 'text-gray-800 dark:text-gray-100'}`}>
+                  {option.label}
+                </Text>
+                <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {option.description}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-          Columns: customerId or customerPhone, customerName, brand, model, color, nextFollowUp,
-          preferredPaymentMethod, preferredPaymentBank
+          Generic columns: customerId or customerPhone, customerName, brand, model, color,
+          nextFollowUp, preferredPaymentMethod, preferredPaymentBank
         </Text>
 
         <Pressable
@@ -136,6 +165,7 @@ export function LeadImportModal({
               onPress={() => {
                 setVisible(false);
                 setSelectedFile(null);
+                setImportProvider('GENERIC');
               }}
             />
           </View>

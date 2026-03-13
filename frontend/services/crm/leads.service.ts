@@ -1,5 +1,6 @@
 import type { RequestOptions } from '@/services/core/types';
 import type { CreateLeadInput, LeadExportFilters, LeadExportFormat, UpdateLeadInput } from '@/types/crm/lead.types';
+import type { LeadImportProvider } from '@/constants/crm/leadSources';
 
 import { createCrudService } from '@/services/core/request';
 
@@ -36,7 +37,10 @@ const leadsService = {
       ...(options || {}),
       context: { action: 'Load lead intelligence failed', endpoint: `/leads/${id}/intelligence` },
     }),
-  importBulk: <TResponse = any>(payload: { fileName: string; contentBase64: string }, options?: RequestOptions) =>
+  importBulk: <TResponse = any>(
+    payload: { fileName: string; contentBase64: string; importProvider: LeadImportProvider },
+    options?: RequestOptions,
+  ) =>
     crud.post<TResponse>('/leads/import', payload, undefined, {
       ...(options || {}),
       context: { action: 'Import leads failed', endpoint: '/leads/import' },

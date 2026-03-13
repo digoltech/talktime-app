@@ -9,6 +9,7 @@ import type { Customer } from '@/types/customer.types';
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
 import customersService from '@/services/crm/customers.service';
+import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
@@ -17,15 +18,7 @@ import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { PickerField, PickerModal } from '@/components/ui/PickerModal';
 
 const stages = ['NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'] as const;
-const leadSourceItems: { label: string; value: LeadSource }[] = [
-  { label: 'Website Form', value: 'WEBSITE_FORM' },
-  { label: 'WhatsApp Message', value: 'WHATSAPP_MESSAGE' },
-  { label: 'Instagram DM', value: 'INSTAGRAM_DM' },
-  { label: 'Facebook Ad', value: 'FACEBOOK_AD' },
-  { label: 'Phone Call', value: 'PHONE_CALL' },
-  { label: 'Walk-in Entry', value: 'WALK_IN_ENTRY' },
-  { label: 'Referral', value: 'REFERRAL' },
-];
+const leadSourceItems: { label: string; value: LeadSource }[] = LEAD_SOURCE_OPTIONS;
 const purchaseTimelineItems: { label: string; value: PurchaseTimeline }[] = [
   { label: 'Immediate', value: 'IMMEDIATE' },
   { label: 'Within 7 Days', value: 'WITHIN_7_DAYS' },

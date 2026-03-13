@@ -29,6 +29,12 @@ interface LeadImportRow {
   phone?: string;
   customerName?: string;
   name?: string;
+  customerEmail?: string;
+  email?: string;
+  customerAddress?: string;
+  address?: string;
+  customerCity?: string;
+  city?: string;
   brand?: string;
   model?: string;
   color?: string;
@@ -51,6 +57,7 @@ interface LeadImportRow {
   preferredPaymentBank?: string;
 }
 
+type LeadImportProvider = 'GENERIC' | 'GOOGLE_LEADS' | 'FACEBOOK_META_LEADS';
 type PreferredPaymentMethodValue =
   (typeof PreferredPaymentMethod)[keyof typeof PreferredPaymentMethod];
 type LeadExportFormat = 'csv' | 'xlsx' | 'json';
@@ -304,6 +311,125 @@ const normalizeInventoryType = (value: unknown): PrismaInventoryType | undefined
   return allowedInventoryTypes.has(normalized) ? (normalized as PrismaInventoryType) : undefined;
 };
 
+const normalizeImportHeader = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const getRowValue = (row: LeadImportRecord, aliases: string[]): unknown => {
+  const normalizedAliasSet = new Set(aliases.map(normalizeImportHeader));
+  const directMatch = aliases.find(alias => row[alias] !== undefined && row[alias] !== '');
+  if (directMatch) return row[directMatch];
+
+  for (const [key, value] of Object.entries(row)) {
+    if (value === undefined || value === '') continue;
+    if (normalizedAliasSet.has(normalizeImportHeader(key))) {
+      return value;
+    }
+  }
+
+  return undefined;
+};
+
+const normalizeImportedLeadSource = (value?: string | null): string | undefined => {
+  const source = toOptionalString(value);
+  if (!source) return undefined;
+
+  const normalized = source.toUpperCase().replace(/[\s-]+/g, '_');
+  if (['GOOGLE', 'GOOGLE_AD', 'GOOGLE_ADS', 'GOOGLE_LEAD', 'GOOGLE_LEADS'].includes(normalized)) {
+    return 'GOOGLE_LEADS';
+  }
+  if (
+    [
+      'FACEBOOK',
+      'FACEBOOK_AD',
+      'FACEBOOK_ADS',
+      'FACEBOOK_META',
+      'META',
+      'META_ADS',
+      'META_LEADS',
+      'FACEBOOK_META_LEADS',
+    ].includes(normalized)
+  ) {
+    return 'FACEBOOK_META_LEADS';
+  }
+  return normalized;
+};
+
+const deriveLeadSourceByProvider = (provider: LeadImportProvider, row: LeadImportRecord): string => {
+  const explicitSource = normalizeImportedLeadSource(
+    getRowValue(row, ['leadSource', 'lead source', 'source', 'platform'])
+  );
+
+  if (explicitSource) {
+    return explicitSource;
+  }
+
+  if (provider === 'GOOGLE_LEADS') return 'GOOGLE_LEADS';
+  if (provider === 'FACEBOOK_META_LEADS') return 'FACEBOOK_META_LEADS';
+  return 'WALK_IN_ENTRY';
+};
+
+const mapImportRow = (row: LeadImportRecord, provider: LeadImportProvider): LeadImportRow => {
+  if (provider === 'GENERIC') {
+    return row as LeadImportRow;
+  }
+
+  return {
+    customerId: toOptionalNumber(getRowValue(row, ['customerId', 'customer id'])),
+    customerName: toOptionalString(
+      getRowValue(row, ['customerName', 'customer name', 'full_name', 'full name', 'name'])
+    ),
+    customerPhone: toOptionalString(
+      getRowValue(row, ['customerPhone', 'customer phone', 'phoneNumber', 'phone number', 'phone', 'mobile', 'mobile number'])
+    ),
+    customerEmail: toOptionalString(getRowValue(row, ['customerEmail', 'customer email', 'email', 'email address'])),
+    customerCity: toOptionalString(getRowValue(row, ['customerCity', 'customer city', 'city', 'location'])),
+    customerAddress: toOptionalString(getRowValue(row, ['customerAddress', 'customer address', 'address', 'street address'])),
+    brand: toOptionalString(getRowValue(row, ['brand', 'vehicle make', 'interested brand'])),
+    model: toOptionalString(
+      getRowValue(row, ['model', 'vehicle model', 'product', 'product name', 'interested model', 'service_interest', 'service interest'])
+    ),
+    color: toOptionalString(getRowValue(row, ['color', 'colour'])),
+    nextFollowUp: toOptionalString(
+      getRowValue(row, ['nextFollowUp', 'next follow up', 'followUpDate', 'follow up date'])
+    ),
+    ownerId: toOptionalNumber(getRowValue(row, ['ownerId', 'owner id', 'assignedTo', 'assigned to'])),
+    budgetMin: toOptionalNumber(getRowValue(row, ['budgetMin', 'budget min', 'minimum budget'])),
+    budgetMax: toOptionalNumber(getRowValue(row, ['budgetMax', 'budget max', 'maximum budget', 'budget'])),
+    budgetNotes: toOptionalString(getRowValue(row, ['budgetNotes', 'budget notes'])),
+    purchaseTimeline: toOptionalString(getRowValue(row, ['purchaseTimeline', 'purchase timeline', 'timeline'])),
+    isDecisionMaker: parseBoolean(getRowValue(row, ['isDecisionMaker', 'is decision maker', 'decision maker'])),
+    qualificationNotes: toOptionalString(
+      getRowValue(row, [
+        'qualificationNotes',
+        'qualification notes',
+        'campaignName',
+        'campaign name',
+        'adName',
+        'ad name',
+        'adSetName',
+        'ad set name',
+        'leadFormName',
+        'lead form name',
+        'message',
+        'notes',
+        'conversion_name',
+        'conversion name',
+        'company_name',
+        'company name',
+        'job_title',
+        'job title',
+      ])
+    ),
+    preferredPaymentMethod: toOptionalString(
+      getRowValue(row, ['preferredPaymentMethod', 'preferred payment method', 'paymentMethod', 'payment method'])
+    ),
+    preferredPaymentBank: toOptionalString(
+      getRowValue(row, ['preferredPaymentBank', 'preferred payment bank', 'bank', 'bank name'])
+    ),
+    leadSource: deriveLeadSourceByProvider(provider, row),
+    pipelineStage: toOptionalString(getRowValue(row, ['pipelineStage', 'pipeline stage', 'status'])),
+  };
+};
+
 const parseLeadImportRows = (fileName: string, contentBase64: string): LeadImportRecord[] => {
   const lower = fileName.toLowerCase();
   const buffer = Buffer.from(contentBase64, 'base64');
@@ -477,7 +603,11 @@ export const importLeads = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const { contentBase64, fileName } = req.body as { fileName: string; contentBase64: string };
+    const { contentBase64, fileName, importProvider = 'GENERIC' } = req.body as {
+      fileName: string;
+      contentBase64: string;
+      importProvider?: LeadImportProvider;
+    };
     const rows = parseLeadImportRows(fileName, contentBase64);
 
     if (!rows.length) {
@@ -490,44 +620,17 @@ export const importLeads = async (req: Request, res: Response): Promise<void> =>
     const errors: { index: number; message: string }[] = [];
 
     for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i];
+      const row = mapImportRow(rows[i], importProvider);
 
       try {
         const customerIdFromFile = toOptionalNumber(row.customerId);
-        let customerId = customerIdFromFile;
+        const phone = normalizePhone(row.customerPhone || row.phoneNumber || row.phone);
+        const customerName =
+          toOptionalString(row.customerName || row.name) ||
+          (phone ? `Imported Customer ${phone}` : undefined);
 
-        if (!customerId) {
-          const phone = normalizePhone(row.customerPhone || row.phoneNumber || row.phone);
-
-          if (!phone) {
-            throw new Error('Missing customerId or customer phone');
-          }
-
-          const existingCustomer = await prisma.customer.findUnique({
-            where: { phoneNumber: phone },
-            select: { id: true },
-          });
-
-          if (existingCustomer) {
-            customerId = existingCustomer.id;
-          } else {
-            const customerName =
-              toOptionalString(row.customerName || row.name) ||
-              `Imported Customer ${phone}`;
-
-            const customer = await prisma.customer.create({
-              data: {
-                name: customerName,
-                phoneNumber: phone,
-              },
-              select: { id: true },
-            });
-            customerId = customer.id;
-          }
-        }
-
-        if (!customerId) {
-          throw new Error('Could not resolve customer');
+        if (!customerIdFromFile && !phone) {
+          throw new Error('Missing customerId or customer phone');
         }
 
         const nextFollowUpString = toOptionalString(row.nextFollowUp);
@@ -539,10 +642,28 @@ export const importLeads = async (req: Request, res: Response): Promise<void> =>
         }
 
         await createLeadService({
-          customerId,
+          ...(customerIdFromFile
+            ? { customerId: customerIdFromFile }
+            : {
+                customer: {
+                  name: customerName || 'Imported Customer',
+                  phoneNumber: phone!,
+                  ...(toOptionalString(row.customerEmail || row.email)
+                    ? { email: toOptionalString(row.customerEmail || row.email) }
+                    : {}),
+                  ...(toOptionalString(row.customerAddress || row.address)
+                    ? { address: toOptionalString(row.customerAddress || row.address) }
+                    : {}),
+                  ...(toOptionalString(row.customerCity || row.city)
+                    ? { city: toOptionalString(row.customerCity || row.city) }
+                    : {}),
+                },
+              }),
           storeId: user.storeId,
           createdById: userId,
-          leadSource: (toOptionalString(row.leadSource)?.toUpperCase().replace(/[\s-]+/g, '_') as any) || 'WALK_IN_ENTRY',
+          leadSource:
+            (toOptionalString(row.leadSource)?.toUpperCase().replace(/[\s-]+/g, '_') as any) ||
+            deriveLeadSourceByProvider(importProvider, rows[i]),
           pipelineStage: toPipelineStage(toOptionalString(row.pipelineStage)),
           ownerId: toOptionalNumber(row.ownerId),
           brand: toOptionalString(row.brand),

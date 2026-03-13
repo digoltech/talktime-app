@@ -8,6 +8,8 @@ const leadSources = [
   'WHATSAPP_MESSAGE',
   'INSTAGRAM_DM',
   'FACEBOOK_AD',
+  'GOOGLE_LEADS',
+  'FACEBOOK_META_LEADS',
   'PHONE_CALL',
   'WALK_IN_ENTRY',
   'REFERRAL',
@@ -98,6 +100,7 @@ export const createLeadSchema = z.object({
 export const importLeadsSchema = z.object({
   fileName: z.string().min(1, 'File name is required'),
   contentBase64: z.string().min(1, 'File content is required'),
+  importProvider: z.enum(['GENERIC', 'GOOGLE_LEADS', 'FACEBOOK_META_LEADS']).default('GENERIC'),
 });
 
 export const exportLeadsSchema = z.object({
