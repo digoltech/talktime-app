@@ -1,25 +1,20 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, TextInput, TouchableOpacity, Image, StatusBar, useColorScheme } from 'react-native';
+import { Image, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 
 import api from '@/services/auth.service';
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
 import { loginSchema } from '@/validation/AuthValidation';
+import { AuthButton, AuthField, AuthScreen } from '@/components/auth/AuthKit';
 const Login = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { login } = useAuth();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const imgSrc = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
+  const isDark = useColorScheme() === 'dark';
+  const logo = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
 
   const handleLogin = async () => {
     try {
@@ -70,81 +65,42 @@ const Login = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-      <View className="flex-1 rounded-t-3xl px-6 py-8 bg-white dark:bg-gray-900 shadow-lg border border-gray-100 dark:border-gray-800">
-        <View className="flex-row justify-center mb-2">
-          <Image source={imgSrc} style={{ height: 180, width: 220 }} resizeMode="contain" />
-        </View>
-
-        <View className="mb-8">
-          <Text className="text-3xl font-extrabold text-gray-900 dark:text-white mb-2">Log in to your account</Text>
-          <View className="flex-row">
-            <Text className="text-gray-600 dark:text-gray-300">Don't have an account? </Text>
+    <AuthScreen
+      footer={
+        <>
+          <AuthButton title="Log in" onPress={handleLogin} loading={loading} />
+          <View className="flex-row justify-center mt-3">
+            <Text className="text-sm text-[#6B6780] dark:text-gray-400">New here? </Text>
             <TouchableOpacity onPress={() => router.push('/auth/signup')}>
-              <Text className="text-primary font-medium underline underline-offset-2">Sign Up</Text>
+              <Text className="text-sm font-bold text-[#5B4BFF]">Create account</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </>
+      }
+    >
+      <Image
+        source={logo}
+        accessibilityLabel="Talk Time Mobile"
+        resizeMode="contain"
+        style={{ height: 89, marginBottom: 12, marginLeft: -5, marginTop: 64, width: 180 }}
+      />
+      <Text className="text-[28px] font-extrabold tracking-tight text-[#15121F] dark:text-white">Welcome back</Text>
+      <Text className="text-[15px] text-[#6B6780] dark:text-gray-400 mb-5">Log in to ERP</Text>
 
-        <View className="mb-4">
-          <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-            <Ionicons name="mail-outline" size={20} color="#6B7280" />
-            <TextInput
-              className="flex-1 text-gray-900 dark:text-white text-base ml-3"
-              placeholder="Email or Phone Number"
-              value={identifier}
-              onChangeText={setIdentifier}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              placeholderTextColor="#9CA3AF"
-            />
-          </View>
-        </View>
+      <AuthField
+        label="Email or phone"
+        value={identifier}
+        onChangeText={setIdentifier}
+        placeholder="Enter email or phone"
+        keyboardType="email-address"
+        autoCapitalize="none"
+      />
+      <AuthField label="Password" password value={password} onChangeText={setPassword} placeholder="Enter password" />
 
-        <View className="mb-4">
-          <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-            <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
-            <TextInput
-              className="flex-1 text-gray-900 dark:text-white text-base ml-3"
-              placeholder="Password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#9CA3AF"
-            />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-              <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View className="flex-row justify-between items-center mb-8">
-          <TouchableOpacity className="flex-row items-center" onPress={() => setRememberMe(!rememberMe)}>
-            <View
-              className={`w-5 h-5 rounded border-2 ${
-                rememberMe ? 'bg-primary border-primary' : 'border-gray-300 dark:border-gray-600'
-              } mr-3 items-center justify-center`}
-            >
-              {rememberMe && <Ionicons name="checkmark" size={12} color="white" />}
-            </View>
-            <Text className="text-gray-700 dark:text-gray-300 text-sm">Remember me</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/auth/forgot-password')}>
-            <Text className="text-primary text-sm font-medium underline underline-offset-2">Forgot Password?</Text>
-          </TouchableOpacity>
-        </View>
-
-        <Button
-          onPress={handleLogin}
-          style={{ marginBottom: 24 }}
-          title="Log In"
-          size="medium"
-          variant="primary"
-          loading={loading}
-        />
-      </View>
-    </SafeAreaView>
+      <TouchableOpacity className="self-end" onPress={() => router.push('/auth/forgot-password')}>
+        <Text className="text-sm font-bold text-[#5B4BFF]">Forgot password?</Text>
+      </TouchableOpacity>
+    </AuthScreen>
   );
 };
 

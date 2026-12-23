@@ -51,7 +51,7 @@ interface Store {
 interface StoreSelectorProps {
   disabled?: boolean;
   selectedStoreId?: string;
-  defaultStoreName?: string; // Optional prop to display store name
+  defaultStoreName?: string;
   onSelectStore: (storeId: string) => void;
 }
 
@@ -73,26 +73,32 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
   useEffect(() => {
     const fetchStores = async () => {
       setLoading(true);
+
       try {
         const res = await api.get('/stores', {
           headers: { Authorization: `Bearer ${accessToken}` },
           params: { limit: 30 },
         });
 
-        if (res.data?.data && Array.isArray(res.data.data)) {
+        const apiStores = res.data?.data;
+
+        if (Array.isArray(apiStores) && apiStores.length > 0) {
           setStores(
-            res.data.data.map((store: Store & { id: string | number }) => ({
+            apiStores.map((store: Store & { id: string | number }) => ({
               ...store,
               id: String(store.id),
             })),
           );
+
           setUsingFallback(false);
         } else {
-          throw new Error('Invalid response format');
+          // API succeeded but returned no stores.
+          setStores(fallbackStores);
+          setUsingFallback(true);
         }
       } catch (err) {
         console.error('Error fetching stores:', err);
-        notifyInfo('Offline Mode', 'Using fallback store data due to network error');
+        notifyInfo('Offline Mode', 'Using fallback store data');
         setStores(fallbackStores);
         setUsingFallback(true);
       } finally {
@@ -126,6 +132,7 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
           <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{item.address}</Text>
           <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{item.city}</Text>
         </View>
+
         {normalizedSelectedId === String(item.id) && <FontAwesome name="check" size={16} color="#10B981" />}
       </View>
     </Pressable>
@@ -153,6 +160,7 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
               ? `${selectedStoreId} - ${defaultStoreName}`
               : 'Select Store'}
         </Text>
+
         {usingFallback && (
           <Text className="text-yellow-600 dark:text-yellow-400 text-xs mt-1">Using offline fallback data</Text>
         )}
@@ -161,13 +169,14 @@ const StoreSelector: React.FC<StoreSelectorProps> = ({
       <Modal
         animationType="slide"
         transparent={true}
-        visible={modalVisible && !disabled} // Prevent modal from opening if disabled
+        visible={modalVisible && !disabled}
         onRequestClose={() => setModalVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/50">
           <View className="bg-white dark:bg-gray-900 rounded-t-2xl p-6 max-h-[70%]">
             <View className="flex-row justify-between items-center mb-4">
               <Text className="text-xl font-bold text-gray-900 dark:text-white">Select Store</Text>
+
               <Pressable onPress={() => setModalVisible(false)} disabled={disabled}>
                 <FontAwesome name="times" size={24} color={isDark ? '#D1D5DB' : '#4B5563'} />
               </Pressable>

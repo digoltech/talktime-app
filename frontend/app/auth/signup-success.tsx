@@ -1,26 +1,26 @@
 import { useRouter } from 'expo-router';
-import { View, Text, StatusBar } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
-import { Button } from '@/components/ui/Button';
+import { AuthButton, AuthScreen } from '@/components/auth/AuthKit';
 
 const SignupSuccess = () => {
   const router = useRouter();
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-      <View className="flex-1 rounded-t-3xl px-6 py-8 items-center bg-white dark:bg-gray-900 shadow-lg border border-gray-100 dark:border-gray-800">
-        <Text className="text-3xl font-extrabold text-gray-900 dark:text-white mb-8">Verification Success</Text>
-        <Button
-          onPress={() => router.push('/auth/login')}
-          style={{ marginBottom: 24 }}
-          title="Continue"
-          size="medium"
-          variant="primary"
-        />
+    <AuthScreen footer={<AuthButton title="Go to login" onPress={() => router.replace('/auth/login')} />}>
+      <View className="flex-1 items-center justify-center pb-24">
+        <View className="w-[88px] h-[88px] rounded-full items-center justify-center bg-[#34C759] mb-5">
+          <Ionicons name="checkmark" size={48} color="#FFFFFF" />
+        </View>
+        <Text className="text-[28px] font-extrabold tracking-tight text-[#15121F] dark:text-white mb-4">
+          You&apos;re all set
+        </Text>
+        <Text className="text-[15px] leading-[21px] text-center text-[#6B6780] dark:text-gray-400">
+          Your manager will add you to a store.{'\n'}Then you can start making bills.
+        </Text>
       </View>
-    </SafeAreaView>
+    </AuthScreen>
   );
 };
 

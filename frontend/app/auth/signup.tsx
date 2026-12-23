@@ -1,15 +1,13 @@
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Text, View } from 'react-native';
 import { useState, useCallback } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, TextInput, TouchableOpacity, StatusBar, ScrollView, Image, useColorScheme } from 'react-native';
 
 import { set } from '@/lib/storage';
 import api from '@/services/auth.service';
-import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { signupSchema } from '@/validation/AuthValidation';
 import { StoreSelector } from '@/components/common/StoreSelector';
+import { AuthButton, AuthField, AuthScreen, AuthTitle } from '@/components/auth/AuthKit';
 
 interface SignupForm {
   name: string;
@@ -31,12 +29,8 @@ const Signup = () => {
     role: 'EMPLOYEE',
     storeId: '',
   });
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const imgSrc = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
 
   const handleChange = useCallback((field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -95,77 +89,51 @@ const Signup = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 rounded-t-3xl px-6 py-8 bg-white dark:bg-gray-900 shadow-lg border border-gray-100 dark:border-gray-800">
-          <View className="flex-row justify-center mb-2">
-            <Image source={imgSrc} style={{ height: 180, width: 220 }} resizeMode="contain" />
-          </View>
+    <AuthScreen showBack footer={<AuthButton title="Send code to email" onPress={handleSignup} loading={loading} />}>
+      <AuthTitle step="Step 1 of 2">Create account</AuthTitle>
 
-          <Text className="text-3xl font-extrabold text-gray-900 dark:text-white mb-2">Create New Account</Text>
-          <View className="flex-row mb-6">
-            <Text className="text-gray-600 dark:text-gray-300">Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.push('/auth/login')}>
-              <Text className="text-primary font-bold underline underline-offset-2">Log In</Text>
-            </TouchableOpacity>
-          </View>
+      <AuthField
+        label="Full name"
+        value={form.name}
+        onChangeText={v => handleChange('name', v)}
+        placeholder="Your name"
+      />
+      <AuthField
+        label="Email"
+        value={form.email}
+        onChangeText={v => handleChange('email', v)}
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+      />
+      <AuthField
+        label="Phone"
+        value={form.phoneNumber}
+        onChangeText={v => handleChange('phoneNumber', v)}
+        placeholder="10-digit phone number"
+        keyboardType="phone-pad"
+        maxLength={10}
+      />
+      <AuthField
+        label="Password"
+        password
+        value={form.password}
+        onChangeText={v => handleChange('password', v)}
+        placeholder="Make a strong password"
+      />
+      <AuthField
+        label="Confirm password"
+        password
+        value={form.confirmPassword}
+        onChangeText={v => handleChange('confirmPassword', v)}
+        placeholder="Type it again"
+      />
 
-          {['name', 'email', 'phoneNumber', 'password', 'confirmPassword'].map((field, index) => (
-            <View key={index} className="mb-4 relative">
-              <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-                <TextInput
-                  placeholder={
-                    field === 'name'
-                      ? 'Full Name'
-                      : field === 'email'
-                        ? 'Email Address'
-                        : field === 'phoneNumber'
-                          ? 'Phone Number'
-                          : field === 'password'
-                            ? 'Password'
-                            : 'Confirm Password'
-                  }
-                  value={form[field as keyof SignupForm]}
-                  onChangeText={val => handleChange(field, val)}
-                  keyboardType={field === 'phoneNumber' ? 'phone-pad' : field === 'email' ? 'email-address' : 'default'}
-                  secureTextEntry={['password', 'confirmPassword'].includes(field) && !showPassword}
-                  className="flex-1 text-gray-900 dark:text-white text-base"
-                  placeholderTextColor="#9CA3AF"
-                />
-                {['password', 'confirmPassword'].includes(field) && (
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} className="absolute right-4">
-                    <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          ))}
-
-          <View className="mb-6">
-            <Text className="text-gray-900 dark:text-white text-base mb-2 font-semibold">Select Store</Text>
-            <StoreSelector selectedStoreId={form.storeId} onSelectStore={handleSelectStore} />
-          </View>
-
-          <Button
-            onPress={handleSignup}
-            title="Sign Up"
-            variant="primary"
-            size="medium"
-            loading={loading}
-            style={{ marginBottom: 16 }}
-          />
-
-          <TouchableOpacity onPress={() => router.push('/auth/login')} className="mt-4">
-            <Text className="text-center text-primary text-sm font-medium">Back to Login</Text>
-          </TouchableOpacity>
-
-          <Text className="text-gray-600 dark:text-gray-300 text-center text-sm mt-4 mb-10">
-            By clicking "Sign Up" you agree to Talktime's Terms of Use and Privacy Policy.
-          </Text>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      <View className="mb-2">
+        <Text className="text-[13px] font-semibold text-[#6B6780] dark:text-gray-400 mb-2">Store</Text>
+        <StoreSelector selectedStoreId={form.storeId} onSelectStore={handleSelectStore} />
+      </View>
+    </AuthScreen>
   );
 };
 

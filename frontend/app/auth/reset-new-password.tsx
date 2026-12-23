@@ -1,26 +1,21 @@
 import { useRouter } from 'expo-router';
+import { Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, TextInput, TouchableOpacity, StatusBar, Image, useColorScheme } from 'react-native';
 
 import api from '@/services/auth.service';
 import { get, remove } from '@/lib/storage';
-import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { resetNewPasswordSchema } from '@/validation/AuthValidation';
+import { AuthButton, AuthField, AuthScreen, AuthTitle } from '@/components/auth/AuthKit';
 
 const ResetNewPassword = () => {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const imgSrc = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
 
   useEffect(() => {
     const fetchValues = async () => {
@@ -65,79 +60,52 @@ const ResetNewPassword = () => {
     }
   };
 
+  // Same rules as resetNewPasswordSchema
+  const rules = [
+    { label: 'At least 6 characters', met: newPassword.length >= 6 },
+    { label: 'Both match', met: newPassword.length > 0 && newPassword === confirmPassword },
+  ];
+
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-      <View className="flex-1 rounded-t-3xl px-6 py-8 bg-white dark:bg-gray-900 shadow-lg border border-gray-100 dark:border-gray-800">
-        {/* Logo */}
-        <View className="flex-row justify-center mb-2">
-          <Image source={imgSrc} style={{ height: 180, width: 220 }} resizeMode="contain" />
-        </View>
-
-        <View className="mb-8">
-          <Text className="text-3xl font-extrabold text-gray-900 dark:text-white mb-2">Reset Password</Text>
-          <Text className="text-gray-600 dark:text-gray-300 mb-4">Enter your new password to reset it.</Text>
-          <Text className="text-gray-600 dark:text-gray-300 mb-4">
-            Below is the email associated with your account.
-          </Text>
-
-          <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-            <Ionicons name="mail-outline" size={20} color="#6B7280" />
-            <Text className="text-gray-900 dark:text-white text-base ml-3">{email}</Text>
+    <AuthScreen showBack footer={<AuthButton title="Save password" onPress={handleResetPassword} loading={loading} />}>
+      <AuthTitle>Set new password</AuthTitle>
+      <AuthField
+        label="Code from email"
+        value={otp}
+        onChangeText={v => setOtp(v.replace(/\D/g, ''))}
+        placeholder="6-digit code"
+        keyboardType="numeric"
+        maxLength={6}
+      />
+      <AuthField
+        label="New password"
+        password
+        value={newPassword}
+        onChangeText={setNewPassword}
+        placeholder="Make a strong password"
+        maxLength={20}
+      />
+      <AuthField
+        label="Type it again"
+        password
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+        placeholder="Type it again"
+        maxLength={20}
+      />
+      <View className="px-4 py-3 rounded-2xl bg-white dark:bg-gray-800">
+        {rules.map(({ label, met }) => (
+          <View key={label} className="flex-row items-center py-0.5">
+            <Ionicons name="checkmark" size={16} color={met ? '#1E8E4A' : '#6B6780'} />
+            <Text
+              className={`ml-2 text-[13px] font-semibold ${met ? 'text-[#1E8E4A]' : 'text-[#6B6780] dark:text-gray-400'}`}
+            >
+              {label}
+            </Text>
           </View>
-        </View>
-
-        <View className="mb-4">
-          <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-            <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
-            <TextInput
-              className="flex-1 text-gray-900 dark:text-white text-base ml-3"
-              placeholder="New Password"
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#9CA3AF"
-              autoCapitalize="none"
-            />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-              <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View className="mb-6">
-          <View className="flex-row items-center border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-4 bg-gray-50 dark:bg-gray-800">
-            <Ionicons name="shield-checkmark-outline" size={20} color="#6B7280" />
-            <TextInput
-              className="flex-1 text-gray-900 dark:text-white text-base ml-3"
-              placeholder="Confirm New Password"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#9CA3AF"
-              autoCapitalize="none"
-            />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-              <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <Button
-          onPress={handleResetPassword}
-          title="Reset Password"
-          size="medium"
-          variant="primary"
-          loading={loading}
-          disabled={loading}
-          style={{ marginBottom: 24 }}
-        />
-
-        <TouchableOpacity onPress={() => router.push('/auth/login')}>
-          <Text className="text-center text-primary text-sm font-medium">Back to Login</Text>
-        </TouchableOpacity>
+        ))}
       </View>
-    </SafeAreaView>
+    </AuthScreen>
   );
 };
 
