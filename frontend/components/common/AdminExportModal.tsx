@@ -21,6 +21,8 @@ type AdminExportModalProps = {
   fullWidth?: boolean;
   icon?: keyof typeof FontAwesome.glyphMap;
   title?: string;
+  /** Custom button that opens the modal; replaces the default one */
+  trigger?: (open: () => void) => React.ReactNode;
 };
 
 const crud = createCrudService('Export failed');
@@ -34,6 +36,7 @@ export function AdminExportModal({
   fullWidth = false,
   icon = 'download',
   title = 'Export Data',
+  trigger,
 }: AdminExportModalProps) {
   const { accessToken, role, storeId } = useAuth();
   const [visible, setVisible] = useState(false);
@@ -147,15 +150,19 @@ export function AdminExportModal({
 
   return (
     <>
-      <Button
-        title={resolvedButtonLabel}
-        icon={icon}
-        variant="success"
-        size="small"
-        onPress={() => setVisible(true)}
-        disabled={disabled}
-        style={fullWidth ? { width: '100%' } : undefined}
-      />
+      {trigger ? (
+        trigger(() => setVisible(true))
+      ) : (
+        <Button
+          title={resolvedButtonLabel}
+          icon={icon}
+          variant="success"
+          size="small"
+          onPress={() => setVisible(true)}
+          disabled={disabled}
+          style={fullWidth ? { width: '100%' } : undefined}
+        />
+      )}
 
       <FormModal visible={visible} title={title} description={resolvedDescription} onClose={() => setVisible(false)}>
         {scopeBadgeLabel && (
