@@ -9,9 +9,9 @@ import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 import { CustomerFormData, CustomerRole } from '@/types/customer.types';
+import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 interface AddCustomerProps {
   isDark: boolean;
@@ -41,6 +41,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   const [errors, setErrors] = useState<Partial<Record<keyof CustomerFormData, string>>>({});
   const [loading, setLoading] = useState(false);
   const [uploadingKind, setUploadingKind] = useState<'aadhar' | 'pan' | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const { accessToken } = useAuth();
 
   const nameRef = useRef<TextInput>(null);
@@ -80,6 +81,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
   const pickImage = async (kind: 'aadhar' | 'pan') => {
     try {
       setUploadingKind(kind);
+      setUploadProgress(0);
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
         notifyError('Media library access is required to upload images.', { title: 'Permission needed' });
@@ -95,11 +97,15 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
         const asset = result.assets?.[0];
         if (!asset?.uri) return;
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket: 'customer-identity-documents',
+          fileName: asset.fileName,
           fileNamePrefix: kind,
+          fileSize: asset.fileSize,
           folder: `customers/${kind}`,
           localUri: asset.uri,
           mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
 
         setFormData(prev => {
@@ -118,6 +124,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
       notifyError(error, { title: 'Failed to upload document' });
     } finally {
       setUploadingKind(null);
+      setUploadProgress(null);
     }
   };
 
@@ -293,7 +300,7 @@ const AddCustomer: React.FC<AddCustomerProps> = ({ isDark, onClose, onCustomerAd
                 isUploading || uris.length >= 3 ? 'text-gray-500 dark:text-gray-400' : 'text-primary dark:text-white'
               }`}
             >
-              {isUploading ? 'Uploading...' : uris.length >= 3 ? 'Limit Reached' : 'Upload Photo'}
+              {isUploading ? formatUploadProgress(uploadProgress) : uris.length >= 3 ? 'Limit Reached' : 'Upload Photo'}
             </Text>
           </Pressable>
         </View>

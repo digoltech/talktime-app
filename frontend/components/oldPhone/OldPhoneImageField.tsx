@@ -3,11 +3,12 @@ import * as ImagePicker from 'expo-image-picker';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { View, Text, Pressable, Image } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
+import { useAuth } from '@/context/AuthContext';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { formatUploadProgress, type MediaBucket, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 type OldPhoneImageFieldProps = {
-  bucket?: string;
+  bucket?: MediaBucket;
   fileNamePrefix?: string;
   folder?: string;
   helperText?: string;
@@ -27,32 +28,55 @@ export default function OldPhoneImageField({
   onClear,
   value,
 }: OldPhoneImageFieldProps) {
+  const { accessToken } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const handlePick = async (fromCamera: boolean) => {
     try {
       setLoading(true);
+      setUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
+
       const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({ quality: 1 })
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: 'images',
             quality: 1,
           });
 
-      if (!result.canceled) {
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket,
+          fileName: asset.fileName,
           fileNamePrefix,
+          fileSize: asset.fileSize,
           folder,
-          localUri: result.assets[0].uri,
-          mimeType: result.assets[0].mimeType || 'image/jpeg',
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
         onChange(uploaded.publicUrl);
+        notifySuccess('Document uploaded');
       }
     } catch (error) {
       notifyError(error, { title: 'Failed to upload image' });
     } finally {
       setLoading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -61,19 +85,21 @@ export default function OldPhoneImageField({
       <Text className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-2">{label}</Text>
       {helperText ? <Text className="text-sm text-gray-600 dark:text-gray-400 mb-3">{helperText}</Text> : null}
       <Pressable
-        onPress={() => handlePick(true)}
+        onPress={() => void handlePick(true)}
         disabled={loading}
         className="h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center mb-2"
       >
-        <Text className="text-blue-800 dark:text-blue-100 font-medium">{loading ? 'Opening...' : 'Take Photo'}</Text>
+        <Text className="text-blue-800 dark:text-blue-100 font-medium">
+          {loading ? formatUploadProgress(uploadProgress) : 'Take Photo'}
+        </Text>
       </Pressable>
       <Pressable
-        onPress={() => handlePick(false)}
+        onPress={() => void handlePick(false)}
         disabled={loading}
         className="h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
       >
         <Text className="text-green-800 dark:text-green-100 font-medium">
-          {loading ? 'Opening...' : 'Upload from Gallery'}
+          {loading ? formatUploadProgress(uploadProgress) : 'Upload from Gallery'}
         </Text>
       </Pressable>
       {value ? (

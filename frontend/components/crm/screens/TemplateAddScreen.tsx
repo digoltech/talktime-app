@@ -7,9 +7,9 @@ import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 const isValidHttpUrl = (value: string) => {
   if (!value.trim()) return true;
@@ -31,6 +31,7 @@ export default function TemplateAddScreen() {
   const [body, setBody] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'PREAPPROVED' | 'CUSTOM'>('PREAPPROVED');
   const [errors, setErrors] = useState<{ body?: string; displayName?: string; imageUrl?: string; name?: string }>({});
@@ -120,6 +121,19 @@ export default function TemplateAddScreen() {
   const uploadPickedImage = async (fromCamera: boolean) => {
     try {
       setUploadingImage(true);
+      setUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
       const result = fromCamera
         ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85 })
         : await ImagePicker.launchImageLibraryAsync({
@@ -134,11 +148,15 @@ export default function TemplateAddScreen() {
 
       const asset = result.assets[0];
       const uploaded = await uploadFileToSupabaseStorage({
+        accessToken,
         bucket: 'template-media',
+        fileName: asset.fileName,
         fileNamePrefix: 'template',
+        fileSize: asset.fileSize,
         folder: 'crm/templates',
         localUri: asset.uri,
         mimeType: asset.mimeType || 'image/jpeg',
+        onProgress: ({ progress }) => setUploadProgress(progress),
       });
 
       setImageUrl(uploaded.publicUrl);
@@ -148,6 +166,7 @@ export default function TemplateAddScreen() {
       notifyError(error, { title: 'Failed to upload image' });
     } finally {
       setUploadingImage(false);
+      setUploadProgress(null);
     }
   };
 
@@ -171,7 +190,7 @@ export default function TemplateAddScreen() {
               className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
             >
               <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
-                {uploadingImage ? 'Uploading...' : 'Take Photo'}
+                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Take Photo'}
               </Text>
             </Pressable>
             <Pressable
@@ -180,7 +199,7 @@ export default function TemplateAddScreen() {
               className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
             >
               <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                {uploadingImage ? 'Uploading...' : 'Upload Image'}
+                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Upload Image'}
               </Text>
             </Pressable>
           </View>

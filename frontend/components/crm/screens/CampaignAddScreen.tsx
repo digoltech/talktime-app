@@ -14,9 +14,9 @@ import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
 import templatesService from '@/services/crm/templates.service';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
+import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 const isValidHttpUrl = (value: string) => {
   if (!value.trim()) return true;
@@ -37,6 +37,7 @@ export default function CampaignAddScreen() {
   const [message, setMessage] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [errors, setErrors] = useState<{ imageUrl?: string; message?: string; title?: string }>({});
@@ -146,6 +147,19 @@ export default function CampaignAddScreen() {
   const uploadPickedImage = async (fromCamera: boolean) => {
     try {
       setUploadingImage(true);
+      setUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
       const result = fromCamera
         ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85 })
         : await ImagePicker.launchImageLibraryAsync({
@@ -160,11 +174,15 @@ export default function CampaignAddScreen() {
 
       const asset = result.assets[0];
       const uploaded = await uploadFileToSupabaseStorage({
+        accessToken,
         bucket: 'campaign-media',
+        fileName: asset.fileName,
         fileNamePrefix: 'campaign',
+        fileSize: asset.fileSize,
         folder: 'crm/campaigns',
         localUri: asset.uri,
         mimeType: asset.mimeType || 'image/jpeg',
+        onProgress: ({ progress }) => setUploadProgress(progress),
       });
 
       setImageUrl(uploaded.publicUrl);
@@ -174,6 +192,7 @@ export default function CampaignAddScreen() {
       notifyError(error, { title: 'Failed to upload image' });
     } finally {
       setUploadingImage(false);
+      setUploadProgress(null);
     }
   };
 
@@ -266,7 +285,7 @@ export default function CampaignAddScreen() {
               className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
             >
               <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
-                {uploadingImage ? 'Uploading...' : 'Take Photo'}
+                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Take Photo'}
               </Text>
             </Pressable>
             <Pressable
@@ -275,7 +294,7 @@ export default function CampaignAddScreen() {
               className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
             >
               <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                {uploadingImage ? 'Uploading...' : 'Upload Image'}
+                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Upload Image'}
               </Text>
             </Pressable>
           </View>

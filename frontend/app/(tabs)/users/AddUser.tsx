@@ -13,7 +13,7 @@ import { formatDate, sanitize } from '@/lib/helper';
 import { InputField } from '@/components/ui/InputField';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { StoreSelector } from '@/components/common/StoreSelector';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
+import { formatUploadProgress, uploadFilesToSupabaseStorage, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 const AddUser = () => {
   const { accessToken, role, storeId } = useAuth();
@@ -40,10 +40,24 @@ const AddUser = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [uploadingField, setUploadingField] = useState<'aadhar' | 'pan' | 'profile' | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const uploadPickedImage = async (field: 'aadhar' | 'pan' | 'profile', fromCamera = false) => {
     try {
       setUploadingField(field);
+      setUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
       const result = fromCamera
         ? await ImagePicker.launchCameraAsync({
             mediaTypes: 'images',
@@ -60,44 +74,62 @@ const AddUser = () => {
       }
 
       if (field === 'aadhar') {
-        const uploadedUrls = await Promise.all(
-          result.assets.slice(0, 2).map(asset =>
-            uploadFileToSupabaseStorage({
-              bucket: 'user-identity-documents',
-              fileNamePrefix: 'aadhar',
-              folder: 'users/aadhar',
-              localUri: asset.uri,
-              mimeType: asset.mimeType || 'image/jpeg',
-            }),
-          ),
+        const uploadedUrls = await uploadFilesToSupabaseStorage(
+          result.assets.slice(0, 2).map(asset => ({
+            fileName: asset.fileName,
+            fileSize: asset.fileSize,
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          })),
+          {
+            accessToken,
+            bucket: 'user-identity-documents',
+            fileNamePrefix: 'aadhar',
+            folder: 'users/aadhar',
+            onProgress: ({ progress }) => setUploadProgress(progress),
+          },
         );
         setForm(prev => ({
           ...prev,
-          aadharImage: uploadedUrls.map(item => item.publicUrl),
+          aadharImage: uploadedUrls,
         }));
+        notifySuccess('Aadhar image(s) uploaded');
       } else if (field === 'pan') {
+        const asset = result.assets[0];
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket: 'user-identity-documents',
+          fileName: asset.fileName,
           fileNamePrefix: 'pan',
+          fileSize: asset.fileSize,
           folder: 'users/pan',
-          localUri: result.assets[0].uri,
-          mimeType: result.assets[0].mimeType || 'image/jpeg',
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
         setForm(prev => ({ ...prev, panCardImage: uploaded.publicUrl }));
+        notifySuccess('PAN image uploaded');
       } else {
+        const asset = result.assets[0];
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket: 'user-profile-media',
+          fileName: asset.fileName,
           fileNamePrefix: 'profile',
+          fileSize: asset.fileSize,
           folder: 'users/profile-pictures',
-          localUri: result.assets[0].uri,
-          mimeType: result.assets[0].mimeType || 'image/jpeg',
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
         setForm(prev => ({ ...prev, profilePicture: uploaded.publicUrl }));
+        notifySuccess('Profile picture uploaded');
       }
-    } catch (error) {
-      notifyError(error, { title: 'Failed to upload image' });
+    } catch (uploadError) {
+      notifyError(uploadError, { title: 'Failed to upload image' });
     } finally {
       setUploadingField(null);
+      setUploadProgress(null);
     }
   };
 
@@ -210,7 +242,7 @@ const AddUser = () => {
                   className="mr-2 flex-1 rounded-xl bg-sky-100 px-3 py-3 dark:bg-sky-900/30"
                 >
                   <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
-                    {uploadingField === 'profile' ? 'Uploading...' : 'Take Photo'}
+                    {uploadingField === 'profile' ? formatUploadProgress(uploadProgress) : 'Take Photo'}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -219,7 +251,7 @@ const AddUser = () => {
                   className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
                 >
                   <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {uploadingField === 'profile' ? 'Uploading...' : 'Upload'}
+                    {uploadingField === 'profile' ? formatUploadProgress(uploadProgress) : 'Upload'}
                   </Text>
                 </Pressable>
               </View>
@@ -289,7 +321,7 @@ const AddUser = () => {
                   className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
                 >
                   <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {uploadingField === 'aadhar' ? 'Uploading...' : 'Upload Aadhar Image(s)'}
+                    {uploadingField === 'aadhar' ? formatUploadProgress(uploadProgress) : 'Upload Aadhar Image(s)'}
                   </Text>
                 </Pressable>
               </View>
@@ -319,7 +351,7 @@ const AddUser = () => {
                   className="flex-1 rounded-xl bg-emerald-100 px-3 py-3 dark:bg-emerald-900/30"
                 >
                   <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {uploadingField === 'pan' ? 'Uploading...' : 'Upload PAN Image'}
+                    {uploadingField === 'pan' ? formatUploadProgress(uploadProgress) : 'Upload PAN Image'}
                   </Text>
                 </Pressable>
               </View>

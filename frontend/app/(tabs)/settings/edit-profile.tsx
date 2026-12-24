@@ -19,8 +19,8 @@ import {
 import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 const Field = ({
   hint,
   isDark,
@@ -124,6 +124,7 @@ export default function EditProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pickingImage, setPickingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   // ─── Fetch profile ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -155,6 +156,7 @@ export default function EditProfileScreen() {
   // ─── Image picker ─────────────────────────────────────────────────────────
   const pickImage = async () => {
     setPickingImage(true);
+    setUploadProgress(0);
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
@@ -170,18 +172,24 @@ export default function EditProfileScreen() {
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket: 'user-profile-media',
+          fileName: asset.fileName,
           fileNamePrefix: 'profile',
+          fileSize: asset.fileSize,
           folder: 'users/profile-pictures',
           localUri: asset.uri,
           mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
         setForm(prev => ({ ...prev, profilePicture: uploaded.publicUrl }));
+        notifySuccess('Profile photo uploaded');
       }
     } catch (error) {
       notifyError(error, { title: 'Failed to upload image' });
     } finally {
       setPickingImage(false);
+      setUploadProgress(null);
     }
   };
 
@@ -285,16 +293,18 @@ export default function EditProfileScreen() {
             <View className="flex-row mt-3 gap-3">
               <Pressable
                 onPress={pickImage}
+                disabled={pickingImage}
                 className="flex-row items-center bg-violet-50 dark:bg-violet-900/30 px-4 py-1.5 rounded-full border border-violet-200 dark:border-violet-700"
               >
                 <FontAwesome name="image" size={12} color="#7C3AED" />
                 <Text className="text-xs font-semibold text-violet-700 dark:text-violet-300 ml-1.5">
-                  {hasPhoto ? 'Change Photo' : 'Upload Photo'}
+                  {pickingImage ? formatUploadProgress(uploadProgress) : hasPhoto ? 'Change Photo' : 'Upload Photo'}
                 </Text>
               </Pressable>
               {hasPhoto && (
                 <Pressable
                   onPress={removePhoto}
+                  disabled={pickingImage}
                   className="flex-row items-center bg-red-50 dark:bg-red-900/20 px-4 py-1.5 rounded-full border border-red-200 dark:border-red-800"
                 >
                   <FontAwesome name="trash-o" size={12} color="#EF4444" />
