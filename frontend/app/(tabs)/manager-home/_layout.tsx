@@ -26,7 +26,7 @@ export default function HomeLayout() {
         },
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Manager Home' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Manager Home' }} />
       <Stack.Screen name="Dashboard" options={{ title: 'Dashboard' }} />
       <Stack.Screen name="Analytics" options={{ title: 'Analytics' }} />
       <Stack.Screen name="NewPhoneInventory" options={{ title: 'New Phone Inventory' }} />
