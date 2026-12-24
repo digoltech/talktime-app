@@ -1,15 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useColorScheme } from 'nativewind';
-import { FontAwesome } from '@expo/vector-icons';
-import { useMemo, useRef, useState } from 'react';
-import { Picker } from '@react-native-picker/picker';
+import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScrollView, Pressable, View, Text, TextInput, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import api from '@/services/sales.service';
-import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
-import { InputField } from '@/components/ui/InputField';
 import { useSaleForm } from '@/context/SaleFormContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { PaymentMethod, InventoryType } from '@/types/sale.types';
@@ -18,31 +14,28 @@ import { DiscountSelector } from '@/components/sale/DiscountSelector';
 const cardTypes = ['VISA', 'MASTERCARD', 'AMEX', 'RUPAY', 'OTHER'];
 
 export default function PaymentSelectionStep() {
-  const {
-    formData,
-    lineItems,
-    purchaseSubtotal,
-    saleSubtotal,
-    setFormData,
-    updateItemDiscount,
-    updateItemSaleUnitPrice,
-  } = useSaleForm();
+  const { formData, lineItems, saleSubtotal, setFormData, updateItemDiscount, updateItemSaleUnitPrice } = useSaleForm();
   const [errors, setErrors] = useState<{ paymentMethod?: string; upiId?: string; card?: string; salePrice?: string }>(
     {},
   );
   const [loading, setLoading] = useState(false);
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { accessToken } = useAuth();
   const cartType = lineItems[0]?.type;
 
-  const cardNumberRef = useRef<TextInput>(null);
-  const cardHolderNameRef = useRef<TextInput>(null);
-  const cardBankRef = useRef<TextInput>(null);
-  const expiryDateRef = useRef<TextInput>(null);
-  const cvvRef = useRef<TextInput>(null);
-  const upiIdRef = useRef<TextInput>(null);
+  const [customer, setCustomer] = useState<any>(null);
+  const [whatsapp, setWhatsapp] = useState(true);
+  const [discountFor, setDiscountFor] = useState('');
+
+  useEffect(() => {
+    const config = { headers: { Authorization: `Bearer ${accessToken}` } };
+    if (formData.customerId) {
+      api
+        .get(`/customers/${formData.customerId}`, config)
+        .then(res => setCustomer(res.data.data ?? res.data.customer))
+        .catch(() => setCustomer(null));
+    }
+  }, [accessToken, formData.customerId]);
 
   const validate = () => {
     const newErr: typeof errors = {};
@@ -104,6 +97,7 @@ export default function PaymentSelectionStep() {
         upiId: formData.paymentMethod === PaymentMethod.UPI ? formData.upiId : undefined,
       };
 
+      let res: any;
       if (cartType === InventoryType.OLD_PHONE) {
         const payload = {
           ...basePayload,
@@ -126,7 +120,7 @@ export default function PaymentSelectionStep() {
           }),
         };
 
-        await api.post('/sales/old-phone/bulk', payload, {
+        res = await api.post('/sales/old-phone/bulk', payload, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
       } else if (cartType === InventoryType.NEW_PHONE) {
@@ -144,7 +138,7 @@ export default function PaymentSelectionStep() {
           })),
         };
 
-        await api.post('/sales/new-phone/bulk', payload, {
+        res = await api.post('/sales/new-phone/bulk', payload, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
       } else {
@@ -152,7 +146,27 @@ export default function PaymentSelectionStep() {
       }
 
       notifySuccess('Success', 'Sale created successfully');
-      router.replace('/(tabs)/sales');
+      if (whatsapp && customer?.phoneNumber) {
+        const text = `Thank you! Your bill of ₹${saleSubtotal.toLocaleString('en-IN')} is paid by ${formData.paymentMethod}.`;
+        const phone = String(customer.phoneNumber).slice(-10);
+        Linking.openURL(`https://wa.me/91${phone}?text=${encodeURIComponent(text)}`).catch(() => undefined);
+      }
+      const first = lineItems[0];
+      router.replace({
+        params: {
+          billNo: (res?.data?.sales ?? []).map((s: any) => `#${s.id}`).join(', '),
+          method: formData.paymentMethod,
+          mobile: customer?.phoneNumber ?? '',
+          name: customer?.name ?? '',
+          phone: lineItems.map(li => li.name).join(lineItems.length === 1 ? ' · ' : ', '),
+          stock:
+            lineItems.length === 1 && first.stock != null
+              ? `${first.stock} → ${first.stock - first.quantity} left`
+              : '',
+          total: String(saleSubtotal),
+        },
+        pathname: '/sales/add/SaleSuccessStep',
+      });
     } catch (error: any) {
       console.error('Error creating sale:', error);
       const msg = error?.response?.data?.message || error?.message || 'Failed to create sale. Please try again.';
@@ -162,121 +176,145 @@ export default function PaymentSelectionStep() {
     }
   };
 
-  const net = useMemo(() => saleSubtotal - purchaseSubtotal, [saleSubtotal, purchaseSubtotal]);
+  const isDark = false;
+  const soft = { boxShadow: '0px 6px 20px rgba(21, 18, 31, 0.07)' };
+  const box = 'h-12 px-4 mb-3 rounded-2xl bg-white dark:bg-gray-900 text-[15px] text-[#15121F] dark:text-white';
+  const ink = 'text-[#15121F] dark:text-white';
+  const methods = [
+    { icon: 'cash', name: 'Cash', value: PaymentMethod.CASH },
+    { icon: 'qrcode', name: 'UPI', value: PaymentMethod.UPI },
+    { icon: 'credit-card-outline', name: 'Card', value: PaymentMethod.CARD },
+  ] as const;
+  const cardFields = [
+    ['cardNumber', 'Card number (12 digits)'],
+    ['cardHolderName', 'Card holder name'],
+    ['cardBank', 'Bank'],
+    ['expiryDate', 'Expiry (MM/YY)'],
+    ['cvv', 'CVV'],
+  ] as const;
+  const details: any = formData.cardDetails ?? {};
+  const setCard = (key: string, value: string) =>
+    setFormData({ cardDetails: { cardType: 'VISA', ...details, [key]: value } as any });
+  const error = Object.values(errors).filter(Boolean).join(' · ');
+  const method = methods.find(m => m.value === formData.paymentMethod);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      {/* Header */}
-      <View className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-4">
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
         <View className="flex-row items-center justify-between">
-          <Pressable
-            onPress={() => router.back()}
-            className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center"
-          >
-            <FontAwesome name="arrow-left" size={16} color={isDark ? '#D1D5DB' : '#4B5563'} />
-          </Pressable>
-          <View className="flex-1 items-center mx-4">
-            <Text className="text-lg font-bold text-gray-900 dark:text-white">Payment & Summary</Text>
-            <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Step 3 of 3</Text>
-          </View>
-          <View className="w-10" />
+          <Text onPress={() => router.back()} className="w-14 text-[15px] font-bold text-[#5B4BFF]">
+            Back
+          </Text>
+          <Text className={`text-base font-bold ${ink}`}>New bill</Text>
+          <Text className="w-14 text-right font-bold text-[#6B6780]">3 / 3</Text>
         </View>
-        {/* Progress Bar */}
-        <View className="flex-row mt-4 space-x-2">
-          <View className="flex-1 h-1 bg-green-500 rounded-full" />
-          <View className="flex-1 h-1 bg-green-500 rounded-full" />
-          <View className="flex-1 h-1 bg-blue-500 rounded-full" />
+        <View className="flex-row justify-between my-4">
+          {[1, 2, 3].map(step => (
+            <View key={step} className="w-[32%] h-1 rounded-full bg-[#5B4BFF]" />
+          ))}
         </View>
-      </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
-      >
-        <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-          keyboardShouldPersistTaps="always"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Items Review */}
-          <View className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-5 mb-4">
-            <Text className="text-base font-semibold text-gray-900 dark:text-white mb-4">Order Items</Text>
-
-            {lineItems.map(li => {
-              const price =
-                li.type === InventoryType.NEW_PHONE
-                  ? (li.unitSalePrice ?? li.unitFinalPurchasePrice)
-                  : li.unitSalePrice || 0;
-              const oldPhonePricePending =
-                li.type === InventoryType.OLD_PHONE &&
-                (li.purchaseStatus === 'PENDING' || !li.unitFinalPurchasePrice || li.unitFinalPurchasePrice <= 0);
-              const discountBlockedReason =
-                li.type === InventoryType.OLD_PHONE
-                  ? oldPhonePricePending
-                    ? 'Pricing is pending for this old phone. Add pricing first before creating a discount request.'
-                    : !li.unitSalePrice || li.unitSalePrice <= 0
-                      ? 'Enter the old phone sale price first, then create or apply a discount.'
-                      : undefined
-                  : !(li.unitSalePrice ?? li.unitFinalPurchasePrice) ||
-                      (li.unitSalePrice ?? li.unitFinalPurchasePrice) <= 0
-                    ? 'A valid selling price is required before creating a discount request.'
-                    : undefined;
-              let discountedPrice = price;
-              if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
-                const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
-                if (li.discount.discountType === 'PERCENTAGE') {
-                  discountedPrice = price * (1 - discVal / 100);
-                } else {
-                  discountedPrice = price - discVal;
-                }
-                discountedPrice = Math.max(0, discountedPrice);
+        <View style={soft} className="mb-4 rounded-3xl bg-white dark:bg-gray-900">
+          {!!customer && (
+            <View className="flex-row items-center p-3.5 border-b border-[#F0EFF5] dark:border-gray-800">
+              <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#EEECFF]">
+                <Text className="font-bold text-[#5B4BFF]">
+                  {String(customer.name)
+                    .split(' ')
+                    .map(w => w[0])
+                    .slice(0, 2)
+                    .join('')}
+                </Text>
+              </View>
+              <View>
+                <Text className={`text-[15px] font-bold ${ink}`}>{customer.name}</Text>
+                <Text className="text-[13px] text-[#6B6780]">
+                  {`${String(customer.phoneNumber).slice(0, 2)}XXX XX${String(customer.phoneNumber).slice(-3)}`}
+                </Text>
+              </View>
+            </View>
+          )}
+          {lineItems.map(li => {
+            const price =
+              li.type === InventoryType.NEW_PHONE
+                ? (li.unitSalePrice ?? li.unitFinalPurchasePrice)
+                : li.unitSalePrice || 0;
+            const oldPhonePricePending =
+              li.type === InventoryType.OLD_PHONE &&
+              (li.purchaseStatus === 'PENDING' || !li.unitFinalPurchasePrice || li.unitFinalPurchasePrice <= 0);
+            const discountBlockedReason =
+              li.type === InventoryType.OLD_PHONE
+                ? oldPhonePricePending
+                  ? 'Pricing is pending for this old phone. Add pricing first before creating a discount request.'
+                  : !li.unitSalePrice || li.unitSalePrice <= 0
+                    ? 'Enter the old phone sale price first, then create or apply a discount.'
+                    : undefined
+                : !(li.unitSalePrice ?? li.unitFinalPurchasePrice) ||
+                    (li.unitSalePrice ?? li.unitFinalPurchasePrice) <= 0
+                  ? 'A valid selling price is required before creating a discount request.'
+                  : undefined;
+            let discountedPrice = price;
+            if (li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')) {
+              const discVal = li.discount.companyDiscount || li.discount.shopDiscount || 0;
+              if (li.discount.discountType === 'PERCENTAGE') {
+                discountedPrice = price * (1 - discVal / 100);
+              } else {
+                discountedPrice = price - discVal;
               }
-              const lineSaleTotal = discountedPrice * li.quantity;
+              discountedPrice = Math.max(0, discountedPrice);
+            }
+            const lineSaleTotal = discountedPrice * li.quantity;
 
-              return (
-                <View
-                  key={li.id}
-                  className="p-4 mb-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+            return (
+              <View key={li.id}>
+                <View className="flex-row items-center p-3.5 border-b border-[#F0EFF5] dark:border-gray-800">
+                  <View className="w-11 h-11 mr-3 rounded-2xl items-center justify-center bg-[#F3F2F8] dark:bg-gray-800">
+                    <Feather name="smartphone" size={20} color="#5B4BFF" />
+                  </View>
+                  <View className="flex-1 mr-2">
+                    <Text className={`text-[15px] font-bold ${ink}`}>{li.name}</Text>
+                    <Text className="text-[13px] text-[#6B6780]">
+                      {[`Qty ${li.quantity}`].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <Text className={`text-[15px] font-bold ${ink}`}>
+                    ₹{(price * li.quantity).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+                {li.type === InventoryType.OLD_PHONE && (
+                  <TextInput
+                    value={li.unitSalePrice ? String(li.unitSalePrice) : ''}
+                    onChangeText={v => updateItemSaleUnitPrice(li.id, v)}
+                    placeholder="Sale price"
+                    keyboardType="numeric"
+                    className={`h-11 px-3 m-3 rounded-xl bg-[#F3F2F8] dark:bg-gray-800 ${ink}`}
+                  />
+                )}
+                <Pressable
+                  onPress={() => setDiscountFor(discountFor === li.id ? '' : li.id)}
+                  className="flex-row items-center p-3.5"
                 >
-                  <Text className="text-base font-medium text-gray-900 dark:text-white" numberOfLines={1}>
-                    {li.name}
-                  </Text>
-                  <Text className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                    Qty: {li.quantity} • {li.type === InventoryType.NEW_PHONE ? 'Base Price' : 'Purchase'}: ₹
-                    {li.unitFinalPurchasePrice.toLocaleString()}
-                  </Text>
-                  {oldPhonePricePending ? (
-                    <View className="mt-2 self-start rounded-full bg-yellow-100 px-3 py-1 dark:bg-yellow-900/30">
-                      <Text className="text-xs font-semibold text-yellow-800 dark:text-yellow-300">Price Pending</Text>
-                    </View>
-                  ) : null}
-
-                  {li.type === InventoryType.OLD_PHONE ? (
-                    <View className="mt-3">
-                      <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Sale Price (per unit)</Text>
-                      <TextInput
-                        className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-base text-gray-900 dark:text-white bg-white dark:bg-gray-900"
-                        keyboardType="numeric"
-                        value={li.unitSalePrice ? String(li.unitSalePrice) : ''}
-                        placeholder="Enter sale price"
-                        placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                        onChangeText={v => updateItemSaleUnitPrice(li.id, v)}
-                      />
-                    </View>
-                  ) : (
-                    <View className="mt-3">
-                      <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Selling Price (per unit)</Text>
-                      <View className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-3 bg-gray-100 dark:bg-gray-800">
-                        <Text className="text-base text-gray-900 dark:text-white">
-                          ₹{(li.unitSalePrice ?? li.unitFinalPurchasePrice).toLocaleString()}
-                        </Text>
-                      </View>
-                    </View>
+                  <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#E8F5EC]">
+                    <Feather name="tag" size={18} color="#1E8E4A" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className={`text-[15px] font-bold ${ink}`}>Discount</Text>
+                    <Text className="text-[13px] text-[#1E8E4A]">
+                      {!li.discount
+                        ? 'Tap to add'
+                        : ['APPROVED', 'MODIFIED'].includes(li.discount.status || '')
+                          ? 'Approved by manager'
+                          : 'Waiting for manager'}
+                    </Text>
+                  </View>
+                  {price * li.quantity > lineSaleTotal && (
+                    <Text className="text-[15px] font-bold text-[#1E8E4A]">
+                      − ₹{(price * li.quantity - lineSaleTotal).toLocaleString('en-IN')}
+                    </Text>
                   )}
-
-                  <View className="mt-3">
-                    <Text className="text-sm text-gray-700 dark:text-gray-300 mb-2">Discount</Text>
+                </Pressable>
+                {discountFor === li.id && (
+                  <View className="px-3 pb-3">
                     <DiscountSelector
                       inventoryType={li.type}
                       inventoryId={li.id}
@@ -295,233 +333,107 @@ export default function PaymentSelectionStep() {
                       onSelect={discount => updateItemDiscount(li.id, discount)}
                     />
                   </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
 
-                  <View className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                    <View className="flex-row justify-between mb-1">
-                      <Text className="text-sm text-gray-600 dark:text-gray-400">Purchase Total</Text>
-                      <Text className="text-sm font-medium text-gray-900 dark:text-white">
-                        ₹{(li.unitFinalPurchasePrice * li.quantity).toLocaleString()}
-                      </Text>
-                    </View>
-                    <View className="flex-row justify-between">
-                      <Text className="text-sm text-gray-600 dark:text-gray-400">Sale Total</Text>
-                      <Text className="text-sm font-medium text-gray-900 dark:text-white">
-                        ₹{lineSaleTotal.toLocaleString()}
-                      </Text>
-                    </View>
-                    {li.discount && ['APPROVED', 'MODIFIED'].includes(li.discount.status || '') && (
-                      <View className="flex-row justify-between mt-1">
-                        <Text className="text-sm text-gray-600 dark:text-gray-400">Discount Applied</Text>
-                        <Text className="text-sm font-medium text-green-600 dark:text-green-400">
-                          {li.discount.discountType === 'PERCENTAGE'
-                            ? `${li.discount.companyDiscount || li.discount.shopDiscount || 0}%`
-                            : `₹${li.discount.companyDiscount || li.discount.shopDiscount || 0}`}
-                        </Text>
-                      </View>
-                    )}
+        <Text className="mb-2 text-sm font-semibold text-[#6B6780]">How did they pay?</Text>
+        <View className="flex-row justify-between mb-4">
+          {methods.map(m => {
+            const on = method?.value === m.value;
+            return (
+              <Pressable
+                key={m.value}
+                onPress={() => {
+                  setFormData({ paymentMethod: m.value });
+                  if (m.value === PaymentMethod.CARD && !formData.cardDetails) setCard('cardType', 'VISA');
+                }}
+                style={soft}
+                className={`w-[31.5%] h-[76px] items-center justify-center rounded-3xl border-2 bg-white dark:bg-gray-900 ${on ? 'border-[#5B4BFF]' : 'border-transparent'}`}
+              >
+                <MaterialCommunityIcons name={m.icon} size={23} color={on ? '#5B4BFF' : '#3A3650'} />
+                <Text className={`mt-1.5 text-sm font-bold ${ink}`}>{m.name}</Text>
+                {on && (
+                  <View className="absolute top-1.5 right-1.5 w-[18px] h-[18px] rounded-full items-center justify-center bg-[#5B4BFF]">
+                    <Feather name="check" size={12} color="#FFFFFF" />
                   </View>
-                </View>
-              );
-            })}
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
 
-            {errors.salePrice && (
-              <View className="flex-row items-center mt-2 px-3 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                <FontAwesome name="exclamation-circle" size={14} color="#EF4444" />
-                <Text className="text-sm text-red-600 dark:text-red-400 ml-2">{errors.salePrice}</Text>
-              </View>
-            )}
-
-            {/* Summary Totals */}
-            <View className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <View className="flex-row justify-between mb-2">
-                <Text className="text-sm text-gray-600 dark:text-gray-400">Purchase Subtotal</Text>
-                <Text className="text-base font-medium text-gray-900 dark:text-white">
-                  ₹{purchaseSubtotal.toLocaleString()}
-                </Text>
-              </View>
-              <View className="flex-row justify-between mb-2">
-                <Text className="text-sm text-gray-600 dark:text-gray-400">Sale Subtotal</Text>
-                <Text className="text-base font-medium text-gray-900 dark:text-white">
-                  ₹{saleSubtotal.toLocaleString()}
-                </Text>
-              </View>
-              <View className="flex-row justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
-                <Text className="text-base font-semibold text-gray-900 dark:text-white">Net Profit</Text>
-                <Text
-                  className={`text-lg font-bold ${
-                    net >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                  }`}
-                >
-                  ₹{net.toLocaleString()}
-                </Text>
-              </View>
-            </View>
+        {formData.paymentMethod === PaymentMethod.UPI && (
+          <View>
+            <Text className="mb-2 text-[13px] font-semibold text-[#6B6780]">UPI ID or mobile</Text>
+            <TextInput
+              value={formData.upiId}
+              onChangeText={v => setFormData({ upiId: v })}
+              placeholder="UPI ID or mobile"
+              autoCapitalize="none"
+              className={box}
+            />
           </View>
-
-          {/* Payment Method */}
-          <View className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-5 mb-4">
-            <Text className="text-base font-semibold text-gray-900 dark:text-white mb-4">Payment Method</Text>
-
-            <View className="flex-row space-x-3">
-              {Object.values(PaymentMethod).map(method => (
-                <Pressable
-                  key={method}
-                  className={`flex-1 p-3 border rounded-lg ${
-                    formData.paymentMethod === method
-                      ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-500 dark:border-blue-600'
-                      : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600'
-                  }`}
-                  onPress={() =>
-                    setFormData({
-                      cardDetails:
-                        method === PaymentMethod.CARD
-                          ? formData.cardDetails || {
-                              cardBank: '',
-                              cardHolderName: '',
-                              cardNumber: '',
-                              cardType: 'VISA',
-                              cvv: '',
-                              expiryDate: '',
-                            }
-                          : null,
-                      paymentMethod: method,
-                    })
-                  }
+        )}
+        {formData.paymentMethod === PaymentMethod.CARD && (
+          <View>
+            <View className="flex-row flex-wrap mb-3">
+              {cardTypes.map(type => (
+                <Text
+                  key={type}
+                  onPress={() => setCard('cardType', type)}
+                  className={`px-4 py-2 mr-2 mb-2 rounded-full text-xs font-bold ${details.cardType === type ? 'bg-[#5B4BFF] text-white' : `bg-white dark:bg-gray-900 ${ink}`}`}
                 >
-                  <Text
-                    className={`text-center text-sm font-medium ${
-                      formData.paymentMethod === method
-                        ? 'text-blue-700 dark:text-blue-400'
-                        : 'text-gray-700 dark:text-gray-300'
-                    }`}
-                  >
-                    {method}
-                  </Text>
-                </Pressable>
+                  {type}
+                </Text>
               ))}
             </View>
-
-            {errors.paymentMethod && (
-              <View className="flex-row items-center mt-3 px-3 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                <FontAwesome name="exclamation-circle" size={14} color="#EF4444" />
-                <Text className="text-sm text-red-600 dark:text-red-400 ml-2">{errors.paymentMethod}</Text>
-              </View>
-            )}
-
-            {/* Card Details */}
-            {formData.paymentMethod === PaymentMethod.CARD && (
-              <View className="mt-4">
-                <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Card Type</Text>
-                <View className="border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 mb-3">
-                  <Picker
-                    selectedValue={formData.cardDetails?.cardType || 'VISA'}
-                    onValueChange={value =>
-                      setFormData({
-                        cardDetails: {
-                          ...(formData.cardDetails || {
-                            cardBank: '',
-                            cardHolderName: '',
-                            cardNumber: '',
-                            cvv: '',
-                            expiryDate: '',
-                          }),
-                          cardType: value as any,
-                        },
-                      })
-                    }
-                    style={{ color: isDark ? '#FFFFFF' : '#000000', height: 50 }}
-                  >
-                    {cardTypes.map(t => (
-                      <Picker.Item key={t} label={t} value={t} />
-                    ))}
-                  </Picker>
-                </View>
-                <InputField
-                  placeholder="Card Number (12 digits)"
-                  value={formData.cardDetails?.cardNumber || ''}
-                  onChangeText={v => setFormData({ cardDetails: { ...(formData.cardDetails as any), cardNumber: v } })}
-                  keyboardType="numeric"
-                  maxLength={12}
-                  required
-                  ref={cardNumberRef}
-                />
-                <InputField
-                  placeholder="Card Holder Name"
-                  value={formData.cardDetails?.cardHolderName || ''}
-                  onChangeText={v =>
-                    setFormData({ cardDetails: { ...(formData.cardDetails as any), cardHolderName: v } })
-                  }
-                  required
-                  ref={cardHolderNameRef}
-                />
-                <InputField
-                  placeholder="Card Bank Name"
-                  value={formData.cardDetails?.cardBank || ''}
-                  onChangeText={v => setFormData({ cardDetails: { ...(formData.cardDetails as any), cardBank: v } })}
-                  required
-                  ref={cardBankRef}
-                />
-                <InputField
-                  placeholder="Expiry Date (MM/YY)"
-                  value={formData.cardDetails?.expiryDate || ''}
-                  onChangeText={v => setFormData({ cardDetails: { ...(formData.cardDetails as any), expiryDate: v } })}
-                  maxLength={5}
-                  required
-                  ref={expiryDateRef}
-                />
-                <InputField
-                  placeholder="CVV (3 digits)"
-                  value={formData.cardDetails?.cvv || ''}
-                  onChangeText={v => setFormData({ cardDetails: { ...(formData.cardDetails as any), cvv: v } })}
-                  keyboardType="numeric"
-                  maxLength={3}
-                  required
-                  ref={cvvRef}
-                />
-                {errors.card && (
-                  <View className="flex-row items-center mt-2 px-3 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                    <FontAwesome name="exclamation-circle" size={14} color="#EF4444" />
-                    <Text className="text-sm text-red-600 dark:text-red-400 ml-2">{errors.card}</Text>
-                  </View>
-                )}
-              </View>
-            )}
-
-            {/* UPI Details */}
-            {formData.paymentMethod === PaymentMethod.UPI && (
-              <View className="mt-4">
-                <InputField
-                  placeholder="UPI ID"
-                  value={formData.upiId}
-                  onChangeText={v => setFormData({ upiId: v })}
-                  required
-                  ref={upiIdRef}
-                />
-                {errors.upiId && (
-                  <View className="flex-row items-center mt-2 px-3 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                    <FontAwesome name="exclamation-circle" size={14} color="#EF4444" />
-                    <Text className="text-sm text-red-600 dark:text-red-400 ml-2">{errors.upiId}</Text>
-                  </View>
-                )}
-              </View>
-            )}
+            {cardFields.map(([key, name]) => (
+              <TextInput
+                key={key}
+                value={details[key] ?? ''}
+                onChangeText={v => setCard(key, v)}
+                placeholder={name}
+                secureTextEntry={key === 'cvv'}
+                className={box}
+              />
+            ))}
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+        <View style={soft} className="flex-row items-center p-3.5 rounded-3xl bg-white dark:bg-gray-900">
+          <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#E8F5EC]">
+            <Feather name="message-circle" size={18} color="#1E8E4A" />
+          </View>
+          <Text className={`flex-1 text-[15px] font-bold ${ink}`}>Send bill on WhatsApp</Text>
+          <Switch
+            value={whatsapp}
+            onValueChange={setWhatsapp}
+            trackColor={{ false: '#D9D7E3', true: '#34C759' }}
+            thumbColor="#FFFFFF"
+            {...({ activeThumbColor: '#FFFFFF' } as object)}
+          />
+        </View>
+      </ScrollView>
 
-      {/* Fixed Bottom Button */}
-      <View className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 px-4 py-4">
-        <Button
-          title={loading ? 'Creating Sale...' : 'Create Sale'}
-          variant="primary"
-          size="small"
-          onPress={() => {
-            Keyboard.dismiss();
-            handleSubmit();
-          }}
-          disabled={loading || !lineItems.length}
-          loading={loading}
-        />
+      <View className="px-5 pt-2 pb-4">
+        {!!error && <Text className="mb-2 text-sm text-red-600">{error}</Text>}
+        <View className="flex-row items-end justify-between mb-2">
+          <Text className="font-bold text-[#6B6780]">Total</Text>
+          <Text className={`text-[28px] font-extrabold ${ink}`}>₹{saleSubtotal.toLocaleString('en-IN')}</Text>
+        </View>
+        <Pressable
+          disabled={loading}
+          onPress={handleSubmit}
+          className="h-[52px] rounded-full items-center justify-center bg-[#5B4BFF]"
+        >
+          <Text className="text-base font-bold text-white">
+            {loading
+              ? 'Saving…'
+              : `Received ₹${saleSubtotal.toLocaleString('en-IN')}${method ? ` by ${method.name}` : ''}`}
+          </Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );

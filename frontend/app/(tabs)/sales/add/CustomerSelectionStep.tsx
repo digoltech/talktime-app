@@ -1,111 +1,130 @@
-import { useState } from 'react';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { useColorScheme } from 'nativewind';
-import { FontAwesome } from '@expo/vector-icons';
-import { ScrollView, View, Text } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
-import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/context/AuthContext';
+import salesService from '@/services/sales.service';
 import { useSaleForm } from '@/context/SaleFormContext';
-import { CustomerSelector } from '@/components/sale/CustomerSelector';
 import { AddCustomerModal } from '@/components/sale/AddCustomerModal';
 
+const soft = { boxShadow: '0px 6px 20px rgba(21, 18, 31, 0.07)' };
+const ink = 'text-[#15121F] dark:text-white';
+const muted = 'text-[#6B6780] dark:text-gray-400';
+const card = 'rounded-3xl bg-white dark:bg-gray-900';
+const mask = (p = '') => `${p.slice(0, 2)}XXX XX${p.slice(-3)}`;
+
 export default function CustomerSelectionStep() {
-  const { formData, setFormData } = useSaleForm();
-  const [errors, setErrors] = useState<{ customerId?: string }>({});
-  const [modalVisible, setModalVisible] = useState(false);
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
   const router = useRouter();
+  const { accessToken } = useAuth();
+  const { setFormData } = useSaleForm();
+  const { colorScheme } = useColorScheme();
+  const [search, setSearch] = useState('');
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [modal, setModal] = useState(false);
 
-  const validateStep = () => {
-    if (!formData.customerId) {
-      setErrors({ customerId: 'Customer is required' });
-      notifyError('Please select a customer to proceed.', { title: 'Validation Error' });
-      return false;
-    }
-    setErrors({});
-    return true;
+  useEffect(() => {
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await salesService.get<any>(
+          '/customers',
+          { params: { limit: 5, search: search || undefined } },
+          { accessToken },
+        );
+        if (!stale) setCustomers(res.data.data ?? []);
+      } catch {
+        if (!stale) setCustomers([]);
+      }
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [accessToken, search]);
+
+  const pick = (id: string) => {
+    setFormData({ customerId: id });
+    router.push('/sales/add/InventorySelectionStep');
   };
 
-  const handleNext = () => {
-    if (validateStep()) {
-      router.push('/sales/add/InventorySelectionStep');
-    }
-  };
+  const row = (key: string, badge: React.ReactNode, title: string, sub: string, onPress: () => void) => (
+    <Pressable key={key} onPress={onPress} className="flex-row items-center p-4">
+      <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#5B4BFF1A]">{badge}</View>
+      <View className="flex-1">
+        <Text className={`text-[15px] font-bold ${ink}`}>{title}</Text>
+        <Text className={`text-[13px] ${muted}`}>{sub}</Text>
+      </View>
+      <Feather name="chevron-right" size={18} color="#C3C0D0" />
+    </Pressable>
+  );
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      {/* Header */}
-      <View className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-4">
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
         <View className="flex-row items-center justify-between">
-          <View className="flex-1 items-center mx-4">
-            <Text className="text-lg font-bold text-gray-900 dark:text-white">Select Customer</Text>
-            <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Step 1 of 3</Text>
-          </View>
-
-          <View className="w-10" />
-        </View>
-
-        {/* Progress Bar */}
-        <View className="flex-row mt-4 space-x-2">
-          <View className="flex-1 h-1 bg-blue-500 rounded-full" />
-          <View className="flex-1 h-1 bg-gray-200 dark:bg-gray-700 rounded-full" />
-          <View className="flex-1 h-1 bg-gray-200 dark:bg-gray-700 rounded-full" />
-        </View>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Main Card */}
-        <View className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-5 mb-4">
-          <Text className="text-base font-semibold text-gray-900 dark:text-white mb-1">Customer Information</Text>
-          <Text className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-            Select an existing customer or add a new one
+          <Text onPress={() => router.replace('/(tabs)/sales')} className="w-14 text-[15px] font-bold text-[#5B4BFF]">
+            Cancel
           </Text>
-
-          <CustomerSelector
-            selectedCustomerId={formData.customerId}
-            onSelect={value => setFormData({ customerId: value })}
-            isDark={isDark}
+          <Text className={`text-base font-bold ${ink}`}>New bill</Text>
+          <Text className={`w-14 text-right font-bold ${muted}`}>1 / 3</Text>
+        </View>
+        <View className="flex-row justify-between my-4">
+          {[1, 2, 3].map(step => (
+            <View key={step} className={`w-[32%] h-1 rounded-full ${step === 1 ? 'bg-[#5B4BFF]' : 'bg-[#E3E1EC]'}`} />
+          ))}
+        </View>
+        <Text className={`mb-4 text-2xl font-extrabold ${ink}`}>Who is buying?</Text>
+        <View style={soft} className="h-12 flex-row items-center px-4 mb-4 rounded-full bg-white dark:bg-gray-900">
+          <Feather name="search" size={19} color="#6B6780" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Type mobile number or name"
+            placeholderTextColor="#8A869E"
+            className={`flex-1 ml-3 text-[15px] ${ink}`}
           />
-
-          {errors.customerId && (
-            <View className="flex-row items-center mt-3 px-3 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg">
-              <FontAwesome name="exclamation-circle" size={14} color="#EF4444" />
-              <Text className="text-sm text-red-600 dark:text-red-400 ml-2">{errors.customerId}</Text>
-            </View>
+        </View>
+        <View style={soft} className={card}>
+          {row(
+            'new',
+            <Feather name="plus" size={20} color="#5B4BFF" />,
+            'New customer',
+            'Add name and number in 10 seconds',
+            () => setModal(true),
           )}
+        </View>
 
-          <Button
-            title="Add New Customer"
-            variant="secondary"
-            size="medium"
-            onPress={() => setModalVisible(true)}
-            icon="plus"
-            style={{ marginTop: 16 }}
-          />
+        <Text className={`mt-5 mb-3 text-xl font-extrabold ${ink}`}>{search ? 'Results' : 'Recent'}</Text>
+        <View style={soft} className={card}>
+          {!customers.length && <Text className={`p-4 ${muted}`}>No customers found</Text>}
+          {customers.map(c =>
+            row(
+              String(c.id),
+              <Text className="font-bold text-[#5B4BFF]">
+                {String(c.name ?? '')
+                  .split(' ')
+                  .map(w => w[0])
+                  .slice(0, 2)
+                  .join('')}
+              </Text>,
+              c.name,
+              mask(c.phoneNumber),
+              () => pick(String(c.id)),
+            ),
+          )}
         </View>
       </ScrollView>
-
-      {/* Fixed Bottom Button */}
-      <View className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 px-4 py-4">
-        <Button title="Next Step" variant="primary" size="small" onPress={handleNext} disabled={!formData.customerId} />
-      </View>
-
       <AddCustomerModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onCustomerAdded={customerId => {
-          setFormData({ customerId });
-          setModalVisible(false);
-          router.push('/sales/add/InventorySelectionStep');
+        isDark={colorScheme === 'dark'}
+        visible={modal}
+        onClose={() => setModal(false)}
+        onCustomerAdded={id => {
+          setModal(false);
+          pick(id);
         }}
-        isDark={isDark}
       />
     </SafeAreaView>
   );
