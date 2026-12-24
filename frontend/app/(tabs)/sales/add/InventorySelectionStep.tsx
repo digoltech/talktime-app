@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Pressable, View, Text } from 'react-native';
 
@@ -15,7 +14,7 @@ const ink = 'text-[#15121F] dark:text-white';
 const card = 'rounded-3xl bg-white dark:bg-gray-900';
 
 export default function InventorySelectionStep() {
-  const { addOrToggleItems, clearItems, formData, lineItems, purchaseSubtotal, updateItemQty } = useSaleForm();
+  const { addOrToggleItems, clearItems, formData, lineItems, purchaseSubtotal } = useSaleForm();
   const [errors, setErrors] = useState<{ inventory?: string; customerId?: string }>({});
   const router = useRouter();
   const { accessToken } = useAuth();
@@ -29,7 +28,10 @@ export default function InventorySelectionStep() {
       .catch(() => setCustomer(null));
   }, [accessToken, formData.customerId]);
 
-  const [selectedType, setSelectedType] = useState<InventoryType | ''>(lineItems[0]?.type || '');
+  const [selectedType, setSelectedType] = useState<InventoryType | ''>(
+    // By default new phone ka data dikhega
+    lineItems[0]?.type || InventoryType.NEW_PHONE,
+  );
 
   const validateStep = () => {
     const errs: typeof errors = {};
@@ -83,31 +85,6 @@ export default function InventorySelectionStep() {
           />
           {!!errors.inventory && <Text className="mt-2 text-sm text-red-600">{errors.inventory}</Text>}
         </View>
-
-        {lineItems.map(li => (
-          <View key={li.id} className={`flex-row items-center p-3 mt-3 ${card}`}>
-            <View className="flex-1 mr-2">
-              <Text numberOfLines={1} className={`text-[15px] font-bold ${ink}`}>
-                {li.name}
-              </Text>
-              <Text className="text-[13px] text-[#6B6780]">₹{li.unitFinalPurchasePrice.toLocaleString('en-IN')}</Text>
-            </View>
-            <Pressable
-              accessibilityLabel="Less"
-              hitSlop={8}
-              onPress={() => updateItemQty(li.id, Math.max(1, li.quantity - 1))}
-            >
-              <Feather name="minus-circle" size={24} color="#5B4BFF" />
-            </Pressable>
-            <Text className={`w-8 text-center font-bold ${ink}`}>{li.quantity}</Text>
-            <Pressable accessibilityLabel="More" hitSlop={8} onPress={() => updateItemQty(li.id, li.quantity + 1)}>
-              <Feather name="plus-circle" size={24} color="#5B4BFF" />
-            </Pressable>
-            <Pressable accessibilityLabel="Remove" hitSlop={8} className="ml-3" onPress={() => addOrToggleItems([li])}>
-              <Feather name="trash-2" size={20} color="#C62828" />
-            </Pressable>
-          </View>
-        ))}
       </ScrollView>
 
       {

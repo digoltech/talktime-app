@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { View, Text, Pressable, TextInput } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, Image, Modal, Pressable, TextInput, ScrollView } from 'react-native';
 
 import type { SaleLineItem } from '@/types/sale.types';
 
@@ -39,14 +39,39 @@ interface RawInventoryItem {
   store?: { id?: number; name?: string };
 }
 
+// Ek page pe kitne phone dikhenge
+const PAGE_SIZE = 6;
+
+// Jis phone ki image upload nahi hui (ya load nahi hui), uske liye dummy image
+const PLACEHOLDER = require('@/assets/images/phone-placeholder.png');
+
+const PhonePhoto = ({ uri }: { uri?: string }) => {
+  const [failed, setFailed] = useState(false);
+  return (
+    <Image
+      source={uri && !failed ? { uri } : PLACEHOLDER}
+      onError={() => setFailed(true)}
+      resizeMode="contain"
+      style={{ height: 120, width: '100%' }}
+    />
+  );
+};
+
 export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSelectedType }: BillItemPickerProps) => {
   const { accessToken, role } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [data, setData] = useState<RawInventoryItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  // Jaldi jaldi page/search badalne pe purana response naye ko overwrite na kare
+  const latestRequest = useRef(0);
+  // Jis phone ke options (variants) popup me khule hain
+  const [openPhone, setOpenPhone] = useState<RawInventoryItem | null>(null);
 
   const fetchInventories = async (type: InventoryType) => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     try {
       const endpoint = type === InventoryType.OLD_PHONE ? '/oldPhones' : '/newPhones';
@@ -60,15 +85,7 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       }
       const res = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params:
-          type === InventoryType.OLD_PHONE
-            ? {
-                limit: 30,
-                page: 1,
-                search,
-                storeId,
-              }
-            : { limit: 15, page: 1, search, storeId },
+        params: { limit: PAGE_SIZE, page, search, storeId },
       });
 
       let items: RawInventoryItem[] = [];
@@ -85,7 +102,7 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       if (type === InventoryType.NEW_PHONE) {
         items = await Promise.all(
           items.map(async item => {
-            if ((item as any).variants?.length) return item;
+            if ((item as any).variants?.length && (item as any).basePhoto) return item;
             const detail = await api
               .get(`/newPhones/${item.id}`, { headers: { Authorization: `Bearer ${accessToken}` } })
               .catch(() => null);
@@ -94,12 +111,16 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
         );
       }
 
+      if (requestId !== latestRequest.current) return;
+      setTotalPages(body?.totalPages ?? body?.pagination?.totalPages ?? 1);
       setData(items);
     } catch (e: any) {
+      if (requestId !== latestRequest.current) return;
       notifyError(e.message || 'Failed to load inventory', { title: 'Error' });
       setData([]);
+      setTotalPages(1);
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   };
 
@@ -110,7 +131,7 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
     return scheduleAfterRender(() => {
       if (selectedType) fetchInventoriesEvent(selectedType);
     });
-  }, [selectedType, search, fetchInventoriesEvent]);
+  }, [selectedType, search, page, fetchInventoriesEvent]);
 
   const toLineItem = (it: RawInventoryItem, variant?: any): Omit<SaleLineItem, 'quantity'> => {
     const name =
@@ -147,6 +168,41 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       .filter(Boolean)
       .join(' · ');
 
+  const getOptions = (it: any) => {
+    const variants: any[] = (selectedType === InventoryType.NEW_PHONE && it.variants) || [];
+    return (variants.length ? variants : [undefined]).map(v => {
+      const item = toLineItem(it, v);
+      const blocked =
+        selectedType === InventoryType.OLD_PHONE
+          ? it.purchaseStatus !== 'APPROVED'
+            ? 'Waiting for price approval'
+            : !(Number(it.finalPurchasePrice) > 0)
+              ? 'Price not set'
+              : it.isPurchased === false
+                ? 'Purchase not completed'
+                : ''
+          : '';
+      return {
+        blocked,
+        color: (v?.color ?? it.baseColor ?? it.color) as string | undefined,
+        item,
+        on: selectedKeys.includes(`${item.id}:${item.phoneVariantId}`),
+        soldOut: v ? v.stock <= 0 : !!blocked,
+        v,
+      };
+    });
+  };
+
+  const choose = (it: RawInventoryItem, option: ReturnType<typeof getOptions>[number]) => {
+    setOpenPhone(null);
+    // Not ready to bill: open the phone so it can be completed
+    if (option.blocked) return router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${it.id}`);
+    // One option per phone: drop the other one first
+    const other = selectedKeys.find(k => k.startsWith(`${option.item.id}:`));
+    if (other && !option.on) onAddItems([option.item]);
+    onAddItems([option.item]);
+  };
+
   const types = [
     { label: 'New phone', value: InventoryType.NEW_PHONE },
     { label: 'Old phone', value: InventoryType.OLD_PHONE },
@@ -159,7 +215,9 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
           <Pressable
             key={t.label}
             onPress={() => {
+              if (selectedType === t.value) return;
               setData([]);
+              setPage(1);
               setSelectedType(t.value);
             }}
             className={`w-[48.5%] h-10 rounded-full items-center justify-center ${selectedType === t.value ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`}
@@ -176,7 +234,10 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
         <Feather name="search" size={19} color="#6B6780" />
         <TextInput
           value={search}
-          onChangeText={setSearch}
+          onChangeText={text => {
+            setSearch(text);
+            setPage(1);
+          }}
           placeholder="Search phone"
           placeholderTextColor="#8A869E"
           className="flex-1 ml-3 text-[15px] text-[#15121F] dark:text-white"
@@ -185,76 +246,138 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       {!!selectedType && (loading || !data.length) && (
         <Text className="py-3 text-center text-[#6B6780]">{loading ? 'Loading…' : 'No phones found'}</Text>
       )}
-      {!!selectedType &&
-        !loading &&
-        data.map(it => {
-          const variants: any[] = (selectedType === InventoryType.NEW_PHONE && (it as any).variants) || [];
-          const options = variants.length ? variants : [undefined];
-          return (
-            <View key={it.id} className="p-3 mb-3 rounded-3xl bg-white dark:bg-gray-900">
-              <View className="flex-row items-center mb-2">
-                <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#F3F2F8] dark:bg-gray-800">
-                  <Feather name="smartphone" size={19} color="#15121F" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-[15px] font-bold text-[#15121F] dark:text-white">
-                    {`${it.brand || ''} ${it.model || ''}`.trim()}
-                  </Text>
-                  <Text className="text-[13px] text-[#6B6780]">{it.brand} · pick one</Text>
-                </View>
-              </View>
-              {options.map(v => {
-                const item = toLineItem(it, v);
-                const on = selectedKeys.includes(`${item.id}:${item.phoneVariantId}`);
-                const old = it as any;
-                const blocked =
-                  selectedType === InventoryType.OLD_PHONE
-                    ? old.purchaseStatus !== 'APPROVED'
-                      ? 'Waiting for price approval'
-                      : !(Number(old.finalPurchasePrice) > 0)
-                        ? 'Price not set'
-                        : old.isPurchased === false
-                          ? 'Purchase not completed'
-                          : ''
-                    : '';
-                const soldOut = v ? v.stock <= 0 : !!blocked;
-                return (
+      {!!selectedType && !loading && (
+        <View className="flex-row flex-wrap justify-between">
+          {data.map((it: any) => {
+            const options = getOptions(it);
+            const selected = options.find(o => o.on);
+            const available = options.filter(o => !o.soldOut);
+            const shown = selected ?? available[0] ?? options[0];
+            const unavailable = !available.length;
+            const colors = [...new Set(options.map(o => o.color).filter((c): c is string => !!c))];
+            const prices = new Set(options.map(o => o.item.unitFinalPurchasePrice));
+            const photo: string | undefined = it.basePhoto || it.spec?.photos?.[0] || it.photos?.[0];
+            const stock = shown.item.stock;
+
+            return (
+              <Pressable
+                key={it.id}
+                disabled={unavailable && !shown.blocked}
+                onPress={() => (options.length > 1 ? setOpenPhone(it) : choose(it, shown))}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: unavailable, selected: !!selected }}
+                className={`w-[48.5%] p-3 mb-3 rounded-3xl border-2 bg-white dark:bg-gray-900 ${selected ? 'border-[#5B4BFF]' : 'border-transparent'} ${unavailable ? 'opacity-40' : ''}`}
+              >
+                <PhonePhoto key={photo ?? 'dummy'} uri={photo} />
+                {!!selected && (
+                  <View className="absolute top-2 right-2">
+                    <Feather name="check-circle" size={22} color="#5B4BFF" />
+                  </View>
+                )}
+                <Text numberOfLines={1} className="mt-2 text-[15px] font-bold text-[#15121F] dark:text-white">
+                  {it.brand}
+                </Text>
+                <Text numberOfLines={2} className="h-10 text-[13px] leading-5 text-[#6B6780]">
+                  {[
+                    it.model,
+                    [shown.v?.ram ?? it.baseRam ?? it.ram, shown.v?.storage ?? it.baseStorage ?? it.storage]
+                      .filter(Boolean)
+                      .join('/'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                <Text numberOfLines={1} className="h-5 text-[13px] text-[#6B6780]">
+                  {selected ? selected.color : colors.join(', ')}
+                </Text>
+                <Text className="text-[15px] font-bold text-[#15121F] dark:text-white">
+                  ₹{shown.item.unitFinalPurchasePrice.toLocaleString('en-IN')}
+                  {!selected && prices.size > 1 ? ' onwards' : ''}
+                </Text>
+                <Text numberOfLines={1} className="text-[12px] text-[#6B6780]">
+                  {shown.blocked ||
+                    (unavailable
+                      ? 'Out of stock'
+                      : options.length > 1 && !selected
+                        ? `${options.length} options`
+                        : stock == null
+                          ? ' '
+                          : stock === 1
+                            ? 'Last 1'
+                            : `${stock} in stock`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <Modal visible={!!openPhone} transparent animationType="slide" onRequestClose={() => setOpenPhone(null)}>
+        <View className="flex-1 justify-end">
+          <Pressable
+            accessibilityLabel="Close"
+            className="absolute inset-0 bg-black/40"
+            onPress={() => setOpenPhone(null)}
+          />
+          <View style={{ maxHeight: '70%' }} className="p-5 rounded-t-3xl bg-white dark:bg-gray-900">
+            <Text className="mb-3 text-base font-bold text-[#15121F] dark:text-white">
+              {`${openPhone?.brand || ''} ${openPhone?.model || ''}`.trim()}
+            </Text>
+            <ScrollView>
+              {!!openPhone &&
+                getOptions(openPhone).map(o => (
                   <Pressable
-                    key={v?.id ?? 'base'}
-                    disabled={soldOut && !blocked}
-                    onPress={() => {
-                      // Not ready to bill: open the phone so it can be completed
-                      if (blocked) return router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${it.id}`);
-                      // One option per phone: drop the other one first
-                      const other = selectedKeys.find(k => k.startsWith(`${item.id}:`));
-                      if (other && !on) onAddItems([item]);
-                      onAddItems([item]);
-                    }}
+                    key={o.v?.id ?? 'base'}
+                    disabled={o.soldOut}
+                    onPress={() => choose(openPhone, o)}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: soldOut }}
-                    className={`flex-row items-center p-3 mb-2 rounded-2xl border-2 ${on ? 'border-[#5B4BFF] bg-[#EEECFF] dark:bg-gray-800' : 'border-[#F0EFF5] dark:border-gray-700'} ${soldOut ? 'opacity-40' : ''}`}
+                    accessibilityState={{ checked: o.on, disabled: o.soldOut }}
+                    className={`flex-row items-center p-3 mb-2 rounded-2xl border-2 ${o.on ? 'border-[#5B4BFF] bg-[#EEECFF] dark:bg-gray-800' : 'border-[#F0EFF5] dark:border-gray-700'} ${o.soldOut ? 'opacity-40' : ''}`}
                   >
-                    <Feather name={on ? 'check-circle' : 'circle'} size={20} color={on ? '#5B4BFF' : '#C3C0D0'} />
+                    <Feather name={o.on ? 'check-circle' : 'circle'} size={20} color={o.on ? '#5B4BFF' : '#C3C0D0'} />
                     <View className="flex-1 mx-3">
                       <Text className="text-[15px] font-bold text-[#15121F] dark:text-white">
-                        {specs(it, v) || 'Standard'}
+                        {specs(openPhone, o.v) || 'Standard'}
                       </Text>
-                      {(!!blocked || item.stock != null) && (
+                      {o.item.stock != null && (
                         <Text className="text-[13px] text-[#6B6780]">
-                          {(blocked && `${blocked} · tap to open`) ||
-                            (soldOut ? 'Out of stock' : item.stock === 1 ? 'Last 1' : `${item.stock} in stock`)}
+                          {o.soldOut ? 'Out of stock' : o.item.stock === 1 ? 'Last 1' : `${o.item.stock} in stock`}
                         </Text>
                       )}
                     </View>
                     <Text className="text-[15px] font-bold text-[#15121F] dark:text-white">
-                      ₹{item.unitFinalPurchasePrice.toLocaleString('en-IN')}
+                      ₹{o.item.unitFinalPurchasePrice.toLocaleString('en-IN')}
                     </Text>
                   </Pressable>
-                );
-              })}
-            </View>
-          );
-        })}
+                ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      {!!selectedType && !loading && totalPages > 1 && (
+        <View className="flex-row items-center justify-between mt-1">
+          <Pressable
+            disabled={page <= 1}
+            accessibilityRole="button"
+            accessibilityLabel="Previous page"
+            onPress={() => setPage(page - 1)}
+            className={`w-[30%] h-10 rounded-full items-center justify-center bg-white dark:bg-gray-900 ${page <= 1 ? 'opacity-40' : ''}`}
+          >
+            <Text className="text-[13px] font-bold text-[#5B4BFF]">Previous</Text>
+          </Pressable>
+          <Text className="text-[13px] font-bold text-[#6B6780]">
+            Page {page} of {totalPages}
+          </Text>
+          <Pressable
+            disabled={page >= totalPages}
+            accessibilityRole="button"
+            accessibilityLabel="Next page"
+            onPress={() => setPage(page + 1)}
+            className={`w-[30%] h-10 rounded-full items-center justify-center bg-white dark:bg-gray-900 ${page >= totalPages ? 'opacity-40' : ''}`}
+          >
+            <Text className="text-[13px] font-bold text-[#5B4BFF]">Next</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 };
