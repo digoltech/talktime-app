@@ -1,387 +1,456 @@
-import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
-import { FontAwesome } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
-import { ScrollView, Pressable, View, Text, ActivityIndicator } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
-import api from '@/services/discountRequest.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
-import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import * as D from '@/components/discountRequest/discountKit';
+import discountRequestService from '@/services/discountRequest.service';
 import { DiscountRequestDetails, DiscountStatus } from '@/types/discountRequest.types';
-import DiscountRequestReviewModal from '@/components/discountRequest/DiscountRequestReviewModal';
 import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
-import { useEventCallback } from '../../../../hooks/useEventCallback';
-
-const getStatusConfig = (status: DiscountStatus) => {
-  switch (status) {
-    case DiscountStatus.APPROVED:
-      return {
-        bgColor: 'bg-emerald-50 dark:bg-emerald-900/20',
-        borderColor: 'border-emerald-200 dark:border-emerald-800',
-        gradientColors: ['#10b981', '#059669'],
-        icon: 'check-circle',
-        label: 'Approved',
-        textColor: 'text-emerald-700 dark:text-emerald-400',
-      };
-    case DiscountStatus.REJECTED:
-      return {
-        bgColor: 'bg-red-50 dark:bg-red-900/20',
-        borderColor: 'border-red-200 dark:border-red-800',
-        gradientColors: ['#ef4444', '#dc2626'],
-        icon: 'times-circle',
-        label: 'Rejected',
-        textColor: 'text-red-700 dark:text-red-400',
-      };
-    case DiscountStatus.MODIFIED:
-      return {
-        bgColor: 'bg-amber-50 dark:bg-amber-900/20',
-        borderColor: 'border-amber-200 dark:border-amber-800',
-        gradientColors: ['#f59e0b', '#d97706'],
-        icon: 'edit',
-        label: 'Modified',
-        textColor: 'text-amber-700 dark:text-amber-400',
-      };
-    case DiscountStatus.PENDING:
-    default:
-      return {
-        bgColor: 'bg-blue-50 dark:bg-blue-900/20',
-        borderColor: 'border-blue-200 dark:border-blue-800',
-        gradientColors: ['#3b82f6', '#2563eb'],
-        icon: 'clock-o',
-        label: 'Pending',
-        textColor: 'text-blue-700 dark:text-blue-400',
-      };
-  }
-};
-
-const InfoRow = ({ icon, label, value }: { label: string; value: string; icon?: string }) => (
-  <View className="flex-row items-center py-3 border-b border-gray-100 dark:border-gray-800">
-    {icon && (
-      <View className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 items-center justify-center mr-3">
-        <FontAwesome name={icon as any} size={16} color={'#3b82f6'} />
-      </View>
-    )}
-    <View className="flex-1">
-      <Text className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">{label}</Text>
-      <Text className="text-base font-semibold text-gray-900 dark:text-white">{value}</Text>
-    </View>
-  </View>
-);
-
 export default function DiscountRequestProfile() {
-  const [discountRequest, setDiscountRequest] = useState<DiscountRequestDetails | null>(null);
-  const [inventoryItem, setInventoryItem] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
-  const [reviewModalVisible, setReviewModalVisible] = useState(false);
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken, role } = useAuth();
   const { baseHref } = useDiscountRequestRouteBase();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
-  const fetchData = async () => {
+  const requestId = Array.isArray(id) ? id[0] : id;
+
+  const [discountRequest, setDiscountRequest] = useState<DiscountRequestDetails | null>(null);
+  const [inventoryItem, setInventoryItem] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [differentPrice, setDifferentPrice] = useState('');
+  const [adminComment, setAdminComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    if (!accessToken || !requestId) return;
     try {
-      setLoading(true);
-      const drResponse = await api.get(`/discountRequests/${id}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const dr = drResponse.data.discountRequest;
+      const drRes = await discountRequestService.getById<any>(requestId, undefined, { accessToken });
+      const dr = (drRes.data?.discountRequest ?? drRes.data?.data) as DiscountRequestDetails | undefined;
+      if (!dr) {
+        router.back();
+        return;
+      }
       setDiscountRequest(dr);
 
-      let endpoint: string | null;
-      let dataKey: string | undefined;
-      switch (dr.inventoryType) {
-        case 'NEW_PHONE':
-          endpoint = `/newPhones/${dr.inventoryId}`;
-          dataKey = 'newPhone';
-          break;
-        case 'OLD_PHONE':
-          endpoint = `/oldPhones/${dr.inventoryId}`;
-          dataKey = 'oldPhone';
-          break;
-        case 'OTHER_INVENTORY':
-          endpoint = `/otherInventories/${dr.inventoryId}`;
-          dataKey = 'otherInventory';
-          break;
-        default:
-          endpoint = null;
-      }
-
-      if (endpoint && dataKey) {
-        const invResponse = await api.get(endpoint, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        setInventoryItem(invResponse.data[dataKey] || invResponse.data);
+      const endpointMap: Record<string, { endpoint: string; key: string }> = {
+        NEW_PHONE: { endpoint: `/newPhones/${dr.inventoryId}`, key: 'newPhone' },
+        OLD_PHONE: { endpoint: `/oldPhones/${dr.inventoryId}`, key: 'oldPhone' },
+        OTHER_INVENTORY: { endpoint: `/otherInventory/${dr.inventoryId}`, key: 'otherInventory' },
+      };
+      const target = endpointMap[dr.inventoryType];
+      if (target) {
+        try {
+          const invRes = await discountRequestService.get<any>(target.endpoint, undefined, { accessToken });
+          setInventoryItem(invRes.data?.[target.key] ?? invRes.data ?? null);
+        } catch {
+          setInventoryItem(null);
+        }
       }
     } catch (error: any) {
       notifyError(error, { fallbackMessage: 'Failed to load discount request details', title: 'Error' });
-      if (error.response?.status === 401) {
+      if (error?.response?.status === 401) {
         router.push('/auth/login');
       } else {
         router.back();
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, [accessToken, requestId, router]);
 
-  const fetchDataEvent = useEventCallback((...args: Parameters<typeof fetchData>) => fetchData(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      if (accessToken && id) {
-        fetchDataEvent();
+  useFocusEffect(
+    useCallback(() => {
+      void fetchData();
+    }, [fetchData]),
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void fetchData();
+  }, [fetchData]);
+
+  const phoneTitle = useMemo(() => {
+    const model = inventoryItem?.model || inventoryItem?.name || '';
+    const brand = inventoryItem?.brand || '';
+    const combined = [brand, model].filter(Boolean).join(' ').trim();
+    return combined || `Item #${discountRequest?.inventoryId ?? ''}`;
+  }, [discountRequest?.inventoryId, inventoryItem]);
+
+  const variantLabel = useMemo(() => {
+    const pv = discountRequest?.phoneVariant;
+    const ram = pv?.ram ?? inventoryItem?.ram;
+    const storage = pv?.storage ?? inventoryItem?.storage;
+    const color = pv?.color ?? inventoryItem?.color;
+    const mem = [ram, storage]
+      .filter(Boolean)
+      .map(v => String(v).replace(/\s*GB$/i, ''))
+      .join('/');
+    return [mem, color].filter(Boolean).join(' ');
+  }, [discountRequest?.phoneVariant, inventoryItem]);
+
+  const handleReview = async (status: DiscountStatus) => {
+    if (!discountRequest) return;
+    if (status === DiscountStatus.MODIFIED) {
+      const parsed = Number(differentPrice.replace(/[^\d]/g, ''));
+      if (!(parsed > 0) || parsed >= discountRequest.originalPrice) {
+        notifyError('Enter a valid price lower than list price.', { title: 'Invalid Price' });
+        return;
       }
-    });
-  }, [accessToken, id, fetchDataEvent]);
+    }
 
-  const handleDelete = async () => {
     try {
-      setDeleteLoading(true);
-      await api.delete(`/discountRequests/${id}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      notifySuccess('Success', 'Discount request deleted successfully');
-      setDeleteModalVisible(false);
-      router.push(baseHref as any);
-    } catch (error: any) {
-      notifyError(error, { fallbackMessage: 'Failed to delete discount request', title: 'Error' });
+      setSubmittingReview(true);
+      await discountRequestService.review(
+        discountRequest.id,
+        {
+          adminComment: adminComment.trim() || undefined,
+          ...(status === DiscountStatus.MODIFIED
+            ? { modifiedPrice: Number(differentPrice.replace(/[^\d]/g, '')) }
+            : {}),
+          status,
+        },
+        { accessToken },
+      );
+      notifySuccess(
+        status === DiscountStatus.APPROVED
+          ? 'Discount approved'
+          : status === DiscountStatus.REJECTED
+            ? 'Discount rejected'
+            : 'Counter price sent',
+      );
+      void fetchData();
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to submit review.', title: 'Error' });
     } finally {
-      setDeleteLoading(false);
+      setSubmittingReview(false);
     }
   };
 
-  const handleReviewSuccess = () => {
-    fetchData(); // Refresh data after successful review
-  };
-
-  if (loading) return <DetailSkeleton />;
-
-  if (!discountRequest) {
-    return null;
+  if (loading && !discountRequest) {
+    return (
+      <SafeAreaView className="flex-1 items-center justify-center bg-[#F3F2F8] dark:bg-gray-950">
+        <ActivityIndicator size="small" color="#5B4BFF" />
+        <Text className={`mt-3 text-[13px] ${D.muted}`}>Loading discount...</Text>
+      </SafeAreaView>
+    );
   }
 
-  const statusConfig = getStatusConfig(discountRequest.status);
-  const discountAmount = discountRequest.originalPrice - discountRequest.requestedPrice;
-  const discountPercent = discountRequest.originalPrice
-    ? ((discountAmount / discountRequest.originalPrice) * 100).toFixed(1)
-    : '0';
+  if (!discountRequest) return null;
 
-  const isAdminOrManager = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const isManager = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const isPending = discountRequest.status === DiscountStatus.PENDING;
+  const savings = D.formatDiscountPercent(discountRequest.originalPrice, discountRequest.requestedPrice);
 
-  return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950" edges={['top']}>
-      {/* Sticky Header with Gradient */}
-      <Animated.View entering={FadeIn.duration(400)}>
-        <LinearGradient
-          colors={isDark ? ['#1f2937', '#111827'] : ['#ffffff', '#f9fafb']}
-          className="pb-4 border-b border-gray-200 dark:border-gray-800"
-          style={{ elevation: 3 }}
-        >
-          <View className="flex-row items-center justify-between px-5 pt-3">
-            <Pressable
-              onPress={() => router.back()}
-              className="w-11 h-11 rounded-2xl bg-gray-100 dark:bg-gray-800 items-center justify-center active:opacity-70"
-            >
-              <FontAwesome name="arrow-left" size={18} color={isDark ? '#D1D5DB' : '#4B5563'} />
-            </Pressable>
-            <View className="flex-1 items-center px-4">
-              <Text className="text-xl font-bold text-gray-900 dark:text-white">Request Details</Text>
-              <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">#{id}</Text>
-            </View>
+  // =========================================================================
+  // VIEW A: Manager / Admin "Approve discount" screen (Mockup #4)
+  // =========================================================================
+  if (isManager && isPending) {
+    const costBasis = Number(inventoryItem?.finalPurchasePrice ?? inventoryItem?.basePrice ?? 0);
+    const marginAfter =
+      costBasis > 0 && costBasis < discountRequest.requestedPrice ? discountRequest.requestedPrice - costBasis : null;
+
+    return (
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+          {/* Header */}
+          <View className="flex-row items-center justify-between px-4 py-3">
+            <D.DiscountBackButton isDark={isDark} onPress={() => router.back()} />
+            <Text className={`text-[18px] font-extrabold ${D.ink}`}>Approve discount</Text>
             <View className="w-11" />
           </View>
-        </LinearGradient>
-      </Animated.View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }} className="flex-1">
-        {/* Status Card */}
-        <Animated.View entering={FadeInDown.delay(100).duration(400)} className="px-5 pt-6">
-          <View
-            className={`${statusConfig.bgColor} ${statusConfig.borderColor} border-2 rounded-3xl p-5 overflow-hidden`}
+          <ScrollView
+            contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16, paddingTop: 4 }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <View className="flex-row items-center justify-between mb-3">
-              <View className="flex-row items-center gap-3">
-                <View className="w-12 h-12 rounded-2xl bg-white dark:bg-gray-900 items-center justify-center">
-                  <FontAwesome name={statusConfig.icon as any} size={24} color={statusConfig.gradientColors[0]} />
+            {/* Requester Hero Card */}
+            <View style={D.soft} className="rounded-[24px] bg-white p-5 dark:bg-gray-900">
+              <View className="flex-row items-start justify-between">
+                <View className="flex-1 flex-row items-center pr-2">
+                  <View className="h-12 w-12 items-center justify-center rounded-full bg-[#ECE9FF] dark:bg-violet-950/60">
+                    <Text className="text-[16px] font-extrabold text-[#5B4BFF]">
+                      {D.initials(discountRequest.employee?.name)}
+                    </Text>
+                  </View>
+                  <View className="ml-3 min-w-0 flex-1">
+                    <Text className={`text-[22px] font-extrabold leading-[26px] ${D.ink}`}>
+                      {discountRequest.employee?.name || 'Staff'} asks
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-1 text-[13px] ${D.muted}`}>
+                      For {discountRequest.customerName || 'Customer'} · {D.formatTimeAgo(discountRequest.createdAt)}
+                    </Text>
+                  </View>
                 </View>
-                <View>
-                  <Text className="text-xs font-medium text-gray-600 dark:text-gray-400">Status</Text>
-                  <Text className={`text-2xl font-bold ${statusConfig.textColor}`}>{statusConfig.label}</Text>
+                <View className="rounded-full bg-[#ECE9FF] px-3 py-1 dark:bg-violet-950/60">
+                  <Text className="text-[12px] font-bold text-[#5B4BFF]">New</Text>
+                </View>
+              </View>
+
+              <View className="mt-4 flex-row gap-3">
+                <View className="flex-1 rounded-[18px] bg-[#F7F6FC] p-3.5 dark:bg-gray-800">
+                  <Text className={`text-[12px] font-semibold ${D.muted}`}>List price</Text>
+                  <Text className={`mt-1 text-[20px] font-extrabold ${D.ink}`}>
+                    {D.rupees(discountRequest.originalPrice)}
+                  </Text>
+                </View>
+                <View className="flex-1 rounded-[18px] bg-[#ECE9FF] p-3.5 dark:bg-violet-950/60">
+                  <Text className="text-[12px] font-semibold text-[#5B4BFF]">Asked</Text>
+                  <Text className={`mt-1 text-[20px] font-extrabold ${D.ink}`}>
+                    {D.rupees(discountRequest.requestedPrice)}
+                  </Text>
                 </View>
               </View>
             </View>
-            <Text className="text-xs text-gray-600 dark:text-gray-400 mt-2">
-              Created on{' '}
-              {new Date(discountRequest.createdAt).toLocaleDateString('en-US', {
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              })}
-            </Text>
 
-            {discountRequest.adminComment && (
-              <View className="mt-3">
-                <Text className="text-xs font-medium text-gray-600 dark:text-gray-400">Admin Comment</Text>
-                <Text className="text-sm text-gray-900 dark:text-white">{discountRequest.adminComment}</Text>
-              </View>
-            )}
-          </View>
-          <Animated.View entering={FadeInDown.delay(600).duration(400)} className="px-5 pt-8 gap-3">
-            {discountRequest.status === 'PENDING' && isAdminOrManager && (
+            {/* Phone & Margin Card */}
+            <View style={D.soft} className="mt-4 overflow-hidden rounded-[24px] bg-white px-4 dark:bg-gray-900">
+              {[
+                ['Phone', [phoneTitle, variantLabel].filter(Boolean).join(' · ')],
+                ['Discount', `${D.rupees(savings.off)} · ${savings.pct}%`],
+                ['Our margin after', marginAfter !== null ? D.rupees(marginAfter) : '—'],
+                ['Reason', discountRequest.customerName ? `For ${discountRequest.customerName}` : 'Customer request'],
+              ].map(([label, val], idx) => (
+                <View key={label} className={`flex-row items-center justify-between py-3.5 ${idx > 0 ? D.line : ''}`}>
+                  <Text className={`text-[14px] ${D.muted}`}>{label}</Text>
+                  <Text numberOfLines={1} className={`ml-4 flex-1 text-right text-[14px] font-bold ${D.ink}`}>
+                    {val}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Different price input */}
+            <Text className={`mb-1.5 mt-4 text-[13px] font-semibold ${D.muted}`}>Or give a different price (₹)</Text>
+            <View
+              style={D.soft}
+              className="h-[54px] justify-center overflow-hidden rounded-[18px] bg-white px-4 dark:bg-gray-900"
+            >
+              <TextInput
+                value={differentPrice}
+                onChangeText={val => setDifferentPrice(val.replace(/[^\d]/g, ''))}
+                placeholder={String(Math.round(discountRequest.requestedPrice))}
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                style={{ minWidth: 0 }}
+                className={`min-w-0 flex-1 text-center text-[16px] font-semibold ${D.ink}`}
+              />
+            </View>
+
+            {/* Comment input */}
+            <Text className={`mb-1.5 mt-4 text-[13px] font-semibold ${D.muted}`}>Comment (optional)</Text>
+            <View
+              style={D.soft}
+              className="h-[54px] justify-center overflow-hidden rounded-[18px] bg-white px-4 dark:bg-gray-900"
+            >
+              <TextInput
+                value={adminComment}
+                onChangeText={setAdminComment}
+                placeholder="Ok, give free cover"
+                placeholderTextColor="#9CA3AF"
+                style={{ minWidth: 0 }}
+                className={`min-w-0 flex-1 text-center text-[15px] ${D.ink}`}
+              />
+            </View>
+          </ScrollView>
+
+          {/* Bottom Review Action Bar */}
+          <View className="px-4 pb-4 pt-2">
+            <View className="mb-2.5 flex-row gap-3">
               <Pressable
-                onPress={() => setReviewModalVisible(true)}
-                className="bg-green-600 dark:bg-green-500 rounded-2xl py-4 px-6 flex-row items-center justify-center active:opacity-80"
+                disabled={submittingReview}
+                onPress={() => void handleReview(DiscountStatus.REJECTED)}
+                style={D.soft}
+                className="h-[50px] flex-1 flex-row items-center justify-center rounded-full bg-[#FDECEC]"
               >
-                <FontAwesome name="check-circle" size={18} color="#fff" />
-                <Text className="text-white text-base font-bold ml-2">Review Request</Text>
+                <Feather name="x" size={17} color="#D93025" />
+                <Text className="ml-1.5 text-[15px] font-bold text-[#D93025]">Reject</Text>
               </Pressable>
-            )}
-          </Animated.View>
-        </Animated.View>
-
-        {/* Pricing Card - Highlighted */}
-        <Animated.View entering={FadeInDown.delay(200).duration(400)} className="px-5 pt-5">
-          <View className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-3xl p-6 overflow-hidden">
-            <Text className="dark:text-white/80 text-gray-900 text-sm font-medium mb-4">Pricing Breakdown</Text>
-            <View className="flex-row justify-between items-center mb-4">
-              <View>
-                <Text className="dark:text-white/70 text-gray-900 text-xs mb-1">Original Price</Text>
-                <Text className="dark:text-white text-gray-900 text-2xl font-bold line-through">
-                  ₹{discountRequest.originalPrice.toLocaleString()}
-                </Text>
-              </View>
-              <FontAwesome name="long-arrow-right" size={24} color="rgba(255,255,255,0.5)" />
-              <View>
-                <Text className="dark:text-white/70 text-gray-900 text-xs mb-1">Requested Price</Text>
-                <Text className="dark:text-white text-gray-900 text-2xl font-bold">
-                  ₹{discountRequest.requestedPrice.toLocaleString()}
-                </Text>
-              </View>
+              <Pressable
+                disabled={submittingReview}
+                onPress={() => void handleReview(DiscountStatus.MODIFIED)}
+                style={D.soft}
+                className="h-[50px] flex-1 items-center justify-center rounded-full bg-[#ECE9FF]"
+              >
+                <Text className="text-[15px] font-bold text-[#5B4BFF]">Change</Text>
+              </Pressable>
             </View>
-            {discountRequest.modifiedPrice != null && (
-              <View className="bg-gray-900 dark:bg-white/70 rounded-2xl p-3 mb-4">
-                <Text className="dark:text-white text-gray-900 text-xs mb-1">Modified Price (Final)</Text>
-                <Text className="dark:text-white text-gray-900 text-xl font-bold">
-                  ₹{discountRequest.modifiedPrice.toLocaleString()}
-                </Text>
-              </View>
-            )}
-            <View className="dark:bg-white/80 bg-white/80 rounded-2xl p-4 flex-row justify-between items-center">
-              <Text className="dark:text-white text-gray-900 font-semibold">Total Discount</Text>
-              <View className="items-end">
-                <Text className="dark:text-white text-gray-900 text-lg font-bold">-{discountPercent}%</Text>
-                <Text className="dark:text-white text-gray-900 text-sm">₹{discountAmount.toLocaleString()} off</Text>
-              </View>
-            </View>
-          </View>
-        </Animated.View>
-
-        {/* Customer & Inventory Info */}
-        <Animated.View entering={FadeInDown.delay(300).duration(400)} className="px-5 pt-5">
-          <View className="bg-white dark:bg-gray-900 rounded-3xl overflow-hidden">
-            <View className="bg-gray-50 dark:bg-gray-800/50 px-5 py-3 border-b border-gray-100 dark:border-gray-800">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">Customer & Product</Text>
-            </View>
-            <View className="p-5">
-              <InfoRow label="Customer Name" value={discountRequest.customerName || 'Not provided'} icon="user" />
-              <InfoRow label="Inventory Type" value={discountRequest.inventoryType.replace(/_/g, ' ')} icon="cube" />
-              <InfoRow label="Inventory ID" value={`#${discountRequest.inventoryId}`} icon="tag" />
-              {(discountRequest.inventoryType === 'NEW_PHONE' || discountRequest.inventoryType === 'OLD_PHONE') && (
+            <Pressable
+              disabled={submittingReview}
+              onPress={() => void handleReview(DiscountStatus.APPROVED)}
+              style={D.soft}
+              className="h-[54px] flex-row items-center justify-center rounded-full bg-[#15803D]"
+            >
+              {submittingReview ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
                 <>
-                  {inventoryItem?.brand && <InfoRow label="Brand" value={inventoryItem.brand} icon="mobile" />}
-                  {inventoryItem?.model && <InfoRow label="Model" value={inventoryItem.model} />}
-                  {inventoryItem?.color && <InfoRow label="Color" value={inventoryItem.color} icon="paint-brush" />}
-                  {inventoryItem?.storage && <InfoRow label="Storage" value={inventoryItem.storage} icon="hdd-o" />}
-                  {inventoryItem?.ram && <InfoRow label="RAM" value={inventoryItem.ram} icon="microchip" />}
+                  <Feather name="check" size={18} color="#FFFFFF" />
+                  <Text className="ml-2 text-[16px] font-bold text-white">
+                    Approve {D.rupees(discountRequest.requestedPrice)}
+                  </Text>
                 </>
               )}
-              {discountRequest.inventoryType === 'OTHER_INVENTORY' && inventoryItem?.name && (
-                <InfoRow label="Item Name" value={inventoryItem.name} icon="shopping-bag" />
-              )}
-            </View>
-          </View>
-        </Animated.View>
-
-        {/* Store & Employee Info */}
-        <Animated.View entering={FadeInDown.delay(400).duration(400)} className="px-5 pt-5">
-          <View className="bg-white dark:bg-gray-900 rounded-3xl overflow-hidden">
-            <View className="bg-gray-50 dark:bg-gray-800/50 px-5 py-3 border-b border-gray-100 dark:border-gray-800">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">Location & Personnel</Text>
-            </View>
-            <View className="p-5">
-              <InfoRow label="Store" value={discountRequest.store.name} icon="building" />
-              <InfoRow label="Employee" value={discountRequest.employee.name} icon="user-circle" />
-            </View>
-          </View>
-        </Animated.View>
-
-        {/* Action Buttons */}
-        <Animated.View entering={FadeInDown.delay(600).duration(400)} className="px-5 pt-8 gap-3">
-          {discountRequest.status === 'PENDING' && isAdminOrManager && (
-            <Pressable
-              onPress={() => setReviewModalVisible(true)}
-              className="bg-green-600 dark:bg-green-500 rounded-2xl py-4 px-6 flex-row items-center justify-center active:opacity-80"
-            >
-              <FontAwesome name="check-circle" size={18} color="#fff" />
-              <Text className="text-white text-base font-bold ml-2">Review Request</Text>
             </Pressable>
-          )}
-          {discountRequest.status === 'PENDING' && (
-            <Pressable
-              onPress={() => router.push(`${baseHref}/EditDiscountRequest?id=${id}` as any)}
-              className="bg-blue-600 dark:bg-blue-500 rounded-2xl py-4 px-6 flex-row items-center justify-center active:opacity-80"
-            >
-              <FontAwesome name="pencil" size={18} color="#fff" />
-              <Text className="text-white text-base font-bold ml-2">Edit Request</Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => setDeleteModalVisible(true)}
-            disabled={deleteLoading}
-            className="bg-red-600 dark:bg-red-500 rounded-2xl py-4 px-6 flex-row items-center justify-center active:opacity-80"
-          >
-            {deleteLoading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <FontAwesome name="trash" size={18} color="#fff" />
-                <Text className="text-white text-base font-bold ml-2">Delete Request</Text>
-              </>
-            )}
-          </Pressable>
-        </Animated.View>
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
+  // =========================================================================
+  // VIEW B: "Discount" Detail + Timeline screen (Mockup #3)
+  // =========================================================================
+  const badge = D.getDiscountStatusBadge(discountRequest.status, discountRequest.modifiedPrice);
+  const heroBadgeLabel = discountRequest.status === DiscountStatus.MODIFIED ? 'Manager changed price' : badge.label;
+  const heroPrice =
+    discountRequest.status === DiscountStatus.MODIFIED && discountRequest.modifiedPrice
+      ? discountRequest.modifiedPrice
+      : discountRequest.requestedPrice;
+
+  const timelineSteps = [
+    {
+      active: true,
+      sub: `${discountRequest.employee?.name || 'Staff'} · ${D.formatClockTime(discountRequest.createdAt)}`,
+      title: 'Sent to manager',
+    },
+    {
+      active: !isPending,
+      sub: isPending ? 'Waiting for review' : D.formatClockTime(discountRequest.updatedAt),
+      title: isPending ? 'Manager review' : 'Reviewed by manager',
+    },
+    {
+      active: !isPending,
+      sub: discountRequest.adminComment ? `"${discountRequest.adminComment}"` : isPending ? 'Pending' : badge.label,
+      title:
+        discountRequest.status === DiscountStatus.MODIFIED && discountRequest.modifiedPrice
+          ? `New price ${D.rupees(discountRequest.modifiedPrice)}`
+          : discountRequest.status === DiscountStatus.APPROVED
+            ? `Approved ${D.rupees(discountRequest.requestedPrice)}`
+            : discountRequest.status === DiscountStatus.REJECTED
+              ? 'Request rejected'
+              : 'Decision',
+    },
+    {
+      active: false,
+      sub: 'Not yet',
+      title: 'Use in bill',
+    },
+  ];
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-4 py-3">
+        <D.DiscountBackButton isDark={isDark} onPress={() => router.back()} />
+        <Text className={`text-[18px] font-extrabold ${D.ink}`}>Discount</Text>
+        <View className="w-11" />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16, paddingTop: 4 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5B4BFF" />}
+      >
+        {/* Hero Price Card */}
+        <View style={D.soft} className="items-center rounded-[24px] bg-white px-5 py-6 dark:bg-gray-900">
+          <D.DiscountStatusPill label={heroBadgeLabel} tone={badge.tone} />
+          <Text className={`mt-3 text-[13px] ${D.muted}`}>
+            You asked {D.rupees(discountRequest.requestedPrice)}
+            {discountRequest.status === DiscountStatus.MODIFIED ? ' · Manager offers' : ''}
+          </Text>
+          <Text className={`mt-1 text-[38px] font-extrabold tracking-tight ${D.ink}`}>{D.rupees(heroPrice)}</Text>
+          <Text className={`mt-1 text-[13px] ${D.muted}`}>
+            {new Date(discountRequest.createdAt).toLocaleDateString('en-GB', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            })}
+          </Text>
+        </View>
+
+        {/* Phone & Customer Card */}
+        <View style={D.soft} className="mt-4 flex-row items-center rounded-[22px] bg-white p-4 dark:bg-gray-900">
+          <View className="h-11 w-11 items-center justify-center rounded-full bg-[#F3F2F8] dark:bg-gray-800">
+            <Feather name="smartphone" size={20} color={isDark ? '#FFFFFF' : '#15121F'} />
+          </View>
+          <View className="ml-3 mr-2 min-w-0 flex-1">
+            <Text numberOfLines={1} className={`text-[15px] font-bold ${D.ink}`}>
+              {[phoneTitle, variantLabel].filter(Boolean).join(' · ')}
+            </Text>
+            <Text numberOfLines={1} className={`mt-0.5 text-[13px] ${D.muted}`}>
+              For {discountRequest.customerName || 'Customer'} · List {D.rupees(discountRequest.originalPrice)}
+            </Text>
+          </View>
+          <Text className={`text-[14px] font-medium ${D.muted}`}>{variantLabel ? 'Variant' : 'None'}</Text>
+        </View>
+
+        {/* Timeline Card */}
+        <View style={D.soft} className="mt-4 rounded-[24px] bg-white p-5 dark:bg-gray-900">
+          {timelineSteps.map((step, idx) => {
+            const isLast = idx === timelineSteps.length - 1;
+            return (
+              <View key={step.title} className="flex-row">
+                <View className="items-center">
+                  <View className={`h-3.5 w-3.5 rounded-full ${step.active ? 'bg-[#5B4BFF]' : 'bg-[#D1D5DB]'}`} />
+                  {!isLast && (
+                    <View className={`my-1 w-0.5 flex-1 ${step.active ? 'bg-[#5B4BFF]/40' : 'bg-[#E5E7EB]'}`} />
+                  )}
+                </View>
+                <View className={`ml-3.5 flex-1 ${!isLast ? 'pb-4' : ''}`}>
+                  <Text className={`text-[15px] font-bold ${D.ink}`}>{step.title}</Text>
+                  <Text className={`mt-0.5 text-[13px] ${D.muted}`}>{step.sub}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </ScrollView>
 
-      <DeleteConfirmationModal
-        visible={deleteModalVisible}
-        title="Confirm Request Deletion"
-        message={`Are you sure you want to delete Discount Request #${id}? This action is irreversible.`}
-        loading={deleteLoading}
-        onCancel={() => setDeleteModalVisible(false)}
-        onConfirm={handleDelete}
-      />
-
-      {/* Review Modal */}
-      {isAdminOrManager && (
-        <DiscountRequestReviewModal
-          visible={reviewModalVisible}
-          onClose={() => setReviewModalVisible(false)}
-          discountRequestId={id as string}
-          onReviewSuccess={handleReviewSuccess}
-        />
-      )}
+      {/* Bottom 2-Button Bar */}
+      <View className="flex-row gap-3 px-4 pb-4 pt-2">
+        <Pressable
+          onPress={() =>
+            router.push(
+              (isPending
+                ? `${baseHref}/EditDiscountRequest?id=${discountRequest.id}`
+                : `${baseHref}/AddDiscountRequest`) as any,
+            )
+          }
+          style={D.soft}
+          className="h-[52px] flex-1 items-center justify-center rounded-full bg-white dark:bg-gray-900"
+        >
+          <Text className={`text-[15px] font-bold ${D.ink}`}>{isPending ? 'Edit' : 'Ask again'}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/(tabs)/sales/add' as any)}
+          style={D.soft}
+          className="h-[52px] flex-1 items-center justify-center rounded-full bg-[#5B4BFF]"
+        >
+          <Text className="text-[15px] font-bold text-white">Use in bill</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
