@@ -1,331 +1,195 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { useColorScheme } from 'nativewind';
-import { FontAwesome } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
-import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
-import { CommonHeader } from '@/components/common/CommonHeader';
-import { useDashboardSection } from '@/hooks/useDashboardSection';
-import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
-const ActionIcon = ({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: React.ComponentProps<typeof FontAwesome>['name'];
-  label: string;
-  onPress: () => void;
-}) => (
-  <Pressable onPress={onPress} className="items-center mx-2 active:opacity-90">
-    <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
-      <FontAwesome name={icon} size={24} color="#f0f0f0" />
-    </View>
-    <Text className="text-[11px] font-medium text-gray-900 dark:text-white mt-2 text-center">{label}</Text>
-  </Pressable>
-);
+import { SearchBar, softShadow } from '@/components/search/SearchBar';
+import notificationsService from '@/services/crm/notifications.service';
 
-interface Phone {
-  id: number;
-  brand: string;
-  model: string;
-  photos?: string[];
-  basePrice?: number;
-  basePhoto?: string;
-  finalPurchasePrice?: number;
-}
-
-interface Sale {
-  id: number;
-  status: string;
-  totalPrice?: number;
-  customer?: { name: string };
-}
-
-type EmployeeDashboardResponse = {
-  kpis?: {
-    totals?: {
-      totalSales?: number;
-    };
-    inventory?: {
-      totalNewPhones?: number;
-      totalOldPhones?: number;
-    };
-  };
-  recentSales?: {
-    items?: Sale[];
-    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
-  };
-  inventory?: {
-    items?: {
-      oldPhones?: Phone[];
-      newPhones?: Phone[];
-    };
-    pageInfo?: { nextCursor?: string | null; hasNextPage?: boolean };
-  };
+const day = (ago: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - ago);
+  return d;
 };
+const key = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const rupees = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const card = 'bg-white dark:bg-gray-900 rounded-3xl';
+const ink = 'text-[#15121F] dark:text-white';
+const muted = 'text-[#6B6780] dark:text-gray-400';
 
-function formatCurrency(value: number) {
-  return `₹${value.toLocaleString('en-IN')}`;
-}
+const actions = [
+  { icon: 'add', label: 'New bill', route: '/(tabs)/sales/add' },
+  { icon: 'cube-outline', label: 'Stock', route: '/(tabs)/newPhone' },
+  { icon: 'swap-horizontal', label: 'Old phone', route: '/(tabs)/oldPhone' },
+  { icon: 'person-outline', label: 'Customer', route: '/(tabs)/customers/AddCustomer' },
+] as const;
 
 export default function EmployeeHome() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
   const router = useRouter();
-  const { accessToken } = useAuth();
-
+  const { accessToken, userId } = useAuth();
+  const [data, setData] = useState<any>({});
   const [refreshing, setRefreshing] = useState(false);
-  const dashboard = useDashboardSection<EmployeeDashboardResponse>({
-    accessToken,
-    include: ['kpis', 'recentSales', 'inventory'],
-    limit: 10,
-    revalidateIntervalMs: 15000,
-  });
 
-  const loading = dashboard.loading && !dashboard.data;
-  const recentOldPhones = dashboard.data?.inventory?.items?.oldPhones || [];
-  const recentNewPhones = dashboard.data?.inventory?.items?.newPhones || [];
-  const recentSales = dashboard.data?.recentSales?.items || [];
-  const totalOldPhones = dashboard.data?.kpis?.inventory?.totalOldPhones || recentOldPhones.length;
-  const totalNewPhones = dashboard.data?.kpis?.inventory?.totalNewPhones || recentNewPhones.length;
-  const totalSales = dashboard.data?.kpis?.totals?.totalSales || recentSales.length;
+  // Each call settles on its own, so one failure does not blank the screen
+  const load = useCallback(async () => {
+    const get = async (url: string, params?: Record<string, unknown>) =>
+      (await notificationsService.get<any>(url, { params }, { accessToken })).data;
+    const [me, sales, unread, calls, discounts] = await Promise.allSettled([
+      get('/users/me'),
+      get('/sales', { endDate: iso(day(0)), limit: 100, startDate: iso(day(6)) }),
+      get('/notifications/unread-count'),
+      get('/followUps/today'),
+      get('/discountRequests', { employeeId: userId, limit: 2, status: 'APPROVED' }),
+    ]);
+    const value = (r: PromiseSettledResult<any>) => (r.status === 'fulfilled' ? r.value : undefined);
+    const u = value(me);
+    const n = value(unread);
+    setData({
+      calls: value(calls)?.data?.followUps?.length,
+      discounts: value(discounts)?.discountRequests ?? [],
+      failed: [me, sales, unread, calls, discounts].some(r => r.status === 'rejected'),
+      me: u?.data?.user ?? u?.data ?? u?.user ?? u,
+      sales: value(sales)?.sales,
+      unread: Number(n?.data?.unreadCount ?? n?.data?.count ?? n?.unreadCount ?? n?.count ?? 0),
+    });
+  }, [accessToken, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await dashboard.refresh();
+    await load();
     setRefreshing(false);
   };
 
-  useEffect(() => {
-    if (dashboard.error) {
-      notifyError(dashboard.error, {
-        fallbackMessage: 'Error fetching dashboard data',
-        title: 'Dashboard Error',
-      });
-    }
-  }, [dashboard.error]);
+  const week = [6, 5, 4, 3, 2, 1, 0].map(ago => {
+    const list = (data.sales ?? []).filter((s: any) => key(new Date(s.saleDate ?? s.createdAt)) === key(day(ago)));
+    return { count: list.length, total: list.reduce((t: number, s: any) => t + Number(s.totalPrice || 0), 0) };
+  });
+  const today = week[6];
+  const yesterday = week[5].total;
+  const change = yesterday ? Math.round(((today.total - yesterday) / yesterday) * 100) : null;
+  const max = Math.max(...week.map(d => d.total), 1);
 
-  const getCurrentDate = () => {
-    const options: Intl.DateTimeFormatOptions = {
-      day: 'numeric',
-      month: 'short',
-      weekday: 'short',
-    };
-    return new Date().toLocaleDateString('en-US', options);
-  };
-
-  const ItemCard = ({ item, type }: { item: Phone | Sale; type: 'old' | 'new' | 'sale' }) => {
-    const handlePress = () => {
-      if (type === 'sale') {
-        router.push(`/(tabs)/sales/SaleProfile?id=${item.id}`);
-        return;
-      }
-
-      router.push(`/(tabs)/${type === 'old' ? 'oldPhone' : 'newPhone'}`);
-    };
-
-    const phone = item as Phone;
-    const sale = item as Sale;
-
-    return (
-      <Pressable onPress={handlePress} className="items-center mx-1 active:opacity-90">
-        <View className="w-16 h-16 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-          {type === 'sale' ? (
-            <View className="w-full h-full items-center justify-center bg-violet-50 dark:bg-violet-900/20">
-              <Text className="text-xs font-bold text-violet-600 dark:text-violet-400">Sale</Text>
-            </View>
-          ) : phone.basePhoto || phone.photos?.[0] ? (
-            <Image
-              source={{ uri: phone.basePhoto || phone.photos?.[0] }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
-          ) : (
-            <View className="w-full h-full items-center justify-center">
-              <Text className="text-xs font-bold text-gray-500 dark:text-gray-500">Phone</Text>
-            </View>
-          )}
-        </View>
-        <View className="mt-2 w-20 items-center">
-          {type === 'sale' ? (
-            <>
-              <Text className="text-[11px] font-medium text-gray-900 dark:text-white" numberOfLines={1}>
-                {sale.customer?.name || 'Customer'}
-              </Text>
-              <Text className="text-[10px] text-gray-500 dark:text-gray-500 mt-0.5" numberOfLines={1}>
-                {sale.status}
-              </Text>
-              <Text className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
-                {formatCurrency(sale.totalPrice || 0)}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text className="text-[11px] font-medium text-gray-900 dark:text-white" numberOfLines={1}>
-                {phone.brand}
-              </Text>
-              <Text className="text-[10px] text-gray-500 dark:text-gray-500" numberOfLines={1}>
-                {phone.model}
-              </Text>
-              <Text className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
-                {formatCurrency(phone.basePrice || phone.finalPurchasePrice || 0)}
-              </Text>
-            </>
-          )}
-        </View>
-      </Pressable>
-    );
-  };
+  const needs = [
+    ...(data.discounts ?? []).map((d: any) => ({
+      color: '#1E8E4A',
+      icon: 'checkmark',
+      route: '/(tabs)/sales/discountRequest',
+      sub: `${d.customerName} · ${rupees(d.requestedPrice)}`,
+      title: 'Discount approved',
+    })),
+    ...(data.calls
+      ? [
+          {
+            color: '#B86E00',
+            icon: 'call-outline',
+            route: '/(tabs)/sales/followups',
+            sub: 'Follow-ups due today',
+            title: `${data.calls} ${data.calls === 1 ? 'call' : 'calls'} to make`,
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
       <ScrollView
-        className="flex-1"
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[isDark ? '#8B5CF6' : '#6366F1']}
-            tintColor={isDark ? '#8B5CF6' : '#6366F1'}
-            progressBackgroundColor={isDark ? '#1F2937' : '#FFFFFF'}
-          />
-        }
+        contentContainerStyle={{ padding: 20, paddingBottom: 120 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View className="border-b border-gray-300 dark:border-gray-700">
-          <CommonHeader title="Employee Dashboard" description={getCurrentDate()} />
-        </View>
-
-        <View className="px-4 py-4">
-          <View className="flex-row gap-3">
-            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-              <Text className="text-xs text-gray-500 dark:text-gray-400">Sales</Text>
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalSales}</Text>
-            </View>
-            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-              <Text className="text-xs text-gray-500 dark:text-gray-400">New Phones</Text>
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalNewPhones}</Text>
-            </View>
-            <View className="flex-1 bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-              <Text className="text-xs text-gray-500 dark:text-gray-400">Old Phones</Text>
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{totalOldPhones}</Text>
-            </View>
+        <View className="flex-row items-center justify-between mb-5">
+          <View className="flex-1">
+            <Text className={`text-[13px] font-semibold ${muted}`}>
+              {day(0).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'short' })}
+              {data.me?.store?.name ? ` · ${data.me.store.name}` : ''}
+            </Text>
+            <Text className={`text-[28px] font-extrabold ${ink}`}>Hello, {data.me?.name?.split(' ')[0] ?? ''}</Text>
           </View>
-        </View>
-
-        <View className="px-4 pb-4">
-          <Button
-            title="Go To Sales"
-            variant="primary"
-            size="small"
-            onPress={() => router.push('/(tabs)/sales')}
-            style={{ flex: 1 }}
-          />
-        </View>
-
-        <View className="px-4 pb-4">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-            <Text className="text-md font-semibold text-gray-900 dark:text-white mb-3">Quick Actions</Text>
-            <View className="flex-row justify-around">
-              <ActionIcon icon="mobile" label="New Phone" onPress={() => router.push('/(tabs)/newPhone')} />
-              <ActionIcon icon="mobile-phone" label="Old Phone" onPress={() => router.push('/(tabs)/oldPhone')} />
-              <ActionIcon icon="dollar" label="Sale" onPress={() => router.push('/(tabs)/sales')} />
-              <ActionIcon icon="tasks" label="Actions" onPress={() => router.push('/settings/action-center' as any)} />
-            </View>
-          </View>
-        </View>
-
-        <View className="px-4 pb-6 gap-4">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-            <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-md font-semibold text-gray-900 dark:text-white">Recent Sales</Text>
-              <Pressable onPress={() => router.push('/(tabs)/sales')}>
-                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
-              </Pressable>
-            </View>
-            {loading ? (
-              <View className="h-32 justify-center px-2">
-                <SkeletonBlock height={56} rounded="lg" className="mb-3" />
-                <SkeletonBlock width="70%" height={16} className="mb-2" />
-                <SkeletonBlock width="45%" height={14} />
-              </View>
-            ) : recentSales.length > 0 ? (
-              <FlatList
-                data={recentSales.slice(0, 5)}
-                renderItem={({ item }) => <ItemCard item={item} type="sale" />}
-                keyExtractor={item => item.id.toString()}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 4 }}
-              />
-            ) : (
-              <View className="h-32 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">No sales yet</Text>
+          <Pressable
+            accessibilityLabel="Notifications"
+            onPress={() => router.push('/(tabs)/sales/notifications')}
+            className="w-11 h-11 rounded-full items-center justify-center bg-white dark:bg-gray-800"
+          >
+            <Ionicons name="notifications-outline" size={20} color="#5B4BFF" />
+            {data.unread > 0 && (
+              <View className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center bg-[#E5383B]">
+                <Text className="text-[10px] font-bold text-white">{data.unread}</Text>
               </View>
             )}
-          </View>
+          </Pressable>
+        </View>
 
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-            <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-md font-semibold text-gray-900 dark:text-white">New Phones</Text>
-              <Pressable onPress={() => router.push('/(tabs)/newPhone')}>
-                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
-              </Pressable>
-            </View>
-            {loading ? (
-              <View className="h-48 justify-center px-2">
-                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
-                <SkeletonBlock width="82%" height={14} className="mb-2" />
-                <SkeletonBlock width="56%" height={14} />
-              </View>
-            ) : recentNewPhones.length > 0 ? (
-              <FlatList
-                data={recentNewPhones.slice(0, 10)}
-                renderItem={({ item }) => <ItemCard item={item} type="new" />}
-                keyExtractor={item => item.id.toString()}
-                numColumns={5}
-                columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 12 }}
-                scrollEnabled={false}
-              />
-            ) : (
-              <View className="h-48 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">No new phones yet</Text>
-              </View>
+        {data.failed && <Text className="mb-3 text-[13px] text-red-600">Some data did not load. Pull to retry.</Text>}
+
+        <SearchBar onPress={() => router.push('/(tabs)/search' as any)} />
+
+        <View style={softShadow} className={`${card} p-5 flex-row items-end justify-between`}>
+          <View className="flex-1">
+            <Text className={`text-sm font-semibold ${muted}`}>Today&apos;s sales</Text>
+            <Text className={`text-[32px] font-extrabold ${ink}`}>{data.sales ? rupees(today.total) : '—'}</Text>
+            {data.sales && (
+              <Text className="text-[13px] font-semibold text-[#1E8E4A]">
+                {today.count} bills
+                {change !== null && ` · ${Math.abs(change)}% ${change >= 0 ? 'more' : 'less'} than yesterday`}
+              </Text>
             )}
           </View>
-
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
-            <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-lg font-semibold text-gray-900 dark:text-white">Old Phones</Text>
-              <Pressable onPress={() => router.push('/(tabs)/oldPhone')}>
-                <Text className="text-sm font-medium text-indigo-600 dark:text-indigo-400">View All</Text>
-              </Pressable>
-            </View>
-            {loading ? (
-              <View className="h-48 justify-center px-2">
-                <SkeletonBlock height={80} rounded="lg" className="mb-3" />
-                <SkeletonBlock width="82%" height={14} className="mb-2" />
-                <SkeletonBlock width="56%" height={14} />
-              </View>
-            ) : recentOldPhones.length > 0 ? (
-              <FlatList
-                data={recentOldPhones.slice(0, 10)}
-                renderItem={({ item }) => <ItemCard item={item} type="old" />}
-                keyExtractor={item => item.id.toString()}
-                numColumns={5}
-                columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 12 }}
-                scrollEnabled={false}
+          <View className="flex-row items-end h-14">
+            {week.map((d, i) => (
+              <View
+                key={i}
+                className={`w-2 ml-1 rounded-full ${i === 6 ? 'bg-[#5B4BFF]' : 'bg-[#E7E5F0] dark:bg-gray-700'}`}
+                style={{ height: Math.max(8, (d.total / max) * 56) }}
               />
-            ) : (
-              <View className="h-48 items-center justify-center">
-                <Text className="text-sm text-gray-400 dark:text-gray-600">No old phones yet</Text>
-              </View>
-            )}
+            ))}
           </View>
+        </View>
+
+        <View className="flex-row justify-between my-5">
+          {actions.map((a, i) => (
+            <Pressable key={a.label} onPress={() => router.push(a.route)} className="items-center">
+              <View
+                className={`w-16 h-16 mb-2 rounded-3xl items-center justify-center ${i ? 'bg-white dark:bg-gray-800' : 'bg-[#5B4BFF]'}`}
+              >
+                <Ionicons name={a.icon} size={26} color={i ? '#5B4BFF' : '#FFFFFF'} />
+              </View>
+              <Text className={`text-[13px] font-semibold ${ink}`}>{a.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View className="flex-row justify-between items-center mb-3">
+          <Text className={`text-xl font-extrabold ${ink}`}>Needs you</Text>
+          <Pressable onPress={() => router.push('/settings/action-center' as any)}>
+            <Text className="text-sm font-bold text-[#5B4BFF]">See all</Text>
+          </Pressable>
+        </View>
+        <View style={softShadow} className={card}>
+          {needs.length === 0 && <Text className={`p-4 text-sm ${muted}`}>Nothing needs you right now.</Text>}
+          {needs.map((n, i) => (
+            <Pressable key={i} onPress={() => router.push(n.route as any)} className="flex-row items-center p-4">
+              <View
+                className="w-10 h-10 rounded-full items-center justify-center mr-3"
+                style={{ backgroundColor: `${n.color}1A` }}
+              >
+                <Ionicons name={n.icon as any} size={20} color={n.color} />
+              </View>
+              <View className="flex-1">
+                <Text className={`text-[15px] font-bold ${ink}`}>{n.title}</Text>
+                <Text className={`text-[13px] ${muted}`}>{n.sub}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#C3C0D0" />
+            </Pressable>
+          ))}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -6,6 +6,7 @@ import { View, Animated, Text, type ColorValue } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import { AppTabBar } from '@/components/navigation/AppTabBar';
 import adminTasksService from '@/services/adminTasks.service';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
 import notificationsService from '@/services/crm/notifications.service';
@@ -211,7 +212,10 @@ function TabLayout() {
 
   return (
     <ProtectedRoute>
-      <Tabs screenOptions={commonOpts}>
+      <Tabs
+        screenOptions={commonOpts}
+        tabBar={({ state }) => <AppTabBar state={state} role={role} badge={pendingTaskCount} />}
+      >
         <Tabs.Screen
           name="admin-home"
           options={{
@@ -371,6 +375,8 @@ function TabLayout() {
             title: 'Settings',
           }}
         />
+        {/* Opened from the home search bar; not a tab. Keep it last so it is never the first route */}
+        <Tabs.Screen name="search" options={{ href: null }} />
       </Tabs>
     </ProtectedRoute>
   );

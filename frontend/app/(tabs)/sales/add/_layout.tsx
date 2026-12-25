@@ -11,10 +11,10 @@ export default function AddSaleLayout() {
   return (
     <SaleFormProvider>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" options={{ title: 'Customer Selection' }} />
-        <Stack.Screen name="InventorySelectionStep" options={{ title: 'Inventory Selection' }} />
-        <Stack.Screen name="PaymentSelectionStep" options={{ title: 'Payment & Discount' }} />
-        <Stack.Screen name="SaleSuccessStep" options={{ title: 'Sale Success' }} />
+        <Stack.Screen name="index" options={{ headerShown: false, title: 'Customer Selection' }} />
+        <Stack.Screen name="InventorySelectionStep" options={{ headerShown: false, title: 'Inventory Selection' }} />
+        <Stack.Screen name="PaymentSelectionStep" options={{ headerShown: false, title: 'Payment & Discount' }} />
+        <Stack.Screen name="SaleSuccessStep" options={{ headerShown: false, title: 'Sale Success' }} />
       </Stack>
     </SaleFormProvider>
   );

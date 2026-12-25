@@ -10,9 +10,9 @@ import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import OldPhoneImageField from '@/components/oldPhone/OldPhoneImageField';
+import { formatUploadProgress, uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 
 export const updateOldPhoneBodySchema = z.object({
   accessories: z.record(z.any()).optional(),
@@ -266,6 +266,8 @@ export default function EditOldPhoneProfile() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [photoUploadProgress, setPhotoUploadProgress] = useState<number | null>(null);
   const [pricingModalVisible, setPricingModalVisible] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
 
@@ -337,30 +339,57 @@ export default function EditOldPhoneProfile() {
   };
 
   const handlePhotoPick = async (fromCamera: boolean) => {
-    const result = fromCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 1 })
-      : await ImagePicker.launchImageLibraryAsync({
-          allowsMultipleSelection: !fromCamera,
-          mediaTypes: 'images',
-          quality: 1,
-        });
+    try {
+      setUploadingPhotos(true);
+      setPhotoUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
 
-    if (!result.canceled) {
-      const uploadedUrls = await uploadFilesToSupabaseStorage(
-        result.assets.map(asset => ({
-          localUri: asset.uri,
-          mimeType: asset.mimeType || 'image/jpeg',
-        })),
-        {
-          bucket: 'old-phone-media',
-          fileNamePrefix: 'old-phone',
-          folder: 'old-phones/photos',
-        },
-      );
-      setFormData(prev => ({
-        ...prev,
-        photos: [...(prev.photos || []), ...uploadedUrls],
-      }));
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
+        : await ImagePicker.launchImageLibraryAsync({
+            allowsMultipleSelection: !fromCamera,
+            mediaTypes: 'images',
+            quality: 1,
+          });
+
+      if (!result.canceled && result.assets.length) {
+        const uploadedUrls = await uploadFilesToSupabaseStorage(
+          result.assets.map(asset => ({
+            fileName: asset.fileName,
+            fileSize: asset.fileSize,
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          })),
+          {
+            accessToken,
+            bucket: 'old-phone-media',
+            fileNamePrefix: 'old-phone',
+            folder: 'old-phones/photos',
+            onProgress: ({ progress }) => setPhotoUploadProgress(progress),
+          },
+        );
+        setFormData(prev => ({
+          ...prev,
+          photos: [...(prev.photos || []), ...uploadedUrls],
+        }));
+        notifySuccess(uploadedUrls.length > 1 ? `${uploadedUrls.length} photos uploaded` : 'Photo uploaded');
+      }
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload photos' });
+    } finally {
+      setUploadingPhotos(false);
+      setPhotoUploadProgress(null);
     }
   };
 
@@ -580,20 +609,24 @@ export default function EditOldPhoneProfile() {
               <View className="flex-row gap-2 mb-3">
                 <View className="flex-1">
                   <Button
-                    title="Add Photo"
+                    title={uploadingPhotos ? formatUploadProgress(photoUploadProgress) : 'Add Photo'}
                     icon="camera"
                     variant="primary"
                     size="small"
-                    onPress={() => handlePhotoPick(true)}
+                    disabled={uploadingPhotos}
+                    loading={uploadingPhotos}
+                    onPress={() => void handlePhotoPick(true)}
                   />
                 </View>
                 <View className="flex-1">
                   <Button
-                    title="Upload"
+                    title={uploadingPhotos ? formatUploadProgress(photoUploadProgress) : 'Upload'}
                     icon="image"
                     variant="success"
                     size="small"
-                    onPress={() => handlePhotoPick(false)}
+                    disabled={uploadingPhotos}
+                    loading={uploadingPhotos}
+                    onPress={() => void handlePhotoPick(false)}
                   />
                 </View>
               </View>
@@ -675,6 +708,7 @@ export default function EditOldPhoneProfile() {
             <View className="py-3 border-b border-gray-100 dark:border-gray-700">
               <OldPhoneImageField
                 label="Purchase Receipt"
+                fileNamePrefix="purchase-receipt"
                 value={typeof formData.purchaseReceipt === 'string' ? formData.purchaseReceipt : undefined}
                 onChange={uri => setFormData(prev => ({ ...prev, purchaseReceipt: uri }))}
                 onClear={() => clearDocument('purchaseReceipt')}
@@ -683,6 +717,7 @@ export default function EditOldPhoneProfile() {
             <View className="py-3 border-b border-gray-100 dark:border-gray-700">
               <OldPhoneImageField
                 label="Payment Proof"
+                fileNamePrefix="payment-proof"
                 value={typeof formData.paymentProof === 'string' ? formData.paymentProof : undefined}
                 onChange={uri => setFormData(prev => ({ ...prev, paymentProof: uri }))}
                 onClear={() => clearDocument('paymentProof')}

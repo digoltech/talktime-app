@@ -5,10 +5,10 @@ import { View, Text, TextInput, ScrollView, Pressable } from 'react-native';
 
 import type { OldPhoneFormData } from '@/types/oldPhone.types';
 
-import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Section } from '@/components/ui/Kit';
-import { uploadFileToSupabaseStorage, uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
+import { notifyError, notifySuccess } from '@/lib/toast';
+import { formatUploadProgress, uploadFilesToSupabaseStorage, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
 /* ---------- helpers & validator (exported) ---------- */
 function isValidIMEI(imei: string) {
@@ -41,10 +41,11 @@ export default function BasicInfoStep({
 }) {
   const { colorScheme } = useColorScheme();
   const ph = colorScheme === 'dark' ? '#9CA3AF' : '#6B7280';
-  const { storeId } = useAuth(); // could be number | string | undefined
+  const { accessToken, storeId } = useAuth(); // could be number | string | undefined
 
   const [touched, setTouched] = useState<{ [k in keyof OldPhoneFormData]?: boolean }>({});
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   // Ensure storeId is present by default (read-only)
   const effectiveStoreId = value.storeId?.toString() || (storeId ? String(storeId) : '');
@@ -83,13 +84,33 @@ export default function BasicInfoStep({
     return e;
   }, [touched, value, effectiveStoreId]);
 
-  const takePhoto = async (field: keyof OldPhoneFormData, multiple: boolean = false) => {
+  const uploadPickedAssets = async (field: keyof OldPhoneFormData, fromCamera: boolean, multiple: boolean = false) => {
     try {
       setUploadingField(String(field));
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: 'images',
-        quality: 0.85,
-      });
+      setUploadProgress(0);
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        notifyError(
+          fromCamera
+            ? 'Camera access is required to take photos.'
+            : 'Media library access is required to upload images.',
+          { title: 'Permission needed' },
+        );
+        return;
+      }
+
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({
+            mediaTypes: 'images',
+            quality: 0.85,
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            allowsMultipleSelection: multiple,
+            mediaTypes: 'images',
+            quality: 0.85,
+          });
 
       if (result.canceled || !result.assets.length) {
         return;
@@ -98,79 +119,52 @@ export default function BasicInfoStep({
       if (multiple) {
         const uploadedUrls = await uploadFilesToSupabaseStorage(
           result.assets.map(asset => ({
+            fileName: asset.fileName,
+            fileSize: asset.fileSize,
             localUri: asset.uri,
             mimeType: asset.mimeType || 'image/jpeg',
           })),
           {
+            accessToken,
             bucket: 'old-phone-media',
             fileNamePrefix: 'old-phone',
             folder: 'old-phones/photos',
+            onProgress: ({ progress }) => setUploadProgress(progress),
           },
         );
         const current = (value[field] as string[]) || [];
         setField(field, [...current, ...uploadedUrls]);
+        notifySuccess(uploadedUrls.length > 1 ? `${uploadedUrls.length} images uploaded` : 'Image uploaded');
       } else {
+        const asset = result.assets[0];
         const isDocumentField = field === 'paymentProof' || field === 'purchaseReceipt';
         const uploaded = await uploadFileToSupabaseStorage({
+          accessToken,
           bucket: isDocumentField ? 'old-phone-documents' : 'old-phone-media',
+          fileName: asset.fileName,
           fileNamePrefix: String(field),
+          fileSize: asset.fileSize,
           folder: isDocumentField ? 'old-phones/documents' : 'old-phones/photos',
-          localUri: result.assets[0].uri,
-          mimeType: result.assets[0].mimeType || 'image/jpeg',
+          localUri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          onProgress: ({ progress }) => setUploadProgress(progress),
         });
         setField(field, uploaded.publicUrl);
+        notifySuccess(isDocumentField ? 'Document uploaded' : 'Image uploaded');
       }
     } catch (error) {
       notifyError(error, { title: 'Failed to upload image' });
     } finally {
       setUploadingField(null);
+      setUploadProgress(null);
     }
   };
 
-  const pickImage = async (field: keyof OldPhoneFormData, multiple: boolean = false) => {
-    try {
-      setUploadingField(String(field));
-      const result = await ImagePicker.launchImageLibraryAsync({
-        allowsMultipleSelection: multiple,
-        mediaTypes: 'images',
-        quality: 0.85,
-      });
+  const takePhoto = (field: keyof OldPhoneFormData, multiple: boolean = false) =>
+    uploadPickedAssets(field, true, multiple);
 
-      if (result.canceled || !result.assets.length) {
-        return;
-      }
-
-      if (multiple) {
-        const uploadedUrls = await uploadFilesToSupabaseStorage(
-          result.assets.map(asset => ({
-            localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
-          })),
-          {
-            bucket: 'old-phone-media',
-            fileNamePrefix: 'old-phone',
-            folder: 'old-phones/photos',
-          },
-        );
-        const current = (value[field] as string[]) || [];
-        setField(field, [...current, ...uploadedUrls]);
-      } else {
-        const isDocumentField = field === 'paymentProof' || field === 'purchaseReceipt';
-        const uploaded = await uploadFileToSupabaseStorage({
-          bucket: isDocumentField ? 'old-phone-documents' : 'old-phone-media',
-          fileNamePrefix: String(field),
-          folder: isDocumentField ? 'old-phones/documents' : 'old-phones/photos',
-          localUri: result.assets[0].uri,
-          mimeType: result.assets[0].mimeType || 'image/jpeg',
-        });
-        setField(field, uploaded.publicUrl);
-      }
-    } catch (error) {
-      notifyError(error, { title: 'Failed to upload image' });
-    } finally {
-      setUploadingField(null);
-    }
-  };
+  const pickImage = (field: keyof OldPhoneFormData, multiple: boolean = false) =>
+    uploadPickedAssets(field, false, multiple);
 
   return (
     <Card className="mx-4 mb-8">
@@ -293,7 +287,7 @@ export default function BasicInfoStep({
               className="h-12 bg-blue-100 dark:bg-blue-900 rounded-xl justify-center items-center mb-2"
             >
               <Text className="text-blue-800 dark:text-blue-100 font-medium">
-                {uploadingField === 'paymentProof' ? 'Uploading...' : 'Take Photo'}
+                {uploadingField === 'paymentProof' ? formatUploadProgress(uploadProgress) : 'Take Photo'}
               </Text>
             </Pressable>
             <Pressable
@@ -302,7 +296,7 @@ export default function BasicInfoStep({
               className="h-12 bg-green-100 dark:bg-green-900 rounded-xl justify-center items-center"
             >
               <Text className="text-green-800 dark:text-green-100 font-medium">
-                {uploadingField === 'paymentProof' ? 'Uploading...' : 'Upload from Gallery'}
+                {uploadingField === 'paymentProof' ? formatUploadProgress(uploadProgress) : 'Upload from Gallery'}
               </Text>
             </Pressable>
             {Boolean(value.paymentProof) && (
@@ -319,7 +313,7 @@ export default function BasicInfoStep({
               className="w-24 h-12 bg-blue-600 rounded-xl justify-center items-center mb-2"
             >
               <Text className="text-white font-bold">
-                {uploadingField === 'photos' ? 'Uploading...' : 'Take Photo'}
+                {uploadingField === 'photos' ? formatUploadProgress(uploadProgress) : 'Take Photo'}
               </Text>
             </Pressable>
             <Pressable
@@ -328,7 +322,7 @@ export default function BasicInfoStep({
               className="w-48 h-12 bg-green-600 rounded-xl justify-center items-center"
             >
               <Text className="text-white font-bold">
-                {uploadingField === 'photos' ? 'Uploading...' : 'Upload from Gallery'}
+                {uploadingField === 'photos' ? formatUploadProgress(uploadProgress) : 'Upload from Gallery'}
               </Text>
             </Pressable>
             {value.photos?.length > 0 && (

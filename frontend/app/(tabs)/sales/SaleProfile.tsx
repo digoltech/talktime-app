@@ -1,525 +1,212 @@
-import { MaterialIcons } from '@expo/vector-icons';
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScrollView, Pressable, View, Text } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Image, Linking, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 
-import type { Sale } from '@/types/sale.types';
-import type { DiscountRequestDetails } from '@/types/discountRequest.types';
-
-import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
+import * as B from '@/components/sales/billKit';
+import salesService from '@/services/sales.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import discountRequestApi from '@/services/discountRequest.service';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
-import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
-const InfoCard = ({
-  icon,
-  iconColor = '#8b5cf6',
-  label,
-  value,
-}: {
-  icon: any;
-  label: string;
-  value: string | number | null | undefined;
-  iconColor?: string;
-}) => {
-  if (!value && value !== 0) return null;
-  return (
-    <View className="flex-row items-center bg-gray-50 dark:bg-gray-800 rounded-xl p-4 mb-3">
-      <View className="w-10 h-10 rounded-full bg-violet-100 dark:bg-violet-900 items-center justify-center mr-3">
-        <MaterialIcons name={icon} size={20} color={iconColor} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</Text>
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white">{value}</Text>
-      </View>
-    </View>
-  );
-};
-
-const SectionHeader = ({ icon, title }: { title: string; icon: any }) => (
-  <View className="flex-row items-center mb-4 mt-2">
-    <MaterialIcons name={icon} size={22} color="#8b5cf6" />
-    <Text className="text-lg font-bold text-gray-900 dark:text-white ml-2">{title}</Text>
-  </View>
-);
-
-const StatusBadge = ({ status }: { status: string }) => {
-  const getStatusColor = () => {
-    switch (status) {
-      case 'COMPLETED':
-        return 'bg-emerald-100 dark:bg-emerald-900/30';
-      case 'PENDING':
-        return 'bg-amber-100 dark:bg-amber-900/30';
-      case 'CANCELLED':
-        return 'bg-red-100 dark:bg-red-900/30';
-      default:
-        return 'bg-gray-100 dark:bg-gray-800';
-    }
-  };
-
-  const getTextColor = () => {
-    switch (status) {
-      case 'COMPLETED':
-        return 'text-emerald-700 dark:text-emerald-300';
-      case 'PENDING':
-        return 'text-amber-700 dark:text-amber-300';
-      case 'CANCELLED':
-        return 'text-red-700 dark:text-red-300';
-      default:
-        return 'text-gray-700 dark:text-gray-300';
-    }
-  };
-
-  return (
-    <View className={`${getStatusColor()} px-4 py-2 rounded-full self-start`}>
-      <Text className={`${getTextColor()} text-xs font-bold uppercase tracking-wider`}>{status}</Text>
-    </View>
-  );
-};
-
-const PriceCard = ({ amount, isProfit = false, label }: { label: string; amount: number; isProfit?: boolean }) => (
-  <View className="flex-1 bg-gradient-to-br from-violet-50 to-purple-50 dark:from-gray-100 dark:to-gray-500 rounded-xl p-4 border border-violet-200 dark:border-gray-100">
-    <Text className="text-xs font-medium text-gray-600 dark:text-gray-100 mb-1">{label}</Text>
-    <Text
-      className={`text-xl font-bold ${
-        isProfit
-          ? amount >= 0
-            ? 'text-emerald-600 dark:text-gray-200'
-            : 'text-red-600 dark:text-gray-200'
-          : 'text-violet-700 dark:text-gray-200'
-      }`}
-    >
-      ₹{amount.toLocaleString()}
-    </Text>
-  </View>
-);
-
-const AccessoryBadge = ({ available, name }: { name: string; available: boolean }) => (
-  <View
-    className={`flex-row items-center px-3 py-2 rounded-lg ${
-      available ? 'bg-emerald-50 dark:bg-emerald-900/20' : 'bg-gray-100 dark:bg-gray-800'
-    }`}
-  >
-    <MaterialIcons name={available ? 'check-circle' : 'cancel'} size={16} color={available ? '#10b981' : '#6b7280'} />
-    <Text
-      className={`ml-1 text-xs font-medium ${
-        available ? 'text-emerald-700 dark:text-emerald-300' : 'text-gray-500 dark:text-gray-400'
-      }`}
-    >
-      {name}
-    </Text>
-  </View>
-);
-
-export default function SaleProfileScreen() {
-  const [sale, setSale] = useState<Sale | null>(null);
-  const [appliedDiscountRequest, setAppliedDiscountRequest] = useState<DiscountRequestDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
-
+export default function SaleProfile() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken } = useAuth();
+  const [sale, setSale] = useState<any>(null);
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null);
 
-  const handleCustomerPress = () => {
-    if (sale?.customer) {
-      router.push(`/(tabs)/sales/customers/CustomerProfile?id=${sale.customer.id}`);
-    }
-  };
+  const load = useCallback(() => {
+    salesService
+      .get<any>(`/sales/${id}`, {}, { accessToken })
+      .then(res => setSale(res.data.sale))
+      .catch(error => notifyError(error, { fallbackMessage: 'Could not load the bill' }));
+  }, [accessToken, id]);
 
-  const handleUserPress = () => {
-    if (sale?.employee) {
-      router.push(`/(tabs)/users/UserProfile?id=${sale.employee.id}`);
-    }
-  };
+  useFocusEffect(
+    useCallback(() => {
+      setConfirm(null);
+      setMenu(false);
+      load();
+    }, [load]),
+  );
 
-  const handleInventoryPress = () => {
-    if (sale?.inventory) {
-      if (sale.inventoryType === 'OLD_PHONE') {
-        router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${sale.inventory.id}`);
-        return;
-      }
-      if (sale.inventoryType === 'NEW_PHONE') {
-        const newPhoneId = sale.inventory?.newPhoneId || sale.inventory?.newPhone?.id || sale.inventory?.id;
-        if (newPhoneId) {
-          router.push(`/(tabs)/newPhone/NewPhoneProfile?id=${newPhoneId}`);
-        }
-      }
-    }
-  };
+  const back = () => router.navigate('/(tabs)/sales');
 
-  useEffect(() => {
-    const fetchSale = async () => {
-      try {
-        setLoading(true);
-        const response = await api.get(`/sales/${id}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        const saleData = response.data.sale;
-        setSale(saleData);
-        setAppliedDiscountRequest(null);
-
-        if (!saleData.discount && saleData.inventoryType && saleData.inventoryId) {
-          try {
-            const discountResponse = await discountRequestApi.get(
-              `/discountRequests/inventory/${saleData.inventoryId}`,
-              {
-                headers: { Authorization: `Bearer ${accessToken}` },
-                params: {
-                  inventoryId: saleData.inventoryId,
-                  inventoryType: saleData.inventoryType,
-                  phoneVariantId: saleData.phoneVariantId || undefined,
-                },
-              },
-            );
-
-            const request = discountResponse.data.discountRequest as DiscountRequestDetails | undefined;
-            if (request && ['APPROVED', 'MODIFIED'].includes(request.status)) {
-              const effectiveUnitPrice =
-                request.modifiedPrice != null ? Number(request.modifiedPrice) : Number(request.requestedPrice);
-              const expectedTotal = Math.max(effectiveUnitPrice * Number(saleData.quantity || 1), 0);
-
-              if (Math.abs(Number(saleData.totalPrice) - expectedTotal) < 0.01) {
-                setAppliedDiscountRequest(request);
-              }
-            }
-          } catch (discountError: any) {
-            if (discountError?.response?.status !== 404) {
-              console.error('Failed to resolve applied discount request', discountError);
-            }
-          }
-        }
-      } catch (error: any) {
-        notifyError(error, { fallbackMessage: 'Failed to load sale details', title: 'Error' });
-        if (error.response?.status === 401) {
-          router.push('/auth/login');
-        } else {
-          router.push('/(tabs)/sales');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (accessToken && id) {
-      fetchSale();
-    }
-  }, [accessToken, id, router]);
-
-  const netProfit = useMemo(() => {
-    if (!sale || !sale.inventory?.finalPurchasePrice) return null;
-    return sale.totalPrice - Number(sale.inventory.finalPurchasePrice);
-  }, [sale]);
-
-  const handleDelete = async () => {
-    try {
-      setDeleteLoading(true);
-      await api.delete(`/sales/${id}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      notifySuccess('Sale Deleted', 'Sale deleted successfully');
-      setDeleteModalVisible(false);
-      router.push('/(tabs)/sales');
-    } catch (error: any) {
-      notifyError(error, { fallbackMessage: 'Failed to delete sale', title: 'Error' });
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
-
-  if (loading) return <DetailSkeleton />;
-
-  if (!sale) {
-    return null;
+  if (!sale || String(sale.id) !== String(id)) {
+    return <Text className={`p-10 text-center ${B.muted}`}>Loading…</Text>;
   }
 
-  const getInventoryName = () => {
-    if (sale.inventoryType === 'OLD_PHONE' && sale.inventory) {
-      const { brand, model } = sale.inventory;
-      return `${brand} ${model}`;
-    }
-    if (sale.inventoryType === 'NEW_PHONE' && sale.inventory) {
-      const source = sale.inventory.newPhone || sale.inventory;
-      return `${source.brand || ''} ${source.model || ''}`.replace(/\s+/g, ' ').trim() || 'New Phone';
-    }
-    return sale.inventory?.name || 'Unknown Item';
+  const inventory = sale.inventory ?? {};
+  const phoneModel = inventory.newPhone ?? inventory;
+  const unit = Number(inventory.price ?? inventory.basePrice ?? 0);
+  const total = Number(sale.totalPrice);
+  const original = unit * sale.quantity;
+  const discount = sale.discount && original > total ? original - total : 0;
+  const photo = String(phoneModel.basePhoto ?? inventory.photos?.[0] ?? '');
+  const memory = [inventory.ram, inventory.storage]
+    .filter(Boolean)
+    .map(v => String(v).replace(/\s*GB$/i, ''))
+    .join('/');
+  const imei = inventory.imei ? String(inventory.imei) : '';
+  const itemInfo = [memory, inventory.color, imei && `IMEI ${imei.slice(0, 2)}…${imei.slice(-4)}`]
+    .filter(Boolean)
+    .join(' · ');
+  const title = `${phoneModel.model ?? phoneModel.name ?? sale.inventoryType} × ${sale.quantity}`;
+  const cancelled = sale.status === 'CANCELLED';
+  const phone = sale.customer?.phoneNumber ?? '';
+  const date = new Date(sale.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const billText = `Bill #${sale.id} · ${title} · ${B.rupees(total)} paid by ${B.methodName(sale.paymentMethod)}. Thank you!`;
+
+  const whatsapp = () => Linking.openURL(`https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(billText)}`);
+  const print = () => {
+    if (Platform.OS === 'web') window.print();
+    else Share.share({ message: `${sale.store?.name ?? ''}\n${billText}` });
   };
 
-  const getInventorySpecs = () => {
-    if (sale.inventoryType === 'OLD_PHONE' && sale.inventory) {
-      const { color, ram, storage } = sale.inventory;
-      return `${ram} • ${storage} • ${color}`;
+  const cancelBill = async () => {
+    if (confirm !== 'cancel') return setConfirm('cancel');
+    try {
+      await salesService.patch(`/sales/${id}`, { status: 'CANCELLED' }, {}, { accessToken });
+      notifySuccess('Bill cancelled', `Bill #${id} was cancelled`);
+      setConfirm(null);
+      load();
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Could not cancel the bill' });
     }
-    if (sale.inventoryType === 'NEW_PHONE' && sale.inventory?.newPhone) {
-      const { color, ram, storage } = sale.inventory;
-      return [ram, storage, color].filter(Boolean).join(' • ') || null;
-    }
-    return null;
   };
+
+  const remove = async () => {
+    if (confirm !== 'delete') return setConfirm('delete');
+    try {
+      await salesService.delete(`/sales/${id}`, {}, { accessToken });
+      notifySuccess('Bill deleted', `Bill #${id} was deleted`);
+      back();
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Could not delete the bill' });
+    }
+  };
+
+  const details = [
+    ['Customer', sale.customer?.name ?? 'Walk-in'],
+    ['Mobile', B.mask(phone)],
+    ['Sold by', sale.employee?.name],
+    ['Store', sale.store?.name],
+    ['UPI ID', sale.paymentMethod === 'UPI' ? sale.upiId : null],
+  ].filter(row => row[1]);
+  const button = 'flex-1 h-[50px] flex-row rounded-full items-center justify-center';
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      {/* Header */}
-      <View className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-100 dark:border-gray-800">
-        <View className="flex-row items-center justify-between px-4 py-4 pt-2">
-          <View className="flex-1 items-center">
-            <Text className="text-base text-gray-900 font-extrabold dark:text-gray-300 mt-0.5">
-              Sale Details : D: #{sale.id}
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 14 }}>
+        <View className="z-10 flex-row items-center justify-between mb-3.5">
+          <B.CircleButton icon="chevron-left" label="Back" onPress={back} />
+          <Text className={`text-[17px] font-bold ${B.ink}`}>Bill</Text>
+          <B.CircleButton icon="more-horizontal" label="More" onPress={() => setMenu(m => !m)} />
+          {menu && (
+            <Pressable
+              onPress={remove}
+              style={B.soft}
+              className="absolute right-0 top-11 px-4 h-11 flex-row items-center rounded-2xl bg-white dark:bg-gray-800"
+            >
+              <Feather name="trash-2" size={16} color="#C62828" />
+              <Text className="ml-2 font-bold text-[#C62828]">
+                {confirm === 'delete' ? 'Tap to confirm' : 'Delete bill'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={B.soft} className={`items-center py-[18px] ${B.card}`}>
+          <Text className={`text-[13px] ${B.muted}`}>
+            #{sale.id} · {date}, {B.time(sale.createdAt)}
+          </Text>
+          <Text className={`mt-0.5 text-[33px] font-extrabold ${B.ink}`}>{B.rupees(total)}</Text>
+          <View
+            className={`mt-2 flex-row items-center h-6 px-2.5 rounded-full ${cancelled ? 'bg-[#FDECEC]' : 'bg-[#E7F5EC]'}`}
+          >
+            <View className={`w-1.5 h-1.5 mr-1.5 rounded-full ${cancelled ? 'bg-[#C62828]' : 'bg-[#1E8E4A]'}`} />
+            <Text className={`text-xs font-bold ${cancelled ? 'text-[#C62828]' : 'text-[#1E8E4A]'}`}>
+              {cancelled ? 'Cancelled' : `Paid by ${B.methodName(sale.paymentMethod)}`}
             </Text>
           </View>
         </View>
-      </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false} className="px-4">
-        {/* Status & Date Card */}
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 mt-4 mb-3">
-          <View className="flex-row items-center justify-between mb-3">
-            <StatusBadge status={sale.status} />
-            <View className="items-end">
-              <Text className="text-xs text-gray-500 dark:text-gray-400">Created</Text>
-              <Text className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                {new Date(sale.createdAt).toLocaleDateString()}
-              </Text>
-              <Text className="text-xs text-gray-500 dark:text-gray-400">
-                {new Date(sale.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Financial Summary */}
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 mb-3">
-          <SectionHeader title="Financial Summary" icon="account-balance-wallet" />
-
-          <View className="flex-row gap-3 mb-3">
-            <PriceCard label="Sale Price" amount={sale.totalPrice} />
-            {sale.inventory?.finalPurchasePrice != null && (
-              <PriceCard label="Purchase Price" amount={Number(sale.inventory.finalPurchasePrice)} />
-            )}
-          </View>
-
-          {netProfit !== null && (
-            <View className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-xl p-4 border-2 border-emerald-200 dark:border-emerald-800">
-              <View className="flex-row items-center justify-between">
-                <View>
-                  <Text className="text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Net Profit</Text>
-                  <Text
-                    className={`text-2xl font-bold ${
-                      netProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
-                    }`}
-                  >
-                    ₹{netProfit.toLocaleString()}
-                  </Text>
-                </View>
-                <View
-                  className={`w-12 h-12 rounded-full ${
-                    netProfit >= 0 ? 'bg-emerald-100 dark:bg-emerald-800' : 'bg-red-100 dark:bg-red-800'
-                  } items-center justify-center`}
-                >
-                  <MaterialIcons
-                    name={netProfit >= 0 ? 'trending-up' : 'trending-down'}
-                    size={28}
-                    color={netProfit >= 0 ? '#10b981' : '#ef4444'}
-                  />
-                </View>
-              </View>
-            </View>
-          )}
-
-          {sale.discount ? (
-            <View className="mt-3 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-3 border border-amber-200 dark:border-amber-800">
-              <View className="flex-row items-center">
-                <MaterialIcons name="local-offer" size={18} color="#f59e0b" />
-                <Text className="text-xs font-semibold text-amber-700 dark:text-amber-300 ml-2">
-                  Discount Applied: {sale.discount.companyDiscount || sale.discount.shopDiscount || 0}
-                  {sale.discount.discountType === 'PERCENTAGE' ? '%' : '₹'}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          {!sale.discount && appliedDiscountRequest && (
-            <View className="mt-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3 border border-blue-200 dark:border-blue-800">
-              <View className="flex-row items-center justify-between">
-                <View className="flex-row items-center flex-1 mr-3">
-                  <MaterialIcons name="local-offer" size={18} color="#2563eb" />
-                  <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300 ml-2">
-                    Applied via Discount Request #{appliedDiscountRequest.id}
-                  </Text>
-                </View>
-                <Text className="text-xs font-bold text-blue-700 dark:text-blue-300">
-                  ₹{(appliedDiscountRequest.modifiedPrice ?? appliedDiscountRequest.requestedPrice).toLocaleString()}
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Product Information */}
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 mb-3">
-          <SectionHeader title="Product Details" icon="smartphone" />
-
-          <View className="bg-violet-50 dark:bg-violet-900/20 rounded-xl p-4 mb-3 border border-violet-200 dark:border-violet-800">
-            <Pressable onPress={handleInventoryPress} disabled={!sale.inventory}>
-              <Text className="text-base font-bold text-gray-900 dark:text-white mb-1">{getInventoryName()}</Text>
-              {getInventorySpecs() && (
-                <Text className="text-sm text-gray-600 dark:text-gray-300">{getInventorySpecs()}</Text>
+        <Text className={`mt-4 mb-2.5 text-[19px] font-extrabold ${B.ink}`}>Items</Text>
+        <View style={B.soft} className={B.card}>
+          <View className="flex-row items-center px-3.5 py-[11px]">
+            <View className="w-11 h-11 rounded-2xl overflow-hidden items-center justify-center bg-[#F1F0F7] dark:bg-gray-800">
+              {photo.startsWith('http') ? (
+                <Image source={{ uri: photo }} className="w-11 h-11" resizeMode="contain" />
+              ) : (
+                <Feather name="smartphone" size={20} color="#15121F" />
               )}
-            </Pressable>
-            {sale.inventory?.imei && (
-              <View className="mt-3 flex-row items-center bg-white dark:bg-gray-800 rounded-lg p-2">
-                <MaterialIcons name="qr-code" size={18} color="#8b5cf6" />
-                <Text className="text-xs font-mono text-gray-700 dark:text-gray-300 ml-2">
-                  IMEI: {sale.inventory.imei}
+            </View>
+            <View className="flex-1 min-w-0 mx-3">
+              <Text numberOfLines={1} className={`text-[15px] font-bold ${B.ink}`}>
+                {title}
+              </Text>
+              {!!itemInfo && (
+                <Text numberOfLines={1} className={`text-[13px] ${B.muted}`}>
+                  {itemInfo}
                 </Text>
-              </View>
-            )}
+              )}
+            </View>
+            <Text className={`text-sm font-bold ${B.ink}`}>{B.rupees(discount ? original : total)}</Text>
           </View>
-
-          {/* Accessories */}
-          {sale.inventory?.accessories && (
-            <View className="mb-3">
-              <Text className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">Accessories</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {sale.inventory.accessories.box !== undefined && (
-                  <AccessoryBadge name="Box" available={sale.inventory.accessories.box} />
-                )}
-                {sale.inventory.accessories.charger !== undefined && (
-                  <AccessoryBadge name="Charger" available={sale.inventory.accessories.charger} />
-                )}
-                {sale.inventory.accessories.usb !== undefined && (
-                  <AccessoryBadge name="USB Cable" available={sale.inventory.accessories.usb} />
-                )}
+          {discount > 0 && (
+            <View className={`flex-row items-center px-3.5 py-[11px] ${B.line}`}>
+              <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#E7F5EC]">
+                <Feather name="tag" size={18} color="#1E8E4A" />
               </View>
+              <View className="flex-1">
+                <Text className={`text-[15px] font-bold ${B.ink}`}>Discount</Text>
+                <Text className={`text-[13px] ${B.muted}`}>Applied on this bill</Text>
+              </View>
+              <Text className="text-sm font-bold text-[#1E8E4A]">− {B.rupees(discount)}</Text>
             </View>
           )}
-
-          <InfoCard icon="inventory" label="Quantity" value={sale.quantity} iconColor="#8b5cf6" />
         </View>
 
-        {/* Parties Involved */}
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 mb-3">
-          <SectionHeader title="Transaction Parties" icon="people" />
-          <Pressable onPress={handleCustomerPress} disabled={!sale.customer}>
-            <InfoCard
-              icon="person"
-              label="Customer - Click to View Profile"
-              value={`${sale.customer.name} • ${sale.customer.phoneNumber}`}
-              iconColor="#10b981"
-            />
-          </Pressable>
-          <Pressable onPress={handleUserPress} disabled={!sale.employee}>
-            <InfoCard
-              icon="badge"
-              label="Sales Employee - Click to View Profile"
-              value={sale.employee.name}
-              iconColor="#3b82f6"
-            />
-          </Pressable>
-          <InfoCard icon="store" label="Store Location -" value={sale.store.name} iconColor="#f59e0b" />
-        </View>
-
-        {/* Payment Information */}
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 mb-3">
-          <SectionHeader title="Payment Method" icon="payment" />
-
-          <View className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4 border border-blue-200 dark:border-blue-800">
-            <View className="flex-row items-center">
-              <View className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-800 items-center justify-center mr-3">
-                <MaterialIcons
-                  name={
-                    sale.paymentMethod === 'CASH'
-                      ? 'money'
-                      : sale.paymentMethod === 'CARD'
-                        ? 'credit-card'
-                        : 'qr-code-2'
-                  }
-                  size={24}
-                  color="#3b82f6"
-                />
-              </View>
-              <View>
-                <Text className="text-xs font-medium text-gray-600 dark:text-gray-400">Payment Type</Text>
-                <Text className="text-base font-bold text-gray-900 dark:text-white">{sale.paymentMethod}</Text>
-              </View>
+        <View style={B.soft} className={`mt-3.5 px-4 py-1.5 ${B.card}`}>
+          {details.map(([label, value], i) => (
+            <View key={label} className={`flex-row justify-between py-[10px] ${i ? B.line : ''}`}>
+              <Text className={`text-sm ${B.muted}`}>{label}</Text>
+              <Text className={`text-sm font-bold ${B.ink}`}>{value}</Text>
             </View>
+          ))}
+        </View>
 
-            {sale.paymentMethod === 'CARD' && sale.cardDetails && typeof sale.cardDetails === 'object' && (
-              <View className="mt-4 pt-4 border-t border-blue-200 dark:border-blue-700">
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-300 mb-3">Card Details</Text>
-                <View className="space-y-2">
-                  <View className="flex-row justify-between">
-                    <Text className="text-xs text-gray-600 dark:text-gray-400">Card Holder</Text>
-                    <Text className="text-xs font-semibold text-gray-900 dark:text-white">
-                      {sale.cardDetails.cardHolderName}
-                    </Text>
-                  </View>
-                  <View className="flex-row justify-between">
-                    <Text className="text-xs text-gray-600 dark:text-gray-400">Card Number</Text>
-                    <Text className="text-xs font-mono text-gray-900 dark:text-white">
-                      •••• •••• •••• {sale.cardDetails.cardNumber.slice(-4)}
-                    </Text>
-                  </View>
-                  <View className="flex-row justify-between">
-                    <Text className="text-xs text-gray-600 dark:text-gray-400">Bank</Text>
-                    <Text className="text-xs font-semibold text-gray-900 dark:text-white">
-                      {sale.cardDetails.cardBank}
-                    </Text>
-                  </View>
-                  <View className="flex-row justify-between">
-                    <Text className="text-xs text-gray-600 dark:text-gray-400">Card Type</Text>
-                    <Text className="text-xs font-semibold text-gray-900 dark:text-white">
-                      {sale.cardDetails.cardType}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            )}
-
-            {sale.paymentMethod === 'UPI' && sale.upiId && (
-              <View className="mt-4 pt-4 border-t border-blue-200 dark:border-blue-700">
-                <View className="flex-row justify-between">
-                  <Text className="text-xs text-gray-600 dark:text-gray-400">UPI ID</Text>
-                  <Text className="text-xs font-mono text-gray-900 dark:text-white">{sale.upiId}</Text>
-                </View>
-              </View>
-            )}
+        <View className="flex-row mt-3.5" style={{ gap: 10 }}>
+          <Pressable onPress={phone ? whatsapp : undefined} className={`${button} bg-[#EEECFF] dark:bg-gray-800`}>
+            <Feather name="message-circle" size={18} color="#5B4BFF" />
+            <Text className="ml-2 font-bold text-[#5B4BFF]">WhatsApp</Text>
+          </Pressable>
+          <Pressable onPress={print} className={`${button} bg-[#EEECFF] dark:bg-gray-800`}>
+            <Feather name="printer" size={18} color="#5B4BFF" />
+            <Text className="ml-2 font-bold text-[#5B4BFF]">Print</Text>
+          </Pressable>
+        </View>
+        {!cancelled && (
+          <View className="flex-row mt-2.5" style={{ gap: 10 }}>
+            <Pressable
+              onPress={() => router.push(`/(tabs)/sales/EditSale?id=${id}`)}
+              style={B.soft}
+              className={`${button} bg-white dark:bg-gray-900`}
+            >
+              <Feather name="edit-2" size={17} color="#15121F" />
+              <Text className={`ml-2 font-bold ${B.ink}`}>Edit</Text>
+            </Pressable>
+            <Pressable onPress={cancelBill} className={`${button} bg-[#FDECEC]`}>
+              <Feather name="x" size={18} color="#C62828" />
+              <Text className="ml-2 font-bold text-[#C62828]">
+                {confirm === 'cancel' ? 'Tap to confirm' : 'Cancel bill'}
+              </Text>
+            </Pressable>
           </View>
-        </View>
-
-        {/* Action Buttons */}
-        <View className="flex-column gap-6 mb-6">
-          <Button
-            title="Edit Sale"
-            icon="pencil"
-            variant="primary"
-            size="small"
-            onPress={() => router.push(`/(tabs)/sales/EditSale?id=${id}`)}
-          />
-
-          <Button
-            title="Delete Sale"
-            icon="trash"
-            variant="danger"
-            size="small"
-            onPress={() => setDeleteModalVisible(true)}
-          />
-        </View>
+        )}
       </ScrollView>
-
-      <DeleteConfirmationModal
-        visible={isDeleteModalVisible}
-        title="Confirm Sale Deletion"
-        message="Are you sure you want to delete this sale? This action is irreversible."
-        loading={deleteLoading}
-        onCancel={() => setDeleteModalVisible(false)}
-        onConfirm={handleDelete}
-      />
     </SafeAreaView>
   );
 }
