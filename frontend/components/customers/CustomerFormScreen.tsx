@@ -350,7 +350,7 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
   }
 
   const inputBox = (fieldName: string, hasError?: boolean) =>
-    `h-[54px] flex-row items-center rounded-[18px] bg-white px-4 dark:bg-gray-900 ${
+    `h-[54px] w-full flex-row items-center overflow-hidden rounded-[18px] bg-white px-4 dark:bg-gray-900 ${
       hasError
         ? 'border-[1.5px] border-[#D93025]'
         : focusedField === fieldName
@@ -400,7 +400,8 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
               placeholder="98765 43210"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
               keyboardType="phone-pad"
-              className={`flex-1 text-[16px] font-medium ${C.ink}`}
+              style={{ minWidth: 0 }}
+              className={`min-w-0 flex-1 text-[16px] font-medium ${C.ink}`}
             />
             <Feather name="phone" size={18} color="#5B4BFF" />
           </View>
@@ -419,7 +420,8 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
               onBlur={() => setFocusedField('')}
               placeholder="Rahul Sharma"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className={`flex-1 text-[16px] font-medium ${C.ink}`}
+              style={{ minWidth: 0 }}
+              className={`min-w-0 flex-1 text-[16px] font-medium ${C.ink}`}
             />
           </View>
           {!!errors.name && <Text className="mt-1 text-[12px] text-[#D93025]">{errors.name}</Text>}
@@ -451,14 +453,15 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
                 placeholder="WhatsApp number"
                 placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
                 keyboardType="phone-pad"
-                className={`flex-1 text-[15px] ${C.ink}`}
+                style={{ minWidth: 0 }}
+                className={`min-w-0 flex-1 text-[15px] ${C.ink}`}
               />
             </View>
           )}
 
           {/* City & Birthday 2-column row */}
           <View className="mt-4 flex-row gap-3">
-            <View className="flex-1">
+            <View className="min-w-0 flex-1">
               <Text className={`mb-1.5 text-[13px] font-semibold ${C.muted}`}>City</Text>
               <View style={C.soft} className={inputBox('city')}>
                 <TextInput
@@ -468,21 +471,25 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
                   onBlur={() => setFocusedField('')}
                   placeholder="Rajkot"
                   placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                  className={`flex-1 text-[15px] font-medium ${C.ink}`}
+                  style={{ minWidth: 0 }}
+                  className={`min-w-0 flex-1 text-[15px] font-medium ${C.ink}`}
                 />
               </View>
             </View>
 
-            <View className="flex-1">
+            <View className="min-w-0 flex-1">
               <Text className={`mb-1.5 text-[13px] font-semibold ${C.muted}`}>Birthday</Text>
               <Pressable
                 onPress={() => setShowBirthdayPicker(prev => !prev)}
                 style={C.soft}
-                className={`h-[54px] flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900 ${
+                className={`h-[54px] w-full flex-row items-center justify-between overflow-hidden rounded-[18px] bg-white px-4 dark:bg-gray-900 ${
                   showBirthdayPicker ? 'border-[1.5px] border-[#5B4BFF]' : 'border border-transparent'
                 }`}
               >
-                <Text className={`text-[15px] font-medium ${birthday ? C.ink : 'text-[#9CA3AF]'}`}>
+                <Text
+                  numberOfLines={1}
+                  className={`min-w-0 flex-1 text-[15px] font-medium ${birthday ? C.ink : 'text-[#9CA3AF]'}`}
+                >
                   {birthday ? C.formatDayMonth(birthday) : '12 Mar'}
                 </Text>
                 <Feather name="calendar" size={18} color="#5B4BFF" />
@@ -609,14 +616,16 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
                   onChangeText={setDistrict}
                   placeholder="District"
                   placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                  className={`h-12 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
+                  style={{ minWidth: 0 }}
+                  className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
                 />
                 <TextInput
                   value={stateName}
                   onChangeText={setStateName}
                   placeholder="State"
                   placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                  className={`h-12 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
+                  style={{ minWidth: 0 }}
+                  className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
                 />
               </View>
 
@@ -626,7 +635,8 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
                   onChangeText={setCountry}
                   placeholder="Country"
                   placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                  className={`h-12 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
+                  style={{ minWidth: 0 }}
+                  className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
                 />
                 <TextInput
                   value={pinCode}
@@ -637,7 +647,8 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
                   placeholder="Pin code"
                   placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
                   keyboardType="numeric"
-                  className={`h-12 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
+                  style={{ minWidth: 0 }}
+                  className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#F3F2F8] px-3.5 text-[14px] dark:bg-gray-800 ${C.ink}`}
                 />
               </View>
               {!!errors.pinCode && <Text className="text-[12px] text-[#D93025]">{errors.pinCode}</Text>}
