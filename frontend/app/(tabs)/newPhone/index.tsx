@@ -1,249 +1,214 @@
-import { useRouter } from 'expo-router';
-import { useColorScheme } from 'nativewind';
-import { useState, useEffect } from 'react';
-import { FontAwesome } from '@expo/vector-icons';
-import { View, Text, Image } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
-import api from '@/services/newPhone.service';
+import { notifyInfo } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { NewPhone } from '@/types/newPhone.types';
-import { ItemList } from '@/components/common/ItemList';
-import { SearchBar } from '@/components/common/SearchBar';
-import { FilterModal } from '@/components/common/FilterModal';
-import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { IndexActionBar } from '@/components/common/IndexActionBar';
-import { PaginationControls } from '@/components/common/PaginationControls';
+import newPhoneService from '@/services/newPhone.service';
+import { circle, dot, ink, muted, rupees, soft } from '@/components/stock/kit';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
+const brands = ['All', 'Samsung', 'Apple', 'Xiaomi', 'Vivo', 'Oppo'];
 
-interface FilterState {
-  brand: string;
-  model: string;
-  search: string;
-  storeId: string;
-  baseRam: string;
-  baseColor: string;
-  baseStorage: string;
-  availability: string;
-  [key: string]: string;
-}
-
-const filterConfig = [
-  { key: 'brand', label: 'Brand', type: 'brand' as const },
-  { key: 'model', label: 'Model', type: 'text' as const },
-  { key: 'baseColor', label: 'Base Color', type: 'text' as const },
-  { key: 'storeId', label: 'Store', type: 'store' as const },
-  { key: 'availability', label: 'Availability', type: 'availability' as const },
-  { key: 'baseRam', label: 'Base RAM', type: 'text' as const },
-  { key: 'baseStorage', label: 'Base Storage', type: 'text' as const },
-];
-
-export default function NewPhoneIndex() {
-  const [phones, setPhones] = useState<NewPhone[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [filters, setFilters] = useState<FilterState>({
-    availability: '',
-    baseColor: '',
-    baseRam: '',
-    baseStorage: '',
-    brand: '',
-    model: '',
-    search: '',
-    storeId: '',
-  });
-  const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
+export default function Stock() {
   const router = useRouter();
-  const { accessToken } = useAuth();
-  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
-    onDebouncedChange: value => {
-      setFilters(prev => ({ ...prev, search: value }));
-      setPage(1);
-    },
-  });
+  const { accessToken, role, storeId } = useAuth();
+  const [brand, setBrand] = useState('All');
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(10);
+  const [type, setType] = useState<'New' | 'Old'>('New');
+  const [phones, setPhones] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [low, setLow] = useState(0);
+  const [status, setStatus] = useState('Loading…');
 
-  const fetchPhones = async (resetPage: boolean = false) => {
-    try {
-      setLoading(true);
-      const currentPage = resetPage ? 1 : page;
-      const queryParams = new URLSearchParams({
-        limit: '15',
-        page: currentPage.toString(),
-        ...(filters.search && { search: filters.search }),
-        ...(filters.brand && { brand: filters.brand }),
-        ...(filters.model && { model: filters.model }),
-        ...(filters.baseColor && { baseColor: filters.baseColor }),
-        ...(filters.storeId && { storeId: filters.storeId }),
-        ...(filters.availability && { availability: filters.availability }),
-        ...(filters.baseRam && { baseRam: filters.baseRam }),
-        ...(filters.baseStorage && { baseStorage: filters.baseStorage }),
-      });
-
-      const response = await api.get(`/newPhones?${queryParams}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-
-      setPhones(response.data.newPhones);
-      setTotalPages(response.data.totalPages);
-      if (resetPage) setPage(1);
-    } catch (error: any) {
-      notifyError(error, { fallbackMessage: 'Failed to load phone inventory.', title: 'Error' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPhonesEvent = useEventCallback((...args: Parameters<typeof fetchPhones>) => fetchPhones(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      fetchPhonesEvent();
-    });
-  }, [page, filters, fetchPhonesEvent]);
-
-  const handleFilterChange = (key: keyof FilterState, value: string) => {
-    if (key === 'search') {
-      if (!value) {
-        resetSearch();
-        return;
-      }
-      handleSearchInput(value);
-      return;
-    }
-
-    setFilters(prev => ({ ...prev, [key]: value }));
-    setPage(1);
-  };
-
-  const clearFilters = () => {
-    setFilters({
-      availability: '',
-      baseColor: '',
-      baseRam: '',
-      baseStorage: '',
-      brand: '',
-      model: '',
-      search: '',
-      storeId: '',
-    });
-    resetSearch();
-    setPage(1);
-    setFilterModalVisible(false);
-  };
-
-  const handleViewPhone = (item: NewPhone) => {
-    router.push(`/(tabs)/newPhone/NewPhoneProfile?id=${item.id}`);
-  };
-
-  const renderPhoneItemContent = (item: NewPhone) => (
-    <View className="flex-row items-center">
-      {item.basePhoto ? (
-        <Image source={{ uri: item.basePhoto }} className="w-20 h-24 rounded-lg mr-6" />
-      ) : (
-        <View className="w-20 h-20 rounded-lg bg-blue-100 dark:bg-blue-900 items-center justify-center ml-4">
-          <FontAwesome name="mobile" size={24} color="#8b5cf6" />
-        </View>
-      )}
-      <View className="flex-1">
-        <Text className="text-lg font-extrabold text-gray-900 dark:text-white mb-1">
-          {item.brand} {item.model}
-        </Text>
-        <Text className="text-base font-extrabold text-gray-900 dark:text-white mb-1">
-          ₹ {item.basePrice.toFixed(2)}
-        </Text>
-        <Text className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-1">
-          {item.baseRam} RAM, {item.baseStorage} Storage, {item.baseColor}
-        </Text>
-        <Text className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-          {item.store.name} (ID: {item.store.id}) | Stock: {item.totalStock}
-          {item.totalStock < 2 && ' (Low Stock)'}
-        </Text>
-      </View>
-    </View>
+  useFocusEffect(
+    useCallback(() => {
+      let stale = false;
+      // Non-admins see only their own store
+      const store = role === 'ADMIN' ? undefined : (storeId ?? -1);
+      const params = { brand: brand === 'All' ? undefined : brand, limit, page: 1, search: search || undefined };
+      setStatus('Loading…');
+      const isNew = type === 'New';
+      newPhoneService
+        .get<any>(isNew ? '/newPhones' : '/oldPhones', { params: { ...params, storeId: store } }, { accessToken })
+        .then(async ({ data }) => {
+          let list: any[] = (isNew ? data.newPhones : data.oldPhones) ?? [];
+          // Colours of each new phone come from its variants
+          if (isNew) {
+            list = await Promise.all(
+              list.map(async p => {
+                if (p.variants?.length) return p;
+                const detail = await newPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
+                return { ...p, ...detail?.data?.newPhone };
+              }),
+            );
+          }
+          if (stale) return;
+          setPhones(list);
+          setTotal(data.total ?? list.length);
+          setStatus('');
+        })
+        .catch(() => !stale && setStatus('Could not load stock'));
+      newPhoneService
+        .get<any>('/newPhones/low-stock', { params: { storeId: store } }, { accessToken })
+        .then(({ data }) => !stale && setLow(data.phones?.length ?? 0))
+        .catch(() => undefined);
+      return () => {
+        stale = true;
+      };
+    }, [accessToken, brand, limit, role, search, storeId, type]),
   );
 
+  const chip = (on: boolean) =>
+    `h-10 px-4 mr-2 rounded-full justify-center ${on ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`;
+  const label = (on: boolean) => `text-[13px] font-bold ${on ? 'text-white' : ink}`;
+
   return (
-    <SafeAreaView className="flex-1 bg-gray-100 dark:bg-gray-950">
-      <ItemList
-        data={phones}
-        renderItemContent={renderPhoneItemContent}
-        keyExtractor={item => item.id.toString()}
-        emptyMessage="No phones found matching the criteria."
-        isDark={isDark}
-        onItemPress={handleViewPhone}
-        refreshing={loading}
-        onRefresh={() => fetchPhones(true)}
-        header={
-          <>
-            <IndexActionBar
-              addAction={{
-                icon: 'plus',
-                onPress: () => router.push('/(tabs)/newPhone/AddNewPhone'),
-                title: 'Add',
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-center justify-between mb-3">
+          <View>
+            <Text className={`text-[13px] font-semibold ${muted}`}>
+              {total} {type === 'New' ? 'models' : 'old phones'}
+            </Text>
+            <Text className={`text-[28px] font-extrabold ${ink}`}>Stock</Text>
+          </View>
+          <Pressable
+            accessibilityLabel="Add phone"
+            onPress={() => router.push('/(tabs)/newPhone/AddNewPhone')}
+            style={soft}
+            className={circle}
+          >
+            <Feather name="plus" size={22} color="#5B4BFF" />
+          </Pressable>
+        </View>
+        <View
+          style={soft}
+          className="h-12 flex-row items-center pl-4 pr-1.5 mb-3 rounded-full bg-white dark:bg-gray-900"
+        >
+          <Feather name="search" size={19} color="#6B6780" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search model or scan IMEI"
+            placeholderTextColor="#8A869E"
+            className={`flex-1 ml-3 text-[15px] ${ink}`}
+          />
+          <Pressable accessibilityLabel="Voice search" onPress={() => notifyInfo('Coming soon')} className="mx-2">
+            <Feather name="mic" size={19} color="#5B4BFF" />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Scan IMEI"
+            onPress={() => notifyInfo('Coming soon')}
+            className="w-9 h-9 rounded-full items-center justify-center bg-[#5B4BFF]"
+          >
+            <Feather name="maximize" size={17} color="#FFFFFF" />
+          </Pressable>
+        </View>
+        <View className="flex-row justify-between mb-3">
+          {(['New', 'Old'] as const).map(t => (
+            <Pressable
+              key={t}
+              onPress={() => {
+                if (t === type) return;
+                setPhones([]);
+                setTotal(0);
+                setLimit(10);
+                setType(t);
               }}
-              exportAction={{
-                buttonLabel: 'Export',
-                endpoint: '/newPhones/export',
-                filters: {
-                  ...(filters.availability ? { availability: filters.availability } : {}),
-                  ...(filters.baseColor ? { baseColor: filters.baseColor } : {}),
-                  ...(filters.baseRam ? { baseRam: filters.baseRam } : {}),
-                  ...(filters.baseStorage ? { baseStorage: filters.baseStorage } : {}),
-                  ...(filters.brand ? { brand: filters.brand } : {}),
-                  ...(filters.model ? { model: filters.model } : {}),
-                  ...(filters.search ? { search: filters.search } : {}),
-                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                },
-                title: 'Export New Phones',
-              }}
-            />
-            <SearchBar
-              search={searchInput}
-              onSearchChange={handleFilterChange.bind(null, 'search')}
-              placeholder="Search by brand, model, color, RAM, or storage"
-              isDark={isDark}
-            />
-            <View className="mx-6 mb-6">
-              <Button
-                title="Filters"
-                icon="filter"
-                variant="secondary"
-                size="small"
-                onPress={() => setFilterModalVisible(true)}
-                accessibilityLabel="Open filter options"
-              />
+              className={`w-[48.5%] h-11 rounded-full items-center justify-center ${type === t ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`}
+            >
+              <Text className={label(type === t)}>
+                {t} phones {type === t ? total : ''}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {brands.map(b => (
+            <Pressable key={b} onPress={() => setBrand(b)} className={chip(brand === b)}>
+              <Text className={label(brand === b)}>{b}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {type === 'New' && low > 0 && (
+          <View style={soft} className="flex-row items-center p-3 mt-3 rounded-3xl bg-white dark:bg-gray-900">
+            <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#FFF1E0]">
+              <Feather name="alert-triangle" size={19} color="#B86E00" />
             </View>
-            <ActiveFilters
-              filters={filters}
-              clearFilters={clearFilters}
-              isDark={isDark}
-              filterDisplay={{
-                availability: value => (value === 'true' ? 'In Stock' : 'Out of Stock'),
-                baseRam: value => `${value} RAM`,
-                baseStorage: value => `${value} Storage`,
-              }}
-              onFilterRemove={key => handleFilterChange(key, '')}
-            />
-          </>
-        }
-        footer={<PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />}
-      />
-      <FilterModal
-        visible={filterModalVisible}
-        filters={filters}
-        filterConfig={filterConfig}
-        handleFilterChange={handleFilterChange}
-        clearFilters={clearFilters}
-        setFilterModalVisible={setFilterModalVisible}
-        isDark={isDark}
-      />
+            <View>
+              <Text className={`text-[15px] font-bold ${ink}`}>{low} items running low</Text>
+              <Text className={`text-[13px] ${muted}`}>Order before they finish</Text>
+            </View>
+          </View>
+        )}
+
+        {(!!status || !phones.length) && <Text className={`mt-6 text-center ${muted}`}>{status || 'No phones'}</Text>}
+        <View className="flex-row flex-wrap justify-between mt-3">
+          {phones.map(p => {
+            const isNew = type === 'New';
+            const colors: string[] = [
+              ...new Set<string>((isNew ? (p.variants ?? []).map((v: any) => v.color) : []).filter(Boolean)),
+            ];
+            const photo = String(p.basePhoto ?? '');
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() =>
+                  router.push(
+                    isNew
+                      ? `/(tabs)/newPhone/NewPhoneProfile?id=${p.id}`
+                      : `/(tabs)/oldPhone/OldPhoneProfile?id=${p.id}`,
+                  )
+                }
+                style={soft}
+                className="w-[48.5%] p-3 mb-3 rounded-3xl bg-white dark:bg-gray-900"
+              >
+                <Image
+                  source={photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')}
+                  resizeMode="contain"
+                  style={{ height: 112, width: '100%' }}
+                />
+                <Text numberOfLines={1} className={`mt-2 text-[15px] font-bold ${ink}`}>
+                  {p.brand}
+                </Text>
+                <Text numberOfLines={2} className={`h-10 text-[13px] leading-5 ${muted}`}>
+                  {[p.model, [p.baseRam ?? p.ram, p.baseStorage ?? p.storage].filter(Boolean).join('/')]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                <View className="h-4 flex-row mt-1">
+                  {colors.slice(0, 5).map(c => (
+                    <View
+                      key={c}
+                      className="w-3.5 h-3.5 mr-1.5 rounded-full border border-gray-200"
+                      style={{ backgroundColor: dot(c) }}
+                    />
+                  ))}
+                </View>
+                <Text className={`mt-1 text-[15px] font-extrabold ${ink}`}>
+                  {rupees(isNew ? p.basePrice : p.finalPurchasePrice)}
+                </Text>
+                <Text className={`text-xs ${muted}`}>
+                  {isNew
+                    ? `${p.totalStock ?? 0} left`
+                    : [p.condition, p.purchaseStatus, p.imei && `IMEI …${String(p.imei).slice(-4)}`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {phones.length < total && (
+          <Text onPress={() => setLimit(l => l + 10)} className="py-3 text-center font-bold text-[#5B4BFF]">
+            Load more
+          </Text>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }

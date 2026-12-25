@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { useState, useEffect } from 'react';
+import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -102,15 +103,15 @@ interface OldPhone {
 function SectionHeader({ icon, title }: { title: string; icon: string }) {
   return (
     <View className="flex-row items-center mb-4 px-2">
-      <FontAwesome name={icon as any} size={16} color="#8b5cf6" />
-      <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 ml-2 tracking-wider uppercase">{title}</Text>
+      <FontAwesome name={icon as any} size={16} color="#5B4BFF" />
+      <Text className="text-lg font-extrabold text-[#15121F] dark:text-white ml-2">{title}</Text>
     </View>
   );
 }
 
 function InfoCard({ children, noPadding = false }: { children: React.ReactNode; noPadding?: boolean }) {
   return (
-    <View className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+    <View className="bg-white dark:bg-gray-900 rounded-3xl">
       {noPadding ? children : <View className="px-6 py-4">{children}</View>}
     </View>
   );
@@ -118,7 +119,6 @@ function InfoCard({ children, noPadding = false }: { children: React.ReactNode; 
 
 function InfoRow({
   editable = false,
-  isLast = false,
   label,
   onChangeText,
   value,
@@ -130,11 +130,11 @@ function InfoRow({
   isLast?: boolean;
 }) {
   return (
-    <View className={`flex-row items-center py-3 ${!isLast && 'border-b border-gray-100 dark:border-gray-700'}`}>
-      <Text className="text-sm text-gray-500 dark:text-gray-400 flex-1">{label}</Text>
+    <View className="py-2">
+      <Text className="mb-1 text-[13px] font-semibold text-[#6B6780]">{label}</Text>
       {editable ? (
         <TextInput
-          className="text-base font-semibold text-gray-900 dark:text-white text-right flex-1"
+          className="h-12 px-4 rounded-2xl bg-[#F3F2F8] dark:bg-gray-800 text-[15px] text-[#15121F] dark:text-white"
           value={value ? String(value) : ''}
           onChangeText={onChangeText}
           placeholder="Enter value"
@@ -142,9 +142,7 @@ function InfoRow({
           keyboardType="numeric"
         />
       ) : (
-        <Text className="text-base font-semibold text-gray-900 dark:text-white text-right flex-1">
-          {value || 'N/A'}
-        </Text>
+        <Text className="text-[15px] font-bold text-[#15121F] dark:text-white">{value || 'Not added'}</Text>
       )}
     </View>
   );
@@ -549,14 +547,21 @@ export default function EditOldPhoneProfile() {
   }
 
   return (
-    <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900" contentContainerStyle={{ paddingBottom: 20 }}>
+    <ScrollView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950" contentContainerStyle={{ paddingBottom: 20 }}>
       <SafeAreaView className="flex-1">
-        <View className="relative bg-gradient-to-b from-purple-100 to-transparent dark:from-purple-900/30 px-6 pt-4 pb-4">
+        <View className="flex-row items-center justify-between px-6 pt-4 pb-4">
+          <Text onPress={() => router.back()} className="text-[15px] font-bold text-[#5B4BFF]">
+            Cancel
+          </Text>
           <View className="items-center">
-            <Text className="text-2xl font-bold text-gray-900 dark:text-white mt-0 text-center">
+            <Text className="text-base font-bold text-[#15121F] dark:text-white">Edit phone</Text>
+            <Text className="text-xs text-[#6B6780]">
               {phone.brand} {phone.model}
             </Text>
           </View>
+          <Text onPress={handleSave} className="text-[15px] font-bold text-[#5B4BFF]">
+            Save
+          </Text>
         </View>
 
         <View className="mx-6 mb-6">
@@ -606,29 +611,18 @@ export default function EditOldPhoneProfile() {
             />
             <View className="py-3 border-b border-gray-100 dark:border-gray-700">
               <Text className="text-sm text-gray-500 dark:text-gray-400 mb-3">Photos</Text>
-              <View className="flex-row gap-2 mb-3">
-                <View className="flex-1">
-                  <Button
-                    title={uploadingPhotos ? formatUploadProgress(photoUploadProgress) : 'Add Photo'}
-                    icon="camera"
-                    variant="primary"
-                    size="small"
-                    disabled={uploadingPhotos}
-                    loading={uploadingPhotos}
-                    onPress={() => void handlePhotoPick(true)}
-                  />
-                </View>
-                <View className="flex-1">
-                  <Button
-                    title={uploadingPhotos ? formatUploadProgress(photoUploadProgress) : 'Upload'}
-                    icon="image"
-                    variant="success"
-                    size="small"
-                    disabled={uploadingPhotos}
-                    loading={uploadingPhotos}
-                    onPress={() => void handlePhotoPick(false)}
-                  />
-                </View>
+              <View className="mb-3">
+                <Pressable
+                  onPress={() => void handlePhotoPick(false)}
+                  disabled={uploadingPhotos}
+                  accessibilityRole="button"
+                  className="h-12 flex-row rounded-full items-center justify-center bg-[#EEECFF]"
+                >
+                  <Feather name="camera" size={17} color="#5B4BFF" />
+                  <Text className="ml-2 font-bold text-[#5B4BFF]">
+                    {uploadingPhotos ? formatUploadProgress(photoUploadProgress) : 'Add photo'}
+                  </Text>
+                </Pressable>
               </View>
               {formData.photos && formData.photos.length > 0 ? (
                 <View className="flex-row flex-wrap gap-3">
@@ -679,14 +673,14 @@ export default function EditOldPhoneProfile() {
             />
           </InfoCard>
           <View className="mt-4">
-            <Button
-              title="Change Prices"
-              icon="edit"
-              variant="primary"
-              size="small"
+            <Pressable
               onPress={() => setPricingModalVisible(true)}
-              accessibilityLabel="Change pricing details"
-            />
+              accessibilityRole="button"
+              className="h-12 flex-row rounded-full items-center justify-center bg-[#EEECFF]"
+            >
+              <Feather name="edit-2" size={17} color="#5B4BFF" />
+              <Text className="ml-2 font-bold text-[#5B4BFF]">Change prices</Text>
+            </Pressable>
           </View>
         </View>
 
@@ -731,19 +725,6 @@ export default function EditOldPhoneProfile() {
               isLast
             />
           </InfoCard>
-        </View>
-
-        <View className="mx-6 mb-8">
-          <Button
-            title={saving ? 'Saving...' : 'Save Changes'}
-            icon={saving ? 'spinner' : 'save'}
-            variant="success"
-            size="small"
-            onPress={handleSave}
-            disabled={saving}
-            accessibilityLabel="Save changes to phone details"
-            style={{ marginTop: 10 }}
-          />
         </View>
 
         <PricingModal

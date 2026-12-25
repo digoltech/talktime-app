@@ -5,8 +5,8 @@ import { Stack, useRouter } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import * as SplashScreen from 'expo-splash-screen';
 import { useState, useEffect, useCallback } from 'react';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
+import { Feather, FontAwesome, Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 
 import { get } from '@/lib/storage';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -80,9 +80,31 @@ const toastConfig = {
 };
 
 export default function RootLayout() {
+  // Icon fonts lack the Latin "BESbswy" glyphs that fontfaceobserver probes by
+  // default on web, which can trigger a 12000ms timeout. Passing a glyph that
+  // exists in each font's cmap lets fontfaceobserver resolve immediately.
   const [fontsLoaded, error] = useFonts({
+    feather: {
+      testString: String.fromCodePoint(0xf100),
+      uri: Feather.font.feather,
+    },
+    FontAwesome: {
+      testString: String.fromCodePoint(0xf000),
+      uri: FontAwesome.font.FontAwesome,
+    },
+    ionicons: {
+      testString: String.fromCodePoint(0xf100),
+      uri: Ionicons.font.ionicons,
+    },
+    material: {
+      testString: String.fromCodePoint(0xeb8d),
+      uri: MaterialIcons.font.material,
+    },
+    'material-community': {
+      testString: String.fromCodePoint(0xf01c9),
+      uri: MaterialCommunityIcons.font['material-community'],
+    },
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-    ...FontAwesome.font,
   });
 
   useEffect(() => {

@@ -1,357 +1,287 @@
-import { useState, useEffect } from 'react';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { View, Text, ScrollView, Image } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import newPhoneService from '@/services/newPhone.service';
+import { circle, dot, ink, muted, rupees, soft } from '@/components/stock/kit';
 
-interface NewPhone {
-  id: number;
-  brand: string;
-  model: string;
-  baseRam: string;
-  baseColor: string;
-  basePrice: number;
-  createdAt: string;
-  updatedAt: string;
-  totalStock: number;
-  baseStorage: string;
-  availability: boolean;
-  basePhoto: string | null;
-  phoneLink: string | null;
-  store: { id: number; name: string };
-  addedBy: { id: number; name: string };
-  discount: {
-    id: number;
-    discountType: string;
-    discountCardType: string | null;
-    discountDuration: string | null;
-    companyDiscount: number;
-    shopDiscount: number;
-  } | null;
-  variants: {
-    id: number;
-    ram: string;
-    storage: string;
-    color: string;
-    price: number;
-    stock: number;
-    stockThreshold: number;
-    isBase: boolean;
-    isActive: boolean;
-    discountId: number | null;
-  }[];
-  spec: {
-    ram: string[];
-    storage: string[];
-    colors: string[];
-    photos: string[];
-    resolution: string | null;
-    screenType: string | null;
-    screenSize: string | null;
-    refreshRate: number | null;
-    os: string | null;
-    osVersion: string | null;
-    battery: string | null;
-    processor: string | null;
-    frontCamera: string | null;
-    rearCamera: string | null;
-    gamingPhone: boolean;
-    companyWarrantyPeriod: string | null;
-    shopWarrantyPeriod: string | null;
-  } | null;
-}
+const card = 'mb-3 rounded-3xl bg-white dark:bg-gray-900';
+const empty = { color: '', price: '', ram: '8GB', stock: '', stockThreshold: '2', storage: '128GB' };
 
 export default function NewPhoneProfile() {
-  const [phone, setPhone] = useState<NewPhone | null>(null);
-  const [loading, setLoading] = useState(true);
-
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken } = useAuth();
+  const [phone, setPhone] = useState<any>(null);
+  const [tab, setTab] = useState('Types');
+  const [sheet, setSheet] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const fetchPhone = async () => {
-      try {
-        setLoading(true);
-        const response = await api.get(`/newPhones/${id}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        setPhone(response.data.newPhone);
-        notifySuccess('Phone Loaded', 'Phone details retrieved successfully');
-      } catch (error: any) {
-        console.error('Phone Fetch Error:', {
-          message: error.message,
-          response: error.response?.data,
-          status: error.response?.status,
-        });
-        notifyError(error, { fallbackMessage: 'Failed to load phone details.', title: 'Error' });
-        if (error.response?.status === 401) {
-          router.push('/auth/login');
-        } else {
-          router.push('/(tabs)/newPhone');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
+  const load = useCallback(() => {
+    newPhoneService
+      .getById<any>(String(id), { accessToken })
+      .then(res => setPhone(res.data.newPhone))
+      .catch(error => notifyError(error, { fallbackMessage: 'Could not load the phone' }));
+  }, [accessToken, id]);
+  useFocusEffect(load);
 
-    if (accessToken && id) {
-      fetchPhone();
-    } else {
-      notifyError('Please log in to view phone details.', { title: 'Authentication Error' });
-      router.push('/auth/login');
+  const addType = async () => {
+    if (!form.color.trim() || !(Number(form.price) > 0) || form.stock === '') {
+      return notifyError('Enter colour, price and quantity');
     }
-  }, [accessToken, id, router]);
+    const color = form.color.trim();
+    const same = (v: any) =>
+      v.ram === form.ram && v.storage === form.storage && v.color.toLowerCase() === color.toLowerCase();
+    // The database allows one variant per RAM + storage + colour
+    if (phone.variants.some(same)) return notifyError('This type already exists on this phone');
+    setSaving(true);
+    try {
+      // Send existing types unchanged, plus the new one (same shape as the Edit screen)
+      const existing = phone.variants.map((v: any) => ({
+        color: v.color,
+        discountId: v.discountId ?? null,
+        id: v.id,
+        isActive: v.isActive,
+        isBase: v.isBase,
+        price: Number(v.price),
+        ram: v.ram,
+        stock: Number(v.stock),
+        stockThreshold: Number(v.stockThreshold),
+        storage: v.storage,
+      }));
+      const added = {
+        ...form,
+        color,
+        isActive: true,
+        isBase: false,
+        price: Number(form.price),
+        stock: Number(form.stock),
+        stockThreshold: Number(form.stockThreshold || 0),
+      };
+      await newPhoneService.updateById(String(id), { variants: [...existing, added] }, undefined, { accessToken });
+      const saved = await newPhoneService.getById<any>(String(id), { accessToken });
+      setPhone(saved.data.newPhone);
+      if (!saved.data.newPhone.variants?.some(same)) {
+        return notifyError('The server did not save this type');
+      }
+      notifySuccess('Type added', `${form.ram}/${form.storage} · ${form.color}`);
+      setSheet(false);
+      setForm(empty);
+      setTab('Types');
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Could not add the type' });
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  if (loading) return <DetailSkeleton />;
-
-  if (!phone) {
-    return null;
+  if (!phone || String(phone.id) !== String(id)) {
+    return <Text className={`p-10 text-center ${muted}`}>Loading…</Text>;
   }
 
+  const variants: any[] = (phone.variants ?? []).filter((v: any) => v.isActive !== false);
+  const units = variants.reduce((t, v) => t + Number(v.stock || 0), 0);
+  const date = (v?: string) => (v ? new Date(v).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : '');
+  // Only what the NewPhone table holds
+  const details = [
+    ['Brand', phone.brand],
+    ['Model', phone.model],
+    ['Base type', [`${phone.baseRam}/${phone.baseStorage}`, phone.baseColor].join(' · ')],
+    ['Base price', rupees(phone.basePrice)],
+    ['Total stock', String(phone.totalStock ?? units)],
+    ['Availability', phone.availability === false ? 'Not available' : 'Available'],
+    ['Store', phone.store?.name],
+    ['Added by', phone.addedBy?.name],
+    ['Added on', date(phone.createdAt)],
+    ['Updated on', date(phone.updatedAt)],
+    ['Phone link', phone.phoneLink],
+  ].map(([k, v]) => [k, v || 'Not added']);
+  const offer = Number(phone.discount?.shopDiscount || 0) + Number(phone.discount?.companyDiscount || 0);
+
   return (
-    <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900">
-      <SafeAreaView className="flex-1">
-        {/* Header Section */}
-        <View className="relative px-6 pt-6 pb-8">
-          <View className="items-center mb-6">
-            {phone.basePhoto ? (
-              <Image
-                source={{ uri: phone.basePhoto }}
-                className="w-40 h-44 rounded-2xl border-4 border-white dark:border-gray-800 shadow-lg"
-              />
-            ) : (
-              <View className="w-40 h-40 rounded-2xl bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900 dark:to-purple-900 items-center justify-center border-4 border-white dark:border-gray-800 shadow-lg">
-                <FontAwesome name="mobile" size={64} color="#8b5cf6" />
-                <Text className="text-sm text-gray-600 dark:text-gray-300 mt-2">No Image</Text>
-              </View>
-            )}
-            <Text className="text-3xl font-bold text-gray-900 dark:text-white mt-6">
-              {phone.brand} {phone.model}
-            </Text>
-            <Text className="text-lg font-bold text-gray-600 dark:text-gray-300 mt-2">
-              Available at Store :{phone.store.name} (ID: {phone.store.id})
-            </Text>
-            <View
-              className={`mt-4 px-4 py-2 rounded-full ${
-                phone.availability ? 'bg-green-100 dark:bg-green-900' : 'bg-red-100 dark:bg-red-900'
-              }`}
-            >
-              <Text
-                className={`text-sm font-medium ${
-                  phone.availability ? 'text-green-800 dark:text-green-200' : 'text-red-800 dark:text-red-200'
-                }`}
-              >
-                {phone.availability ? 'Available' : 'Unavailable'}
-              </Text>
-            </View>
-          </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <View className="flex-row justify-between mb-3">
+          <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={soft} className={circle}>
+            <Feather name="chevron-left" size={22} color="#15121F" />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Edit phone"
+            onPress={() => router.push(`/(tabs)/newPhone/EditNewPhone?id=${id}`)}
+            style={soft}
+            className={circle}
+          >
+            <Feather name="edit-2" size={19} color="#5B4BFF" />
+          </Pressable>
         </View>
-
-        {/* Basic Information Section */}
-        <View className="mx-6 mb-8">
-          <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-4 px-2 tracking-wider uppercase">
-            Basic Information
-          </Text>
-          <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800">
-            <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-              <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Base Configuration</Text>
-              <Text className="text-lg font-semibold text-gray-900 dark:text-white">
-                {phone.baseRam} RAM • {phone.baseStorage} Storage
+        <View className="flex-row items-center mb-4">
+          <View
+            style={soft}
+            className="w-24 h-28 mr-4 rounded-3xl items-center justify-center bg-white dark:bg-gray-900"
+          >
+            <Image
+              source={require('@/assets/images/phone-placeholder.png')}
+              style={{ height: 88, width: 80 }}
+              resizeMode="contain"
+            />
+          </View>
+          <View className="flex-1">
+            <Text className={`text-[13px] ${muted}`}>{phone.brand}</Text>
+            <Text className={`text-2xl font-extrabold ${ink}`}>{phone.model}</Text>
+            <View className="flex-row mt-1">
+              <Text className="mr-2 px-2 py-1 rounded-full text-xs font-bold text-[#1E8E4A] bg-[#E8F5EC]">
+                ● {units} in stock
               </Text>
-              <Text className="text-base text-gray-600 dark:text-gray-300 mt-1">{phone.baseColor}</Text>
-            </View>
-            <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-              <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Base Price</Text>
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white">₹{phone.basePrice.toFixed(2)}</Text>
-            </View>
-            <View className="px-6 py-6">
-              <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Total All Variant Stock</Text>
-              <View className="flex-row items-center">
-                <Text
-                  className={`text-lg font-semibold ${
-                    phone.totalStock < 5 ? 'text-red-500' : 'text-gray-900 dark:text-white'
-                  }`}
-                >
-                  {phone.totalStock} units
+              {offer > 0 && (
+                <Text className="px-2 py-1 rounded-full text-xs font-bold text-[#5B4BFF] bg-[#EEECFF]">
+                  Offer {rupees(offer)}
                 </Text>
-                {phone.totalStock < 5 && (
-                  <View className="ml-3 bg-red-100 dark:bg-red-900 px-2 py-1 rounded-full">
-                    <Text className="text-xs font-medium text-red-800 dark:text-red-200">Low Stock</Text>
-                  </View>
-                )}
-              </View>
+              )}
             </View>
           </View>
         </View>
 
-        {/* Specifications Section */}
-        {phone.spec && (
-          <View className="mx-6 mb-8">
-            <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-4 px-2 tracking-wider uppercase">
-              Specifications
+        <View className="flex-row justify-between">
+          {['Types', 'Details', 'Offers'].map(t => (
+            <Pressable
+              key={t}
+              onPress={() => setTab(t)}
+              className={`w-[32%] h-10 rounded-full items-center justify-center ${tab === t ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`}
+            >
+              <Text className={`text-[13px] font-bold ${tab === t ? 'text-white' : ink}`}>{t}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View className="flex-row justify-between items-center my-3">
+          <Text className={`text-xl font-extrabold ${ink}`}>{tab}</Text>
+          {tab === 'Types' && (
+            <Text onPress={() => setSheet(true)} className="font-bold text-[#5B4BFF]">
+              + Add type
             </Text>
-            <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800">
-              {phone.spec.ram.length > 0 && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">RAM Options</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">
-                    {phone.spec.ram.join(' • ')}
+          )}
+        </View>
+
+        {tab === 'Types' && (
+          <View style={soft} className={card}>
+            {variants.map(v => (
+              <View key={v.id} className="flex-row items-center p-4">
+                <View className="w-3.5 h-3.5 mr-3 rounded-full" style={{ backgroundColor: dot(v.color) }} />
+                <View className="flex-1">
+                  <Text className={`text-[15px] font-bold ${ink}`}>
+                    {v.ram}/{v.storage} · {v.color}
+                  </Text>
+                  <Text className={`text-[13px] ${muted}`}>
+                    {v.stock <= 0 ? 'Sold out' : v.stock <= v.stockThreshold ? 'Low stock' : 'Available'}
                   </Text>
                 </View>
-              )}
-              {phone.spec.storage.length > 0 && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Storage Options</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">
-                    {phone.spec.storage.join(' • ')}
+                <View className="items-end">
+                  <Text className={`text-[15px] font-bold ${ink}`}>{rupees(v.price)}</Text>
+                  <Text
+                    className={`text-xs font-bold ${v.stock <= 0 ? 'text-[#C62828]' : v.stock <= v.stockThreshold ? 'text-[#B86E00]' : 'text-[#1E8E4A]'}`}
+                  >
+                    {v.stock} left
                   </Text>
                 </View>
-              )}
-              {phone.spec.colors.length > 0 && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Color Options</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">
-                    {phone.spec.colors.join(' • ')}
-                  </Text>
-                </View>
-              )}
-              {phone.spec.resolution && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Resolution</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.resolution}</Text>
-                </View>
-              )}
-              {phone.spec.screenType && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Screen Type</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.screenType}</Text>
-                </View>
-              )}
-              {phone.spec.screenSize && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Screen Size</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.screenSize}</Text>
-                </View>
-              )}
-              {phone.spec.refreshRate && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Refresh Rate (Hz)</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">
-                    {phone.spec.refreshRate} (Hz)
-                  </Text>
-                </View>
-              )}
-              {phone.spec.processor && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Processor</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.processor}</Text>
-                </View>
-              )}
-              {phone.spec.battery && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Battery</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.battery}</Text>
-                </View>
-              )}
-              {phone.spec.rearCamera && (
-                <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Rear Camera</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.rearCamera}</Text>
-                </View>
-              )}
-              {phone.spec.frontCamera && (
-                <View className="px-6 py-6">
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Front Camera</Text>
-                  <Text className="text-base font-medium text-gray-900 dark:text-white">{phone.spec.frontCamera}</Text>
-                </View>
-              )}
-            </View>
+              </View>
+            ))}
           </View>
         )}
+        {tab === 'Offers' ? (
+          <Text className={`p-4 ${card} ${muted}`}>{offer ? `${rupees(offer)} off on this phone` : 'No offers'}</Text>
+        ) : (
+          <View style={soft} className={`px-4 ${card}`}>
+            {details.map(([k, v]) => (
+              <View key={k} className="flex-row justify-between py-3">
+                <Text className={`text-sm ${muted}`}>{k}</Text>
+                <Text className={`flex-1 ml-4 text-right text-sm font-bold ${ink}`}>{v}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
 
-        {/* Variants Section */}
-        {phone.variants.length > 0 && (
-          <View className="mx-6 mb-8">
-            <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-4 px-2 tracking-wider uppercase">
-              Variants ({phone.variants.length})
-            </Text>
-            <View className="space-y-4">
-              {phone.variants.map((variant, index) => (
-                <View
-                  key={variant.id}
-                  className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 my-2"
-                >
-                  <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                    <View className="flex-row items-center justify-between">
-                      <View className="flex-1">
-                        <Text className="text-sm text-gray-500 dark:text-gray-400 mb-1">
-                          Variant {index + 1} {variant.isBase ? '• Base Configuration' : ''}
-                        </Text>
-                        <Text className="text-lg font-semibold text-gray-900 dark:text-white">
-                          {variant.ram} RAM • {variant.storage} Storage
-                        </Text>
-                        <Text className="text-base text-gray-600 dark:text-gray-300 mt-1">{variant.color}</Text>
-                      </View>
-                      {variant.isBase && (
-                        <View className="bg-blue-100 dark:bg-blue-900 px-3 py-1 rounded-full">
-                          <Text className="text-xs font-medium text-blue-800 dark:text-blue-200">Base</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                  <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                    <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Price</Text>
-                    <Text className="text-xl font-bold text-gray-900 dark:text-white">₹{variant.price.toFixed(2)}</Text>
-                  </View>
-                  <View className="px-6 py-6 border-b border-gray-100 dark:border-gray-800">
-                    <Text className="text-sm text-gray-500 dark:text-gray-400 mb-2">Stock Status</Text>
-                    <View className="flex-row items-center">
-                      <Text
-                        className={`text-lg font-semibold ${
-                          variant.stock < variant.stockThreshold ? 'text-red-500' : 'text-gray-900 dark:text-white'
-                        }`}
-                      >
-                        {variant.stock} units
-                      </Text>
-                      {variant.stock < variant.stockThreshold && (
-                        <View className="ml-3 bg-red-100 dark:bg-red-900 px-2 py-1 rounded-full">
-                          <Text className="text-xs font-medium text-red-800 dark:text-red-200">Low Stock</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                      Threshold: {variant.stockThreshold} units
-                    </Text>
-                  </View>
+      <View className="flex-row justify-between px-5 pb-4">
+        <Pressable
+          onPress={() => router.push('/(tabs)/sales/discountRequest/AddDiscountRequest')}
+          className="w-[46%] h-[52px] flex-row rounded-full items-center justify-center bg-[#EEECFF]"
+        >
+          <Feather name="tag" size={17} color="#5B4BFF" />
+          <Text className="ml-2 font-bold text-[#5B4BFF]">Ask discount</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/(tabs)/sales/add')}
+          className="w-[51%] h-[52px] flex-row rounded-full items-center justify-center bg-[#5B4BFF]"
+        >
+          <Feather name="plus" size={19} color="#FFFFFF" />
+          <Text className="ml-1 font-bold text-white">Sell</Text>
+        </Pressable>
+      </View>
+
+      <Modal visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)}>
+        <View className="flex-1 justify-end bg-black/30">
+          <Pressable accessibilityLabel="Close" className="flex-1" onPress={() => setSheet(false)} />
+          <View
+            className="p-5 bg-[#F3F2F8] dark:bg-gray-950"
+            style={{ borderTopLeftRadius: 32, borderTopRightRadius: 32 }}
+          >
+            <View className="self-center w-9 h-1 mb-3 rounded-full bg-gray-300" />
+            <Text className={`mb-3 text-xl font-extrabold ${ink}`}>Add a new type</Text>
+            {(
+              [
+                ['RAM', 'ram', ['6GB', '8GB', '12GB']],
+                ['Storage', 'storage', ['128GB', '256GB', '512GB']],
+              ] as const
+            ).map(([title, key, options]) => (
+              <View key={key} className="mb-3">
+                <Text className={`mb-2 text-[13px] font-semibold ${muted}`}>{title}</Text>
+                <View className="flex-row justify-between">
+                  {options.map(o => (
+                    <Pressable
+                      key={o}
+                      onPress={() => setForm({ ...form, [key]: o })}
+                      className={`w-[32%] h-12 rounded-2xl border-2 items-center justify-center bg-white dark:bg-gray-900 ${form[key] === o ? 'border-[#5B4BFF]' : 'border-transparent'}`}
+                    >
+                      <Text className={`text-sm font-bold ${ink}`}>{o}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))}
+            <View className="flex-row flex-wrap justify-between">
+              {(
+                [
+                  ['Colour', 'color'],
+                  ['Price (₹)', 'price'],
+                  ['How many?', 'stock'],
+                  ['Alert below', 'stockThreshold'],
+                ] as const
+              ).map(([title, key]) => (
+                <View key={key} className="w-[48.5%] mb-3">
+                  <Text className={`mb-1 text-[13px] font-semibold ${muted}`}>{title}</Text>
+                  <TextInput
+                    value={form[key]}
+                    onChangeText={v => setForm({ ...form, [key]: key === 'color' ? v : v.replace(/\D/g, '') })}
+                    keyboardType={key === 'color' ? 'default' : 'numeric'}
+                    className={`h-12 px-3 rounded-2xl bg-white dark:bg-gray-900 ${ink}`}
+                  />
                 </View>
               ))}
             </View>
-          </View>
-        )}
-        <View className="mx-6 mb-8">
-          <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-4 px-2 tracking-wider uppercase">
-            Actions
-          </Text>
-          <View className="space-y-3">
-            <Button
-              title="Edit Phone"
-              icon="edit"
-              variant="primary"
-              size="small"
-              onPress={() => router.push(`/(tabs)/newPhone/EditNewPhone?id=${id}`)}
-              accessibilityLabel={`Edit ${phone.brand} ${phone.model}`}
-              style={{ marginBottom: 10, marginTop: 10 }}
-            />
+            <Pressable
+              disabled={saving}
+              onPress={addType}
+              className="h-[52px] rounded-full items-center justify-center bg-[#5B4BFF]"
+            >
+              <Text className="text-base font-bold text-white">{saving ? 'Saving…' : 'Add type'}</Text>
+            </Pressable>
           </View>
         </View>
-      </SafeAreaView>
-    </ScrollView>
+      </Modal>
+    </SafeAreaView>
   );
 }
