@@ -1,292 +1,260 @@
-import { useRouter } from 'expo-router';
-import { View, Text } from 'react-native';
-import { useState, useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import api from '@/services/discountRequest.service';
-import { ItemList } from '@/components/common/ItemList';
-import { SearchBar } from '@/components/common/SearchBar';
-import { FilterModal } from '@/components/common/FilterModal';
-import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { PaginationControls } from '@/components/common/PaginationControls';
-import { DiscountRequest, DiscountStatus, InventoryType } from '@/types/discountRequest.types';
+import * as Kit from '@/components/home/HomeKit';
+import * as D from '@/components/discountRequest/discountKit';
+import notificationsService from '@/services/crm/notifications.service';
+import { DiscountRequest, DiscountStatus } from '@/types/discountRequest.types';
 import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
-import { useEventCallback } from '../../../../hooks/useEventCallback';
-interface FilterState {
-  search: string;
-  storeId: string;
-  status: DiscountStatus | '';
-  [key: string]: string | null;
-  inventoryType: InventoryType | '';
+type StatusTab = 'all' | 'done' | 'waiting';
+type SubFilter = 'all' | 'mine' | 'today' | 'week';
+
+interface DiscountListItem extends DiscountRequest {
+  modifiedPrice?: number | null;
 }
 
-const filterConfig = [
-  {
-    key: 'inventoryType',
-    label: 'Inventory Type',
-    options: [
-      { label: 'New Phone', value: InventoryType.NEW_PHONE },
-      { label: 'Old Phone', value: InventoryType.OLD_PHONE },
-      { label: 'Other Inventory', value: InventoryType.OTHER_INVENTORY },
-    ],
-    type: 'select' as const,
-  },
-  {
-    key: 'status',
-    label: 'Status',
-    options: [
-      { label: 'Pending', value: DiscountStatus.PENDING },
-      { label: 'Approved', value: DiscountStatus.APPROVED },
-      { label: 'Rejected', value: DiscountStatus.REJECTED },
-      { label: 'Modified', value: DiscountStatus.MODIFIED },
-    ],
-    type: 'select' as const,
-  },
-  { key: 'storeId', label: 'Store ID', type: 'text' as const },
-];
-
 export default function DiscountRequestIndex() {
-  const [discountRequests, setDiscountRequests] = useState<DiscountRequest[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [filters, setFilters] = useState<FilterState>({
-    inventoryType: '',
-    search: '',
-    status: '',
-    storeId: '',
-  });
-  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const router = useRouter();
+  const { accessToken, userId } = useAuth();
+  const { baseHref } = useDiscountRequestRouteBase();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const router = useRouter();
-  const { accessToken } = useAuth();
-  const { baseHref } = useDiscountRequestRouteBase();
-  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
-    onDebouncedChange: value => {
-      setFilters(prev => ({ ...prev, search: value }));
-      setPage(1);
-    },
-  });
 
-  const fetchDiscountRequests = async () => {
-    setLoading(true);
+  const [requests, setRequests] = useState<DiscountListItem[]>([]);
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const [storeName, setStoreName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusTab, setStatusTab] = useState<StatusTab>('waiting');
+  const [subFilter, setSubFilter] = useState<SubFilter>('all');
+
+  const loadDiscounts = useCallback(async () => {
+    if (!accessToken) return;
+    setErrorMessage(null);
+    const get: Kit.Get = async (url, params) =>
+      (await notificationsService.get<any>(url, { params }, { accessToken })).data;
+
     try {
-      const response = await api.get('/discountRequests', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        params: {
-          inventoryType: filters.inventoryType || null,
-          limit: 15,
-          page,
-          search: filters.search || null,
-          status: filters.status || null,
-          storeId: filters.storeId || null,
-        },
-      });
-      setDiscountRequests(response.data.discountRequests);
-      setTotalPages(response.data.totalPages);
-    } catch (error: any) {
-      if (error.response?.status === 404) {
-        notifyError('No discount requests found with the given filters', { title: 'Not Found' });
+      const [drResult, newRes, oldRes, otherRes] = await Promise.allSettled([
+        Kit.getAll(get, '/discountRequests', 'discountRequests'),
+        Kit.getAll(get, '/newPhones', 'newPhones'),
+        Kit.getAll(get, '/oldPhones', 'oldPhones'),
+        Kit.getAll(get, '/otherInventory', 'otherInventories'),
+      ]);
+
+      if (drResult.status === 'fulfilled') {
+        const items = drResult.value.items as DiscountListItem[];
+        setRequests(items);
+        if (items[0]?.store?.name) {
+          setStoreName(items[0].store.name);
+        }
       } else {
-        notifyError(error, { title: 'Failed to load discount requests' });
+        setErrorMessage('Could not load discount requests. Pull to retry.');
+        notifyError(drResult.reason, { title: 'Failed to load discounts' });
       }
+
+      const nameMap: Record<string, string> = {};
+      if (newRes.status === 'fulfilled') {
+        newRes.value.items.forEach(p => {
+          nameMap[`NEW_PHONE:${p.id}`] = p.model || p.name || '';
+        });
+      }
+      if (oldRes.status === 'fulfilled') {
+        oldRes.value.items.forEach(p => {
+          nameMap[`OLD_PHONE:${p.id}`] = [p.brand, p.model].filter(Boolean).join(' ');
+        });
+      }
+      if (otherRes.status === 'fulfilled') {
+        otherRes.value.items.forEach(p => {
+          nameMap[`OTHER_INVENTORY:${p.id}`] = p.name || p.model || '';
+        });
+      }
+      setProductNames(nameMap);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, [accessToken]);
 
-  const fetchDiscountRequestsEvent = useEventCallback((...args: Parameters<typeof fetchDiscountRequests>) =>
-    fetchDiscountRequests(...args),
+  useFocusEffect(
+    useCallback(() => {
+      void loadDiscounts();
+    }, [loadDiscounts]),
   );
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      if (accessToken) {
-        fetchDiscountRequestsEvent();
-      }
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void loadDiscounts();
+  }, [loadDiscounts]);
+
+  const waitingCount = useMemo(
+    () => requests.filter(r => String(r.status).toUpperCase() === DiscountStatus.PENDING).length,
+    [requests],
+  );
+
+  const visibleRequests = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfWeek = Kit.daysAgo(6);
+
+    return requests.filter(item => {
+      const status = String(item.status).toUpperCase();
+      if (statusTab === 'waiting' && status !== DiscountStatus.PENDING) return false;
+      if (statusTab === 'done' && status === DiscountStatus.PENDING) return false;
+
+      const created = item.createdAt ? new Date(item.createdAt) : null;
+      if (subFilter === 'today' && (!created || created < startOfToday)) return false;
+      if (subFilter === 'week' && (!created || created < startOfWeek)) return false;
+      if (subFilter === 'mine' && userId && Number(item.employee?.id) !== Number(userId)) return false;
+
+      return true;
     });
-  }, [accessToken, page, filters, fetchDiscountRequestsEvent]);
-
-  const handleFilterChange = (key: keyof FilterState, value: string) => {
-    if (key === 'search') {
-      if (!value) {
-        resetSearch();
-        return;
-      }
-      handleSearchInput(value);
-      return;
-    }
-
-    setFilters(prev => ({ ...prev, [key]: value }));
-    setPage(1);
-  };
-
-  const clearFilters = () => {
-    setFilters({
-      inventoryType: '',
-      search: '',
-      status: '',
-      storeId: '',
-    });
-    resetSearch();
-    setPage(1);
-    setFilterModalVisible(false);
-  };
-
-  const renderDiscountRequestItem = (item: DiscountRequest) => {
-    const discountAmount = item.originalPrice - item.requestedPrice;
-    const discountPercent = item.originalPrice ? ((discountAmount / item.originalPrice) * 100).toFixed(1) : '0';
-
-    const statusColor =
-      item.status === DiscountStatus.APPROVED
-        ? 'text-emerald-600 dark:text-emerald-400'
-        : item.status === DiscountStatus.REJECTED
-          ? 'text-red-600 dark:text-red-400'
-          : item.status === DiscountStatus.MODIFIED
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-blue-600 dark:text-blue-400';
-
-    return (
-      <View className={`rounded-2xl px-2 py-2`}>
-        {/* Header Row */}
-        <View className="flex-column justify-between items-center mb-2">
-          <Text className="text-base font-bold text-gray-900 dark:text-white">Request #{item.id}</Text>
-          <Text className="text-xs text-gray-500 dark:text-gray-400">
-            {new Date(item.createdAt).toLocaleDateString('en-US', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}
-          </Text>
-        </View>
-
-        {/* Inventory + Customer */}
-        <View className="flex-row justify-between items-center mb-2">
-          <View className="flex-1">
-            <Text className="text-sm text-gray-700 dark:text-gray-300 font-medium capitalize">
-              {item.inventoryType.replace('_', ' ')}
-            </Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400">ID: {item.inventoryId}</Text>
-          </View>
-          <View className="flex-1 items-end">
-            <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {item.customerName || 'Not provided'}
-            </Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400">Customer</Text>
-          </View>
-        </View>
-
-        {/* Pricing */}
-        <View className="flex-row justify-between items-center bg-gray-50 dark:bg-gray-800/60 rounded-lg px-3 py-2 mb-2">
-          <View>
-            <Text className="text-xs text-gray-500 dark:text-gray-400">Original</Text>
-            <Text className="text-sm line-through text-gray-500 dark:text-gray-400">
-              ₹{item.originalPrice.toLocaleString()}
-            </Text>
-          </View>
-          <View className="items-center">
-            <Text className="text-xs text-gray-500 dark:text-gray-400">Discount</Text>
-            <Text className="text-sm font-semibold text-red-600 dark:text-red-400">
-              -{discountPercent}% (₹{discountAmount.toLocaleString()})
-            </Text>
-          </View>
-          <View className="items-end">
-            <Text className="text-xs text-gray-500 dark:text-gray-400">Requested</Text>
-            <Text className="text-base font-bold text-blue-600 dark:text-blue-400">
-              ₹{item.requestedPrice.toLocaleString()}
-            </Text>
-          </View>
-        </View>
-
-        {/* Footer Row */}
-        <View className="flex-row justify-between items-center mt-1 pt-2 border-t border-gray-100 dark:border-gray-800">
-          <View className="flex-row items-center">
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mr-1">Store:</Text>
-            <Text className="text-sm font-medium text-gray-800 dark:text-gray-200">{item.store?.name || '—'}</Text>
-          </View>
-          <Text className={`text-sm font-semibold ${statusColor}`}>
-            {item.status.charAt(0).toUpperCase() + item.status.slice(1).toLowerCase()}
-          </Text>
-        </View>
-      </View>
-    );
-  };
+  }, [requests, statusTab, subFilter, userId]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ItemList
-        data={discountRequests}
-        renderItemContent={renderDiscountRequestItem}
-        keyExtractor={item => item.id.toString()}
-        emptyMessage={
-          filters.search || filters.inventoryType || filters.status || filters.storeId
-            ? 'No discount requests found matching your criteria'
-            : 'No discount requests found'
-        }
-        header={
-          <>
-            <Button
-              title="Add Discount Request"
-              icon="plus"
-              onPress={() => router.push(`${baseHref}/AddDiscountRequest` as any)}
-              variant="primary"
-              size="small"
-              style={{ marginBottom: 16, marginHorizontal: 8, paddingHorizontal: 10 }}
-            />
-            <SearchBar
-              search={searchInput}
-              onSearchChange={text => handleFilterChange('search', text)}
-              placeholder="Search by customer name..."
-              isDark={isDark}
-            />
-            <Button
-              title="Filters"
-              icon="filter"
-              variant="secondary"
-              size="small"
-              onPress={() => setFilterModalVisible(true)}
-              style={{ marginBottom: 24, marginHorizontal: 24 }}
-            />
-            <ActiveFilters
-              filters={filters}
-              clearFilters={clearFilters}
-              isDark={isDark}
-              filterDisplay={{
-                inventoryType: value => value || 'All Types',
-                status: value => value || 'All Statuses',
-                storeId: value => value || 'All Stores',
-              }}
-              onFilterRemove={key => handleFilterChange(key, '')}
-            />
-          </>
-        }
-        footer={<PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />}
-        refreshing={loading}
-        onRefresh={fetchDiscountRequests}
-        isDark={isDark}
-        onItemPress={item => router.push(`${baseHref}/DiscountRequestProfile?id=${item.id}` as any)}
-      />
-      <FilterModal
-        visible={filterModalVisible}
-        filters={{
-          inventoryType: filters.inventoryType || '',
-          search: filters.search || '',
-          status: filters.status || '',
-          storeId: filters.storeId || '',
-        }}
-        filterConfig={filterConfig}
-        handleFilterChange={handleFilterChange}
-        setFilterModalVisible={setFilterModalVisible}
-        clearFilters={clearFilters}
-        isDark={isDark}
-      />
+    <SafeAreaView edges={['top']} className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 28 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5B4BFF" />}
+      >
+        {/* Header */}
+        <View className="flex-row items-end justify-between px-4 pb-3 pt-3">
+          <View className="flex-1 pr-3">
+            <Text className={`text-[13px] font-medium ${D.muted}`}>{storeName || 'My store'}</Text>
+            <Text className={`mt-0.5 text-[30px] font-extrabold leading-[34px] tracking-tight ${D.ink}`}>
+              Discounts
+            </Text>
+          </View>
+          <Pressable
+            accessibilityLabel="Ask discount"
+            accessibilityRole="button"
+            onPress={() => router.push(`${baseHref}/AddDiscountRequest` as any)}
+            style={D.soft}
+            className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-gray-900"
+          >
+            <Feather name="plus" size={22} color="#5B4BFF" />
+          </Pressable>
+        </View>
+
+        {/* Row 1 Status Pills */}
+        <View className="flex-row gap-2.5 px-4 pb-3">
+          <D.DiscountPillChip
+            active={statusTab === 'waiting'}
+            equal
+            label={waitingCount > 0 ? `Waiting  ${waitingCount}` : 'Waiting'}
+            onPress={() => setStatusTab('waiting')}
+          />
+          <D.DiscountPillChip active={statusTab === 'done'} equal label="Done" onPress={() => setStatusTab('done')} />
+          <D.DiscountPillChip active={statusTab === 'all'} equal label="All" onPress={() => setStatusTab('all')} />
+        </View>
+
+        {/* Row 2 Secondary Filter Pills */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: 16 }}
+        >
+          <D.DiscountPillChip
+            active={subFilter === 'today'}
+            label="Today"
+            onPress={() => setSubFilter(prev => (prev === 'today' ? 'all' : 'today'))}
+          />
+          <D.DiscountPillChip
+            active={subFilter === 'week'}
+            label="This week"
+            onPress={() => setSubFilter(prev => (prev === 'week' ? 'all' : 'week'))}
+          />
+          <D.DiscountPillChip
+            active={subFilter === 'mine'}
+            label="My requests"
+            onPress={() => setSubFilter(prev => (prev === 'mine' ? 'all' : 'mine'))}
+          />
+        </ScrollView>
+
+        {/* List Card */}
+        {loading && !refreshing ? (
+          <View
+            style={D.soft}
+            className="mx-4 items-center justify-center rounded-[24px] bg-white py-14 dark:bg-gray-900"
+          >
+            <ActivityIndicator size="small" color="#5B4BFF" />
+            <Text className={`mt-3 text-[13px] ${D.muted}`}>Loading discounts...</Text>
+          </View>
+        ) : errorMessage ? (
+          <View
+            style={D.soft}
+            className="mx-4 items-center justify-center rounded-[24px] bg-white px-6 py-12 dark:bg-gray-900"
+          >
+            <Text className={`text-center text-[14px] ${D.muted}`}>{errorMessage}</Text>
+            <Pressable
+              onPress={() => void loadDiscounts()}
+              className="mt-4 h-10 items-center justify-center rounded-full bg-[#5B4BFF] px-5"
+            >
+              <Text className="text-[13px] font-bold text-white">Retry</Text>
+            </Pressable>
+          </View>
+        ) : visibleRequests.length === 0 ? (
+          <View
+            style={D.soft}
+            className="mx-4 items-center justify-center rounded-[24px] bg-white px-6 py-14 dark:bg-gray-900"
+          >
+            <View className="mb-3 h-12 w-12 items-center justify-center rounded-full bg-[#ECE9FF] dark:bg-violet-950/60">
+              <Feather name="tag" size={20} color="#5B4BFF" />
+            </View>
+            <Text className={`text-[15px] font-bold ${D.ink}`}>No discount requests</Text>
+            <Text className={`mt-1 text-center text-[13px] ${D.muted}`}>
+              Tap + to ask a manager for a price discount.
+            </Text>
+          </View>
+        ) : (
+          <View style={D.soft} className="mx-4 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {visibleRequests.map((item, idx) => {
+              const firstName = item.customerName?.split(' ')[0] || item.employee?.name?.split(' ')[0] || 'Customer';
+              const product = productNames[`${item.inventoryType}:${item.inventoryId}`] || `#${item.inventoryId}`;
+              const badge = D.getDiscountStatusBadge(item.status, item.modifiedPrice);
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => router.push(`${baseHref}/DiscountRequestProfile?id=${item.id}` as any)}
+                  className={`flex-row items-center px-4 py-3.5 active:bg-[#F7F6FC] dark:active:bg-gray-800 ${
+                    idx > 0 ? D.line : ''
+                  }`}
+                >
+                  <View className="h-11 w-11 items-center justify-center rounded-full bg-[#ECE9FF] dark:bg-violet-950/60">
+                    <Feather name="tag" size={18} color="#5B4BFF" />
+                  </View>
+                  <View className="ml-3 mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-bold ${D.ink}`}>
+                      {firstName} · {product}
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-0.5 text-[13px] ${D.muted}`}>
+                      {D.rupees(item.originalPrice)} → {D.rupees(item.requestedPrice)}
+                    </Text>
+                  </View>
+                  <View className="flex-row items-center">
+                    <D.DiscountStatusPill label={badge.label} tone={badge.tone} />
+                    <Feather
+                      name="chevron-right"
+                      size={18}
+                      color={isDark ? '#6B7280' : '#B8B5C6'}
+                      style={{ marginLeft: 8 }}
+                    />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
