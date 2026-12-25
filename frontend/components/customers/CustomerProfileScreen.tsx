@@ -1,8 +1,8 @@
 import { useColorScheme } from 'nativewind';
-import { Feather, Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   ActivityIndicator,
   Image,
@@ -72,8 +72,10 @@ interface IdentityWithImages {
 
 const getSaleTitle = (sale: EnrichedSale) => {
   const model = sale.inventory?.newPhone ?? sale.inventory;
-  const label = [model?.model ?? model?.name].filter(Boolean).join(' ');
+  const label = [model?.model ?? model?.name].filter(Boolean).join(' ').trim();
   if (label) return label;
+  if (sale.inventoryType === 'OLD_PHONE') return 'Old phone';
+  if (sale.inventoryType === 'NEW_PHONE' || sale.inventoryType === 'PHONE_VARIANT') return 'New phone';
   return `Bill #${sale.id}`;
 };
 
@@ -126,9 +128,8 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
   const loadAll = useCallback(async () => {
     if (!accessToken || !customerId) return;
     try {
-      const [custRes, salesRes, oldPhonesRes, activitiesRes] = await Promise.allSettled([
+      const [custRes, oldPhonesRes, activitiesRes] = await Promise.allSettled([
         customersService.getById<any>(customerId, { accessToken }),
-        salesService.get<any>('/sales', { params: { customerId: Number(customerId), limit: 100 } }, { accessToken }),
         oldPhoneService.list<any>({ limit: 100 }, { accessToken }),
         activitiesService.byCustomer<any>(customerId, { limit: 50 }, { accessToken }),
       ]);
@@ -136,8 +137,27 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
       if (custRes.status === 'fulfilled') {
         const data = (custRes.value?.data?.data ?? custRes.value?.data?.customer ?? null) as CustomerDetails | null;
         setCustomer(data);
-        if (salesRes.status !== 'fulfilled' && Array.isArray(data?.sales)) {
-          setSales(data.sales);
+
+        const baseSales = Array.isArray(data?.sales) ? data.sales : [];
+        if (baseSales.length > 0) {
+          const detailResults = await Promise.allSettled(
+            baseSales.map(s => salesService.get<any>(`/sales/${s.id}`, {}, { accessToken })),
+          );
+          const enriched: EnrichedSale[] = [];
+          baseSales.forEach((baseSale, idx) => {
+            const detail = detailResults[idx];
+            if (detail.status === 'fulfilled') {
+              const full = detail.value?.data?.sale ?? detail.value?.data?.data ?? baseSale;
+              if (String(full?.status || '').toUpperCase() !== 'CANCELLED') {
+                enriched.push(full);
+              }
+            } else {
+              enriched.push(baseSale);
+            }
+          });
+          setSales(enriched.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
+        } else {
+          setSales([]);
         }
       } else {
         const err = custRes.reason as any;
@@ -148,11 +168,6 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
           router.push(routeBase as any);
         }
         return;
-      }
-
-      if (salesRes.status === 'fulfilled') {
-        const list = (salesRes.value?.data?.data ?? salesRes.value?.data?.sales ?? []) as EnrichedSale[];
-        setSales(list.filter(s => String(s.status || '').toUpperCase() !== 'CANCELLED'));
       }
 
       if (oldPhonesRes.status === 'fulfilled') {
@@ -307,13 +322,15 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
         {/* Top bar */}
         <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
           <C.CustomerCircleButton icon="chevron-left" isDark={isDark} label="Back" onPress={() => router.back()} />
-          <C.CustomerCircleButton
-            color="#5B4BFF"
-            icon="edit-2"
-            isDark={isDark}
-            label="Edit customer"
+          <Pressable
+            accessibilityLabel="Edit customer"
+            accessibilityRole="button"
             onPress={() => router.push(`${routeBase}/EditCustomer?id=${customer.id}` as any)}
-          />
+            style={C.soft}
+            className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-gray-900"
+          >
+            <MaterialCommunityIcons name="pencil-outline" size={20} color="#5B4BFF" />
+          </Pressable>
         </View>
 
         {/* Centered Hero */}

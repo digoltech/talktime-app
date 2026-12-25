@@ -8,13 +8,14 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInp
 import type { Customer } from '@/types/customer.types';
 
 import { useAuth } from '@/context/AuthContext';
-import salesService from '@/services/sales.service';
+import * as Kit from '@/components/home/HomeKit';
 import { notifyError, notifyInfo } from '@/lib/toast';
 import * as C from '@/components/customers/customerKit';
 import customersService from '@/services/crm/customers.service';
 import followUpsService from '@/services/crm/followUps.service';
 import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
+import notificationsService from '@/services/crm/notifications.service';
 
 type QuickFilter = 'all' | 'bought' | 'follow-up' | 'leads';
 
@@ -122,16 +123,19 @@ export function CustomersListScreen({ routeBase }: { routeBase: string }) {
 
   const loadAuxData = useCallback(async () => {
     if (!accessToken) return;
+    const get: Kit.Get = async (url, params) =>
+      (await notificationsService.get<any>(url, { params }, { accessToken })).data;
+
     const [salesRes, followUpsRes] = await Promise.allSettled([
-      salesService.get<any>('/sales', { params: { limit: 100, page: 1 } }, { accessToken }),
+      Kit.getAll(get, '/sales', 'sales'),
       followUpsService.today<any>({ accessToken }),
     ]);
 
     if (salesRes.status === 'fulfilled') {
-      const salesList = (salesRes.value?.data?.data ?? salesRes.value?.data?.sales ?? []) as any[];
+      const salesList = salesRes.value.items;
       const nextMap = new Map<number, SpendSummary>();
       salesList.forEach(sale => {
-        const cid = Number(sale?.customerId ?? sale?.customer?.id);
+        const cid = Number(sale?.customer?.id ?? sale?.customerId);
         if (!cid || String(sale?.status || '').toUpperCase() === 'CANCELLED') return;
         const amount = Number(sale?.totalPrice || 0);
         const existing = nextMap.get(cid);
