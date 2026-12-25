@@ -17,15 +17,13 @@ import {
 } from 'react-native';
 
 import type { Customer } from '@/types/customer.types';
-import type { SaleLineItem } from '@/types/sale.types';
 
 import { useAuth } from '@/context/AuthContext';
+import salesService from '@/services/sales.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import * as D from '@/components/discountRequest/discountKit';
 import customersService from '@/services/crm/customers.service';
-import { InventoryType as SaleInvType } from '@/types/sale.types';
 import discountRequestService from '@/services/discountRequest.service';
-import { InventorySelector } from '@/components/sale/InventorySelector';
 import { DiscountRequestDetails, InventoryType } from '@/types/discountRequest.types';
 import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
 
@@ -34,8 +32,27 @@ const REASONS = ['Old customer', 'Other shop cheaper', 'Buying 2+', 'Other'] as 
 const INVENTORY_TYPES = [
   { label: 'New Phone', value: InventoryType.NEW_PHONE },
   { label: 'Old Phone', value: InventoryType.OLD_PHONE },
-  { label: 'Other', value: InventoryType.OTHER_INVENTORY },
 ];
+
+interface PickerInventoryItem {
+  id: number;
+  ram?: string;
+  name?: string;
+  brand?: string;
+  model?: string;
+  color?: string;
+  price?: number;
+  stock?: number;
+  storage?: string;
+  storeId?: number;
+  basePrice?: number;
+  storeName?: string;
+  totalStock?: number;
+  purchaseStatus?: string;
+  finalPurchasePrice?: number;
+  store?: { id?: number; name?: string };
+  variants?: { id: number; ram?: string; storage?: string; color?: string; price?: number; stock?: number }[];
+}
 
 export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
   const router = useRouter();
@@ -66,6 +83,9 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
   const [note, setNote] = useState('');
 
   const [inventoryModal, setInventoryModal] = useState(false);
+  const [inventoryItems, setInventoryItems] = useState<PickerInventoryItem[]>([]);
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [loadingInventory, setLoadingInventory] = useState(false);
   const [customerModal, setCustomerModal] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerSearch, setCustomerSearch] = useState('');
@@ -146,27 +166,95 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
     return () => clearTimeout(timer);
   }, [accessToken, customerModal, customerSearch]);
 
-  const handleInventorySelect = (items: Omit<SaleLineItem, 'quantity'>[]) => {
-    const selected = items[0];
-    if (!selected) return;
+  useEffect(() => {
+    if (!inventoryModal || !accessToken) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        setLoadingInventory(true);
+        const isOld = inventoryType === InventoryType.OLD_PHONE;
+        const endpoint = isOld ? '/oldPhones' : '/newPhones';
+        const params = {
+          limit: 30,
+          page: 1,
+          ...(inventorySearch.trim() ? { search: inventorySearch.trim() } : {}),
+        };
+        const res = await salesService.get<any>(endpoint, { params }, { accessToken });
+        if (!active) return;
 
-    const mappedType = selected.type === SaleInvType.OLD_PHONE ? InventoryType.OLD_PHONE : InventoryType.NEW_PHONE;
+        const body = res.data;
+        let items: PickerInventoryItem[] = [];
+        if (Array.isArray(body)) items = body;
+        else if (body?.oldPhones) items = body.oldPhones;
+        else if (body?.newPhones) items = body.newPhones;
+        else if (body?.data) items = body.data;
+        else if (body?.results) items = body.results;
+        else if (body?.items) items = body.items;
 
-    setInventoryType(mappedType);
+        setInventoryItems(items);
+      } catch {
+        if (active) setInventoryItems([]);
+      } finally {
+        if (active) setLoadingInventory(false);
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [accessToken, inventoryModal, inventorySearch, inventoryType]);
+
+  const handleInventorySelect = (selected: PickerInventoryItem) => {
+    const firstVariant = selected.variants?.[0];
+    setInventoryType(inventoryType === InventoryType.OLD_PHONE ? InventoryType.OLD_PHONE : InventoryType.NEW_PHONE);
     setInventoryId(String(selected.id));
-    setPhoneVariantId(selected.phoneVariantId ? String(selected.phoneVariantId) : '');
-    setStoreId(selected.storeId ? String(selected.storeId) : storeId);
+    setPhoneVariantId(firstVariant?.id ? String(firstVariant.id) : '');
+    const nextStoreId = selected.store?.id ?? selected.storeId;
+    setStoreId(nextStoreId ? String(nextStoreId) : storeId);
 
-    const price = Number(selected.unitSalePrice ?? selected.unitFinalPurchasePrice ?? 0);
+    const price = Number(
+      inventoryType === InventoryType.OLD_PHONE
+        ? (selected.finalPurchasePrice ?? 0)
+        : (firstVariant?.price ?? selected.basePrice ?? selected.price ?? 0),
+    );
     setOriginalPrice(price > 0 ? String(price) : '');
-    if (!requestedPrice && price > 0) {
+    if (price > 0 && (!requestedPrice || Number(requestedPrice) >= price)) {
       setRequestedPrice(String(Math.max(1, price - 1000)));
     }
 
-    const title = selected.name || `Item #${selected.id}`;
+    const title =
+      `${selected.brand || ''} ${selected.model || ''}`.replace(/\s+/g, ' ').trim() ||
+      selected.name ||
+      `Item #${selected.id}`;
+    const specs = [
+      firstVariant?.ram || selected.ram,
+      firstVariant?.storage || selected.storage,
+      firstVariant?.color || selected.color,
+    ]
+      .filter(Boolean)
+      .join(' · ');
     setSelectedTitle(title);
-    setSelectedMeta(price > 0 ? `Price ${D.rupees(price)}` : 'Tap to change item');
+    setSelectedMeta(
+      [specs, price > 0 ? `Price ${D.rupees(price)}` : ''].filter(Boolean).join(' · ') || 'Tap to change item',
+    );
     setInventoryModal(false);
+  };
+
+  const handleRequestedPriceChange = (val: string) => {
+    const digits = val.replace(/[^\d]/g, '');
+    if (!digits) {
+      setRequestedPrice('');
+      return;
+    }
+    const orig = Number(originalPrice);
+    if (orig > 0 && Number(digits) >= orig) {
+      notifyError(`Amount must be less than actual price (${D.rupees(orig)}).`, {
+        title: 'Invalid Amount',
+      });
+      return;
+    }
+    setRequestedPrice(digits);
   };
 
   const savings = useMemo(
@@ -283,17 +371,25 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
           </Pressable>
 
           {/* Customer Wants to Pay Card */}
-          <View style={D.soft} className="mt-4 items-center rounded-[24px] bg-white px-5 py-5 dark:bg-gray-900">
+          <View
+            style={D.soft}
+            className="mt-4 items-center overflow-hidden rounded-[24px] bg-white px-5 py-5 dark:bg-gray-900"
+          >
             <Text className={`text-[13px] font-medium ${D.muted}`}>Customer wants to pay</Text>
-            <View className="mt-1 flex-row items-center justify-center">
+            <View className="mt-1 w-full flex-row items-center justify-center overflow-hidden px-2">
               <Text className="text-[36px] font-extrabold text-[#5B4BFF]">₹</Text>
               <TextInput
                 value={requestedPrice}
-                onChangeText={val => setRequestedPrice(val.replace(/[^\d]/g, ''))}
+                onChangeText={handleRequestedPriceChange}
                 placeholder="0"
                 placeholderTextColor="#C3C0D0"
                 keyboardType="numeric"
-                style={{ minWidth: 96 }}
+                style={{
+                  flexShrink: 1,
+                  maxWidth: '85%',
+                  minWidth: 0,
+                  width: Math.max(56, (requestedPrice.length || 1) * 24 + 16),
+                }}
                 className="text-center text-[36px] font-extrabold text-[#5B4BFF]"
               />
             </View>
@@ -303,7 +399,11 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
                 <Text className={D.muted}> · {savings.pct}%</Text>
               </Text>
             ) : (
-              <Text className={`mt-1 text-[12px] ${D.muted}`}>Enter amount lower than list price</Text>
+              <Text className={`mt-1 text-[12px] ${D.muted}`}>
+                {Number(originalPrice) > 0
+                  ? `Enter amount less than ${D.rupees(Number(originalPrice))}`
+                  : 'Enter amount lower than list price'}
+              </Text>
             )}
           </View>
 
@@ -317,7 +417,7 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
 
           {/* Note (optional) */}
           <Text className={`mb-1.5 mt-5 text-[13px] font-semibold ${D.muted}`}>Note (optional)</Text>
-          <View style={D.soft} className="min-h-[104px] rounded-[22px] bg-white p-4 dark:bg-gray-900">
+          <View style={D.soft} className="min-h-[104px] overflow-hidden rounded-[22px] bg-white p-4 dark:bg-gray-900">
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -325,6 +425,7 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
               multiline
               textAlignVertical="top"
+              style={{ minWidth: 0, width: '100%' }}
               className={`min-h-[72px] text-[15px] ${D.ink}`}
             />
           </View>
@@ -356,11 +457,11 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
       <Modal visible={inventoryModal} transparent animationType="slide" onRequestClose={() => setInventoryModal(false)}>
         <View className="flex-1 justify-end bg-black/30">
           <Pressable className="flex-1" onPress={() => setInventoryModal(false)} />
-          <View className="rounded-t-[28px] bg-[#F3F2F8] p-5 dark:bg-gray-950">
+          <View className="max-h-[80%] rounded-t-[28px] bg-[#F3F2F8] p-5 dark:bg-gray-950">
             <View className="mb-3 flex-row items-center justify-between">
               <Text className={`text-[18px] font-extrabold ${D.ink}`}>Select item</Text>
               <Pressable onPress={() => setInventoryModal(false)}>
-                <Text className="text-[14px] font-bold text-[#5B4BFF]">Close</Text>
+                <Text className="text-[14px] font-bold text-[#5B4BFF]">Done</Text>
               </Pressable>
             </View>
             <View className="mb-3 flex-row gap-2">
@@ -374,14 +475,77 @@ export function AskDiscountScreen({ mode }: { mode: 'create' | 'edit' }) {
                 />
               ))}
             </View>
-            <InventorySelector
-              isDark={isDark}
-              selectedType={inventoryType as unknown as SaleInvType}
-              setSelectedType={t => {
-                if (t) setInventoryType(t as unknown as InventoryType);
-              }}
-              onAddItems={handleInventorySelect}
-            />
+            <View
+              style={D.soft}
+              className="mb-3 h-12 flex-row items-center rounded-full bg-white px-4 dark:bg-gray-900"
+            >
+              <Feather name="search" size={16} color="#6B6780" />
+              <TextInput
+                value={inventorySearch}
+                onChangeText={setInventorySearch}
+                placeholder="Search phone or model"
+                placeholderTextColor="#9CA3AF"
+                className={`ml-2 min-w-0 flex-1 text-[14px] ${D.ink}`}
+              />
+            </View>
+            {loadingInventory ? (
+              <ActivityIndicator size="small" color="#5B4BFF" className="my-6" />
+            ) : (
+              <FlatList
+                data={inventoryItems}
+                keyExtractor={item => String(item.id)}
+                renderItem={({ item }) => {
+                  const firstVariant = item.variants?.[0];
+                  const itemTitle =
+                    `${item.brand || ''} ${item.model || ''}`.replace(/\s+/g, ' ').trim() ||
+                    item.name ||
+                    `Item #${item.id}`;
+                  const itemSpecs = [
+                    firstVariant?.ram || item.ram,
+                    firstVariant?.storage || item.storage,
+                    firstVariant?.color || item.color,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const itemPrice = Number(
+                    inventoryType === InventoryType.OLD_PHONE
+                      ? (item.finalPurchasePrice ?? 0)
+                      : (firstVariant?.price ?? item.basePrice ?? item.price ?? 0),
+                  );
+                  const stockVal = firstVariant?.stock ?? item.stock ?? item.totalStock;
+                  const subText = [itemSpecs, stockVal != null ? `Stock ${stockVal}` : ''].filter(Boolean).join(' · ');
+
+                  return (
+                    <Pressable
+                      onPress={() => handleInventorySelect(item)}
+                      style={D.soft}
+                      className="mb-2.5 flex-row items-center rounded-[20px] bg-white px-4 py-3.5 dark:bg-gray-900"
+                    >
+                      <View className="h-10 w-10 items-center justify-center rounded-full bg-[#F3F2F8] dark:bg-gray-800">
+                        <Feather name="smartphone" size={18} color="#5B4BFF" />
+                      </View>
+                      <View className="ml-3 mr-2 min-w-0 flex-1">
+                        <Text numberOfLines={1} className={`text-[15px] font-bold ${D.ink}`}>
+                          {itemTitle}
+                        </Text>
+                        {!!subText && (
+                          <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${D.muted}`}>
+                            {subText}
+                          </Text>
+                        )}
+                      </View>
+                      <Text className="mr-1.5 text-[14px] font-extrabold text-[#5B4BFF]">
+                        {itemPrice > 0 ? D.rupees(itemPrice) : '—'}
+                      </Text>
+                      <Feather name="chevron-right" size={16} color="#C3C0D0" />
+                    </Pressable>
+                  );
+                }}
+                ListEmptyComponent={
+                  <Text className={`py-6 text-center text-[13px] ${D.muted}`}>No matching items found.</Text>
+                }
+              />
+            )}
           </View>
         </View>
       </Modal>
