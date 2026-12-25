@@ -13,7 +13,7 @@ export default function CustomerLayout() {
   return (
     <Stack
       screenOptions={{
-        contentStyle: { backgroundColor: isDark ? '#1F2937' : '#f5f5ff' },
+        contentStyle: { backgroundColor: isDark ? '#030712' : '#F3F2F8' },
         headerShown: false,
       }}
     >

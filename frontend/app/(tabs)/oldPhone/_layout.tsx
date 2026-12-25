@@ -28,8 +28,8 @@ export default function OldPhoneLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'Active Old Phones' }} />
       <Stack.Screen name="AddOldPhone" options={{ title: 'Add Old Phone' }} />
-      <Stack.Screen name="EditOldPhone" options={{ title: 'Edit Old Phone' }} />
-      <Stack.Screen name="OldPhoneProfile" options={{ title: 'Old Phone Profile' }} />
+      <Stack.Screen name="EditOldPhone" options={{ headerShown: false, title: 'Edit Old Phone' }} />
+      <Stack.Screen name="OldPhoneProfile" options={{ headerShown: false, title: 'Old Phone Profile' }} />
     </Stack>
   );
 }

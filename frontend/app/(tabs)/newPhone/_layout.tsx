@@ -26,10 +26,10 @@ export default function NewPhoneLayout() {
         },
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Active New Phones' }} />
-      <Stack.Screen name="AddNewPhone" options={{ title: 'Add New Phone' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Stock' }} />
+      <Stack.Screen name="AddNewPhone" options={{ headerShown: false, title: 'Add New Phone' }} />
       <Stack.Screen name="EditNewPhone" options={{ title: 'Edit New Phone' }} />
-      <Stack.Screen name="NewPhoneProfile" options={{ title: 'New Phone Profile' }} />
+      <Stack.Screen name="NewPhoneProfile" options={{ headerShown: false, title: 'New Phone Profile' }} />
     </Stack>
   );
 }

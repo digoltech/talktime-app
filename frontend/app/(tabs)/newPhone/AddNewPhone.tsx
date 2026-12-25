@@ -1,342 +1,199 @@
+import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { useState, useRef } from 'react';
-import { View, ScrollView, TextInput } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { Variant } from '@/types/newPhone.types';
-import type { NewPhoneFormData as FormData } from '@/types/newPhone.types';
-
-import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { notifyError, notifySuccess } from '@/lib/toast';
-import { VariantModal } from '@/components/newPhone/VariantModal';
-import { DiscountSection } from '@/components/newPhone/DiscountSection';
-import { VariantsSection } from '@/components/newPhone/VariantsSection';
-import { PhoneDetailsSection } from '@/components/newPhone/PhoneDetailsSection';
-import { SpecificationsSection } from '@/components/newPhone/SpecificationsSection';
+import { ink, muted, soft } from '@/components/stock/kit';
+import newPhoneService from '@/services/newPhone.service';
+import { StoreSelector } from '@/components/common/StoreSelector';
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+
+type Type = { color: string; price: string; ram: string; stock: string; stockThreshold: string; storage: string };
+const blank: Type = { color: '', price: '', ram: '8GB', stock: '', stockThreshold: '2', storage: '128GB' };
+const brands = ['Samsung', 'Apple', 'Xiaomi', 'Vivo', 'Oppo', 'More'];
+
+function Choice({ on, onPress, title, width }: { on: boolean; onPress: () => void; title: string; width: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={soft}
+      className={`${width} h-12 mb-2 rounded-2xl border-2 items-center justify-center bg-white dark:bg-gray-900 ${on ? 'border-[#5B4BFF]' : 'border-transparent'}`}
+    >
+      <Text className={`text-sm font-bold ${ink}`}>{title}</Text>
+      {on && (
+        <View className="absolute -top-2 -right-1 w-[18px] h-[18px] rounded-full items-center justify-center bg-[#5B4BFF]">
+          <Feather name="check" size={12} color="#FFFFFF" />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+function Field({ label, ...rest }: React.ComponentProps<typeof TextInput> & { label: string }) {
+  return (
+    <View className="w-full mb-3">
+      <Text className={`mb-2 text-[13px] font-semibold ${muted}`}>{label}</Text>
+      <TextInput {...rest} className={`h-12 px-4 rounded-2xl bg-white dark:bg-gray-900 text-[15px] ${ink}`} />
+    </View>
+  );
+}
 
 export default function AddNewPhone() {
-  const [formData, setFormData] = useState<FormData>({
-    availability: true,
-    baseColor: '',
-    basePhoto: '',
-    basePrice: '',
-    baseRam: '',
-    baseStorage: '',
-    baseVariantId: '',
-    baseVariantStock: '',
-    brand: '',
-    discount: {
-      companyDiscount: '',
-      discountCardType: '',
-      discountDuration: '',
-      discountType: '',
-      shopDiscount: '',
-    },
-    discountId: '',
-    model: '',
-    phoneLink: '',
-    spec: {
-      battery: '',
-      colors: [],
-      companyWarrantyPeriod: 0,
-      frontCamera: '',
-      gamingPhone: false,
-      os: '',
-      osVersion: '',
-      photos: [],
-      processor: '',
-      ram: [],
-      rearCamera: '',
-      refreshRate: null,
-      resolution: '',
-      screenSize: '',
-      screenType: '',
-      shopWarrantyPeriod: 0,
-      storage: [],
-    },
-    storeId: '',
-    variants: [],
-  });
-  const [loading, setLoading] = useState(false);
-  const [variantModalVisible, setVariantModalVisible] = useState(false);
-  const [currentVariant, setCurrentVariant] = useState<Variant>({
-    color: '',
-    isBase: false,
-    price: '',
-    ram: '',
-    stock: '',
-    stockThreshold: '',
-    storage: '',
-  });
-  const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
-
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, role, storeId } = useAuth();
+  const [store, setStore] = useState('');
+  const [brand, setBrand] = useState('Samsung');
+  const [other, setOther] = useState('');
+  const [model, setModel] = useState('');
+  const [link, setLink] = useState('');
+  const [types, setTypes] = useState<Type[]>([blank]);
+  const [saving, setSaving] = useState(false);
 
-  // Refs for form navigation
-  const modelRef = useRef<TextInput>(null);
-  const baseRamRef = useRef<TextInput>(null);
-  const baseStorageRef = useRef<TextInput>(null);
-  const baseColorRef = useRef<TextInput>(null);
-  const basePriceRef = useRef<TextInput>(null);
-  const baseVariantStockRef = useRef<TextInput>(null);
-  const basePhotoRef = useRef<TextInput>(null);
-  const phoneLinkRef = useRef<TextInput>(null);
-  const variantRamRef = useRef<TextInput>(null);
-  const variantStorageRef = useRef<TextInput>(null);
-  const variantColorRef = useRef<TextInput>(null);
-  const variantPriceRef = useRef<TextInput>(null);
-  const variantStockRef = useRef<TextInput>(null);
-  const variantStockThresholdRef = useRef<TextInput>(null);
+  const set = (i: number, key: keyof Type, value: string) =>
+    setTypes(list => list.map((t, n) => (n === i ? { ...t, [key]: value } : t)));
 
-  const sanitizeNumericInput = (value: string) => value.replace(/[^0-9]/g, '');
-  const numericRootFields = new Set<keyof Omit<FormData, 'spec' | 'discount' | 'variants'>>([
-    'basePrice',
-    'baseVariantId',
-    'baseVariantStock',
-    'discountId',
-    'storeId',
-  ]);
-  const numericDiscountFields = new Set<keyof FormData['discount']>([
-    'companyDiscount',
-    'discountDuration',
-    'shopDiscount',
-  ]);
-  const numericVariantFields = new Set<keyof Variant>(['price', 'stock', 'stockThreshold']);
-
-  const handleInputChange = (key: keyof Omit<FormData, 'spec' | 'discount' | 'variants'>, value: string | boolean) => {
-    const nextValue = typeof value === 'string' && numericRootFields.has(key) ? sanitizeNumericInput(value) : value;
-    setFormData(prev => ({ ...prev, [key]: nextValue }));
-    setErrors(prev => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  };
-
-  const handleSpecChange = (key: keyof FormData['spec'], value: string | number | boolean | string[]) => {
-    setFormData(prev => ({
-      ...prev,
-      spec: { ...prev.spec, [key]: value },
-    }));
-    setErrors(prev => {
-      const next = { ...prev };
-      delete next.spec;
-      return next;
-    });
-  };
-
-  const handleDiscountChange = (key: keyof FormData['discount'], value: string) => {
-    const nextValue = numericDiscountFields.has(key) ? sanitizeNumericInput(value) : value;
-    setFormData(prev => ({
-      ...prev,
-      discount: { ...prev.discount, [key]: nextValue },
-    }));
-    setErrors(prev => {
-      const next = { ...prev };
-      delete next.discount;
-      return next;
-    });
-  };
-
-  const handleVariantChange = (key: keyof Variant, value: string | boolean) => {
-    const nextValue = typeof value === 'string' && numericVariantFields.has(key) ? sanitizeNumericInput(value) : value;
-    setCurrentVariant(prev => ({ ...prev, [key]: nextValue }));
-  };
-
-  const addVariant = () => {
-    if (
-      !currentVariant.ram ||
-      !currentVariant.storage ||
-      !currentVariant.color ||
-      !currentVariant.price ||
-      !currentVariant.stock ||
-      !currentVariant.stockThreshold
-    ) {
-      notifyError('All variant fields are required.', { title: 'Error' });
-      return;
+  const save = async () => {
+    const name = brand === 'More' ? other.trim() : brand;
+    const shop = Number(role === 'ADMIN' ? store : storeId);
+    if (!name || !model.trim()) return notifyError('Enter brand and model name');
+    if (!shop) return notifyError('Select a store');
+    if (types.some(t => !t.color.trim() || !(Number(t.price) > 0) || t.stock === '')) {
+      return notifyError('Enter colour, price and quantity for every type');
     }
-    setFormData(prev => ({
-      ...prev,
-      variants: [...prev.variants, currentVariant],
-    }));
-    setCurrentVariant({
-      color: '',
-      isBase: false,
-      price: '',
-      ram: '',
-      stock: '',
-      stockThreshold: '',
-      storage: '',
-    });
-    setVariantModalVisible(false);
-  };
-
-  const removeVariant = (index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      variants: prev.variants.filter((_, i) => i !== index),
-    }));
-  };
-
-  const validateForm = () => {
-    const newErrors: Partial<Record<keyof FormData, string>> = {};
-    if (!formData.brand) newErrors.brand = 'Brand is required';
-    if (!formData.model) newErrors.model = 'Model is required';
-    if (!formData.baseRam) newErrors.baseRam = 'Base RAM is required';
-    if (!formData.baseStorage) newErrors.baseStorage = 'Base Storage is required';
-    if (!formData.baseColor) newErrors.baseColor = 'Base Color is required';
-    if (!formData.baseVariantStock) newErrors.baseVariantStock = 'Base Variant Stock is required';
-    if (!formData.basePrice) newErrors.basePrice = 'Base Price is required';
-    if (!formData.storeId) newErrors.storeId = 'Store ID is required';
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async () => {
-    if (!validateForm()) {
-      notifyError('Please fill in all required fields correctly.', { title: 'Validation Error' });
-      return;
-    }
-
+    setSaving(true);
     try {
-      setLoading(true);
-      const baseVariant = {
-        color: formData.baseColor,
-        isBase: true,
-        price: formData.basePrice,
-        ram: formData.baseRam,
-        stock: formData.baseVariantStock,
-        stockThreshold: '0',
-        storage: formData.baseStorage,
-      };
-      const variants = [
+      const [base, ...more] = types;
+      await newPhoneService.add(
         {
-          ...baseVariant,
-          price: Number(baseVariant.price),
-          stock: Number(baseVariant.stock),
-          stockThreshold: Number(baseVariant.stockThreshold),
-        },
-        ...formData.variants.map(variant => ({
-          ...variant,
-          price: Number(variant.price),
-          stock: Number(variant.stock),
-          stockThreshold: Number(variant.stockThreshold),
-        })),
-      ];
-
-      const payload = {
-        ...formData,
-        basePrice: Number(formData.basePrice),
-        baseVariantId: formData.baseVariantId ? Number(formData.baseVariantId) : undefined,
-        baseVariantStock: Number(formData.baseVariantStock),
-        discount: formData.discount.discountType
-          ? {
-              ...formData.discount,
-              companyDiscount: Number(formData.discount.companyDiscount) || 0,
-              discountCardType: formData.discount.discountCardType || undefined,
-              discountDuration: formData.discount.discountDuration
-                ? Number(formData.discount.discountDuration)
-                : undefined,
-              shopDiscount: Number(formData.discount.shopDiscount) || 0,
-            }
-          : undefined,
-        discountId: formData.discountId ? Number(formData.discountId) : undefined,
-        spec: {
-          ...formData.spec,
-          battery: formData.spec.battery || undefined,
-          colors: formData.spec.colors.length > 0 ? formData.spec.colors : undefined,
-          companyWarrantyPeriod: formData.spec.companyWarrantyPeriod || undefined,
-          frontCamera: formData.spec.frontCamera || undefined,
-          os: formData.spec.os || undefined,
-          osVersion: formData.spec.osVersion || undefined,
-          photos: formData.spec.photos.length > 0 ? formData.spec.photos : undefined,
-          processor: formData.spec.processor || undefined,
-          ram: formData.spec.ram.length > 0 ? formData.spec.ram : undefined,
-          rearCamera: formData.spec.rearCamera || undefined,
-          refreshRate: formData.spec.refreshRate || undefined,
-          resolution: formData.spec.resolution || undefined,
-          screenSize: formData.spec.screenSize || undefined,
-          screenType: formData.spec.screenType || undefined,
-          shopWarrantyPeriod: formData.spec.shopWarrantyPeriod || undefined,
-          storage: formData.spec.storage.length > 0 ? formData.spec.storage : undefined,
-        },
-        storeId: Number(formData.storeId),
-        variants: variants.length > 0 ? variants : undefined,
-      };
-      const response = await api.post('/newPhones/add', payload, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      notifySuccess('Phone Added', response.data.message || 'Phone added successfully');
-      router.push('/(tabs)/newPhone');
-    } catch (error: any) {
-      const msg = error?.response?.data?.message || error?.message || 'Failed to add phone.';
-      notifyError(msg, { title: 'Error' });
+          baseColor: base.color.trim(),
+          basePrice: Number(base.price),
+          baseRam: base.ram,
+          baseStorage: base.storage,
+          baseVariantStock: Number(base.stock),
+          brand: name,
+          model: model.trim(),
+          phoneLink: link.trim() || undefined,
+          storeId: shop,
+          totalStock: types.reduce((sum, t) => sum + Number(t.stock), 0),
+          variants: more.length
+            ? more.map(t => ({
+                color: t.color.trim(),
+                price: Number(t.price),
+                ram: t.ram,
+                stock: Number(t.stock),
+                stockThreshold: Number(t.stockThreshold || 0),
+                storage: t.storage,
+              }))
+            : undefined,
+        } as any,
+        undefined,
+        { accessToken },
+      );
+      notifySuccess('Phone added', `${name} ${model}`);
+      router.replace('/(tabs)/newPhone');
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Could not add the phone' });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
+
+  const heading = `mb-2 text-[13px] font-semibold ${muted}`;
 
   return (
-    <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900">
-      <SafeAreaView className="flex-1">
-        <PhoneDetailsSection
-          formData={formData}
-          errors={errors}
-          handleInputChange={handleInputChange}
-          inputRefs={{
-            baseColor: baseColorRef as React.RefObject<TextInput>,
-            basePhoto: basePhotoRef as React.RefObject<TextInput>,
-            basePrice: basePriceRef as React.RefObject<TextInput>,
-            baseRam: baseRamRef as React.RefObject<TextInput>,
-            baseStorage: baseStorageRef as React.RefObject<TextInput>,
-            baseVariantId: formData.baseVariantId ? (baseVariantStockRef as React.RefObject<TextInput>) : undefined,
-            baseVariantStock: baseVariantStockRef as React.RefObject<TextInput>,
-            discountId: formData.discountId ? (baseVariantStockRef as React.RefObject<TextInput>) : undefined,
-            model: modelRef as React.RefObject<TextInput>,
-            phoneLink: phoneLinkRef as React.RefObject<TextInput>,
-          }}
-        />
-        <SpecificationsSection spec={formData.spec} handleSpecChange={handleSpecChange} />
-        <DiscountSection discount={formData.discount} handleDiscountChange={handleDiscountChange} />
-        <VariantsSection
-          variants={formData.variants}
-          setVariantModalVisible={setVariantModalVisible}
-          removeVariant={removeVariant}
-        />
-        <View className="mx-6 mb-8">
-          <Button
-            title="Add Phone"
-            icon="save"
-            iconSize={18}
-            variant="success"
-            size="small"
-            onPress={handleSubmit}
-            accessibilityLabel="Add new phone"
-            disabled={loading}
-          />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-center justify-between mb-5">
+          <Text onPress={() => router.back()} className="text-[15px] font-bold text-[#5B4BFF]">
+            Cancel
+          </Text>
+          <Text className={`text-base font-bold ${ink}`}>Add phone</Text>
+          <Text onPress={saving ? undefined : save} className="text-[15px] font-bold text-[#5B4BFF]">
+            {saving ? 'Saving…' : 'Save'}
+          </Text>
         </View>
 
-        <VariantModal
-          visible={variantModalVisible}
-          currentVariant={currentVariant}
-          handleVariantChange={handleVariantChange}
-          addOrUpdateVariant={addVariant}
-          setVariantModalVisible={setVariantModalVisible}
-          editingVariantIndex={null}
-          inputRefs={{
-            color: variantColorRef as React.RefObject<TextInput>,
-            price: variantPriceRef as React.RefObject<TextInput>,
-            ram: variantRamRef as React.RefObject<TextInput>,
-            stock: variantStockRef as React.RefObject<TextInput>,
-            stockThreshold: variantStockThresholdRef as React.RefObject<TextInput>,
-            storage: variantStorageRef as React.RefObject<TextInput>,
-          }}
-        />
-      </SafeAreaView>
-    </ScrollView>
+        <View className="flex-row items-center mb-4">
+          <Pressable
+            accessibilityLabel="Photo"
+            onPress={() => notifyInfo('Coming soon', 'Photo upload is not available yet')}
+            style={soft}
+            className="w-20 h-20 mr-3 rounded-3xl items-center justify-center bg-white dark:bg-gray-900"
+          >
+            <Image
+              source={require('@/assets/images/phone-placeholder.png')}
+              style={{ height: 56, width: 56 }}
+              resizeMode="contain"
+            />
+          </Pressable>
+          <Text className={`flex-1 text-[13px] ${muted}`}>Photo upload is coming soon. A sample picture is shown.</Text>
+        </View>
+
+        {role === 'ADMIN' && (
+          <View className="mb-3">
+            <Text className={heading}>Store</Text>
+            <StoreSelector selectedStoreId={store} onSelectStore={setStore} />
+          </View>
+        )}
+        <Text className={heading}>Brand</Text>
+        <View className="flex-row flex-wrap justify-between">
+          {brands.map(b => (
+            <Choice key={b} title={b} width="w-[31.5%]" on={brand === b} onPress={() => setBrand(b)} />
+          ))}
+        </View>
+        {brand === 'More' && <Field label="Brand name" value={other} onChangeText={setOther} />}
+        <Field label="Model name" value={model} onChangeText={setModel} placeholder="Galaxy A35 5G" />
+        <Field label="Phone link (optional)" value={link} onChangeText={setLink} autoCapitalize="none" />
+
+        {types.map((t, i) => (
+          <View key={i}>
+            {i > 0 && (
+              <Text
+                onPress={() => setTypes(list => list.filter((_, n) => n !== i))}
+                className="mb-2 text-right font-bold text-[#C62828]"
+              >
+                Remove
+              </Text>
+            )}
+            <Text className={heading}>RAM</Text>
+            <View className="flex-row justify-between">
+              {['4GB', '6GB', '8GB', '12GB'].map(o => (
+                <Choice key={o} title={o} width="w-[23.5%]" on={t.ram === o} onPress={() => set(i, 'ram', o)} />
+              ))}
+            </View>
+            <Text className={heading}>Storage</Text>
+            <View className="flex-row justify-between">
+              {['64GB', '128GB', '256GB', '512GB'].map(o => (
+                <Choice key={o} title={o} width="w-[23.5%]" on={t.storage === o} onPress={() => set(i, 'storage', o)} />
+              ))}
+            </View>
+            <View className="flex-row flex-wrap justify-between">
+              {(
+                [
+                  ['color', 'Colour'],
+                  ['price', 'Price (₹)'],
+                  ['stock', 'How many?'],
+                  ['stockThreshold', 'Alert when below'],
+                ] as const
+              ).map(([key, label]) => (
+                <View key={key} className="w-[48.5%]">
+                  <Field
+                    label={label}
+                    value={t[key]}
+                    keyboardType={key === 'color' ? 'default' : 'numeric'}
+                    onChangeText={v => set(i, key, key === 'color' ? v : v.replace(/\D/g, ''))}
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
+        <Text onPress={() => setTypes(list => [...list, blank])} className="py-3 text-center font-bold text-[#5B4BFF]">
+          + Add more colours / sizes
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

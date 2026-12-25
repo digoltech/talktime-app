@@ -61,6 +61,18 @@ export function AppTabBar({ badge, role, state }: Props) {
   // The New bill flow is full screen
   if (pathname.startsWith('/sales/add')) return null;
 
+  // Customer profile, new and edit screens are full screen
+  if (
+    pathname === '/customers/CustomerProfile' ||
+    pathname === '/customers/AddCustomer' ||
+    pathname === '/customers/EditCustomer' ||
+    pathname === '/sales/customers/CustomerProfile' ||
+    pathname === '/sales/customers/AddCustomer' ||
+    pathname === '/sales/customers/EditCustomer'
+  ) {
+    return null;
+  }
+
   return (
     <View
       className="flex-row items-center px-4 pt-2 bg-[#F3F2F8] dark:bg-gray-950"
