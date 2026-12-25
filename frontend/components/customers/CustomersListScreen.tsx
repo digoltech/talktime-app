@@ -154,7 +154,16 @@ export function CustomersListScreen({ routeBase }: { routeBase: string }) {
     }
 
     if (followUpsRes.status === 'fulfilled') {
-      const rows = (followUpsRes.value?.data?.data ?? []) as any[];
+      const rawData = followUpsRes.value?.data?.data;
+      const rows = (
+        Array.isArray(rawData)
+          ? rawData
+          : Array.isArray(rawData?.followUps)
+            ? rawData.followUps
+            : Array.isArray(followUpsRes.value?.data?.followUps)
+              ? followUpsRes.value.data.followUps
+              : []
+      ) as any[];
       const ids = new Set<number>();
       rows.forEach(item => {
         const cid = Number(item?.customerId ?? item?.customer?.id ?? item?.lead?.customerId);
