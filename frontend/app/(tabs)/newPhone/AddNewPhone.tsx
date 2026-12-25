@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import { ink, muted, soft } from '@/components/stock/kit';
 import newPhoneService from '@/services/newPhone.service';
 import { StoreSelector } from '@/components/common/StoreSelector';
-import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { formatUploadProgress, uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 
 type Type = { color: string; price: string; ram: string; stock: string; stockThreshold: string; storage: string };
 const blank: Type = { color: '', price: '', ram: '8GB', stock: '', stockThreshold: '2', storage: '128GB' };
@@ -73,11 +75,61 @@ export default function AddNewPhone() {
   const [other, setOther] = useState('');
   const [model, setModel] = useState('');
   const [link, setLink] = useState('');
+  const [basePhoto, setBasePhoto] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<number | null>(null);
   const [types, setTypes] = useState<Type[]>([blank]);
   const [saving, setSaving] = useState(false);
 
   const set = (i: number, key: keyof Type, value: string) =>
     setTypes(list => list.map((t, n) => (n === i ? { ...t, [key]: value } : t)));
+
+  const handlePickPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        return notifyError('Media library access is required to upload a phone photo.', {
+          title: 'Permission needed',
+        });
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsMultipleSelection: false,
+        mediaTypes: 'images',
+        quality: 0.85,
+      });
+      if (result.canceled || !result.assets.length) return;
+
+      const asset = result.assets[0];
+      setUploadingPhoto(true);
+      setPhotoProgress(0);
+      const [uploadedUrl] = await uploadFilesToSupabaseStorage(
+        [
+          {
+            fileName: asset.fileName,
+            fileSize: asset.fileSize,
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          },
+        ],
+        {
+          accessToken,
+          bucket: 'old-phone-media',
+          fileNamePrefix: 'new-phone',
+          folder: 'old-phones/photos',
+          onProgress: ({ progress }) => setPhotoProgress(progress),
+        },
+      );
+      if (uploadedUrl) {
+        setBasePhoto(uploadedUrl);
+        notifySuccess('Photo uploaded');
+      }
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload photo' });
+    } finally {
+      setUploadingPhoto(false);
+      setPhotoProgress(null);
+    }
+  };
 
   const [baseType, ...extraTypes] = types;
   const baseInputStock = Number(baseType?.stock || 0);
@@ -103,6 +155,7 @@ export default function AddNewPhone() {
       await newPhoneService.add(
         {
           baseColor: baseType.color.trim(),
+          basePhoto: basePhoto || undefined,
           basePrice: Number(baseType.price),
           baseRam: baseType.ram,
           baseStorage: baseType.storage,
@@ -162,16 +215,36 @@ export default function AddNewPhone() {
         <View className="flex-row items-center mb-5">
           <Pressable
             accessibilityLabel="Photo"
-            onPress={() => notifyInfo('Photo upload is coming soon.')}
+            disabled={uploadingPhoto}
+            onPress={() => void handlePickPhoto()}
             style={soft}
-            className="w-20 h-20 mr-3.5 rounded-3xl items-center justify-center bg-white dark:bg-gray-900"
+            className="w-20 h-20 mr-3.5 rounded-3xl items-center justify-center bg-white dark:bg-gray-900 overflow-hidden"
           >
-            <Feather name="camera" size={24} color="#8A869E" />
-            <Text className={`mt-1 text-[11px] font-semibold ${muted}`}>Photo</Text>
+            {basePhoto ? (
+              <Image source={{ uri: basePhoto }} style={{ height: '100%', width: '100%' }} resizeMode="cover" />
+            ) : (
+              <>
+                <Feather name="camera" size={24} color="#8A869E" />
+                <Text className={`mt-1 text-[11px] font-semibold ${muted}`}>
+                  {uploadingPhoto ? formatUploadProgress(photoProgress) : 'Photo'}
+                </Text>
+              </>
+            )}
           </Pressable>
-          <Text className={`flex-1 text-[13px] leading-5 ${muted}`}>
-            Add one clear photo. It shows in stock list and bill.
-          </Text>
+          <View className="flex-1">
+            <Text className={`text-[13px] leading-5 ${muted}`}>
+              {uploadingPhoto
+                ? `Uploading photo (${formatUploadProgress(photoProgress)})…`
+                : basePhoto
+                  ? 'Photo uploaded. Tap the picture to change it.'
+                  : 'Add one clear photo. It shows in stock list and bill.'}
+            </Text>
+            {!!basePhoto && !uploadingPhoto && (
+              <Text onPress={() => setBasePhoto('')} className="mt-1 text-[12px] font-bold text-[#D93025]">
+                Remove photo
+              </Text>
+            )}
+          </View>
         </View>
 
         {role === 'ADMIN' && (
