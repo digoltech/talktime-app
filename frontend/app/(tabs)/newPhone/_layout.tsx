@@ -28,7 +28,7 @@ export default function NewPhoneLayout() {
     >
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Stock' }} />
       <Stack.Screen name="AddNewPhone" options={{ headerShown: false, title: 'Add New Phone' }} />
-      <Stack.Screen name="EditNewPhone" options={{ title: 'Edit New Phone' }} />
+      <Stack.Screen name="EditNewPhone" options={{ headerShown: false, title: 'Edit New Phone' }} />
       <Stack.Screen name="NewPhoneProfile" options={{ headerShown: false, title: 'New Phone Profile' }} />
     </Stack>
   );
