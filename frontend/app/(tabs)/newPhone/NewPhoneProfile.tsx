@@ -111,10 +111,12 @@ export default function NewPhoneProfile() {
   const date = (v?: string) => (v ? new Date(v).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : '');
   const spec = phone.spec ?? {};
   const quickSpecs = [
-    ['Screen', spec.display || `${phone.baseRam || ''}/${phone.baseStorage || ''}`],
-    ['Battery', spec.battery || phone.baseColor],
-    ['Camera', spec.camera || rupees(phone.basePrice)],
-    ['Warranty', spec.processor || phone.store?.name],
+    spec.display
+      ? ['Screen', spec.display]
+      : ['RAM / Storage', [phone.baseRam, phone.baseStorage].filter(Boolean).join(' / ')],
+    spec.battery ? ['Battery', spec.battery] : ['Base colour', phone.baseColor],
+    spec.camera ? ['Camera', spec.camera] : ['Base price', rupees(phone.basePrice)],
+    spec.processor ? ['Processor', spec.processor] : ['Store', phone.store?.name],
   ].map(([k, v]) => [k, v || 'Not added']);
 
   const details = [
@@ -157,8 +159,8 @@ export default function NewPhoneProfile() {
           >
             <Image
               source={photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')}
-              style={{ height: 88, width: 80 }}
-              resizeMode="contain"
+              style={photo.startsWith('http') ? { height: '100%', width: '100%' } : { height: 88, width: 80 }}
+              resizeMode={photo.startsWith('http') ? 'cover' : 'contain'}
             />
           </View>
           <View className="flex-1 min-w-0">

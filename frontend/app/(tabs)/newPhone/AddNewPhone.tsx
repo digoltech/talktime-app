@@ -3,14 +3,15 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { PhotoBox } from '@/components/stock/PhotoBox';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ink, muted, soft } from '@/components/stock/kit';
 import newPhoneService from '@/services/newPhone.service';
 import { StoreSelector } from '@/components/common/StoreSelector';
-import { formatUploadProgress, uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
+import { uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 
 type Type = { color: string; price: string; ram: string; stock: string; stockThreshold: string; storage: string };
 const blank: Type = { color: '', price: '', ram: '8GB', stock: '', stockThreshold: '2', storage: '128GB' };
@@ -213,28 +214,16 @@ export default function AddNewPhone() {
         </View>
 
         <View className="flex-row items-center mb-5">
-          <Pressable
-            accessibilityLabel="Photo"
-            disabled={uploadingPhoto}
+          <PhotoBox
+            uri={basePhoto}
+            uploading={uploadingPhoto}
+            progress={photoProgress}
             onPress={() => void handlePickPhoto()}
-            style={soft}
-            className="w-20 h-20 mr-3.5 rounded-3xl items-center justify-center bg-white dark:bg-gray-900 overflow-hidden"
-          >
-            {basePhoto ? (
-              <Image source={{ uri: basePhoto }} style={{ height: '100%', width: '100%' }} resizeMode="cover" />
-            ) : (
-              <>
-                <Feather name="camera" size={24} color="#8A869E" />
-                <Text className={`mt-1 text-[11px] font-semibold ${muted}`}>
-                  {uploadingPhoto ? formatUploadProgress(photoProgress) : 'Photo'}
-                </Text>
-              </>
-            )}
-          </Pressable>
+          />
           <View className="flex-1">
             <Text className={`text-[13px] leading-5 ${muted}`}>
               {uploadingPhoto
-                ? `Uploading photo (${formatUploadProgress(photoProgress)})…`
+                ? 'Uploading photo…'
                 : basePhoto
                   ? 'Photo uploaded. Tap the picture to change it.'
                   : 'Add one clear photo. It shows in stock list and bill.'}
