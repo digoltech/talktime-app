@@ -50,7 +50,7 @@ export default function TemplateAddScreen() {
   const [category, setCategory] = useState<TemplateCategory>('MARKETING');
   const [heading, setHeading] = useState('');
   const [body, setBody] = useState('');
-  const [buttonLabel, setButtonLabel] = useState('Call store');
+  const [buttonLabel, setButtonLabel] = useState('');
   const [language, setLanguage] = useState<'en' | 'gu' | 'hi'>('en');
   const [langModal, setLangModal] = useState(false);
   const [saving, setSaving] = useState(false);

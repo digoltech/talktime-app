@@ -198,8 +198,6 @@ export default function CampaignAddScreen() {
     }
   };
 
-  const scheduleDateStr = new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', weekday: 'short' });
-
   return (
     <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
       {/* Header */}
@@ -312,12 +310,10 @@ export default function CampaignAddScreen() {
             <AppSwitch accessibilityLabel="Send now" value={sendNow} onValueChange={setSendNow} />
           </View>
           <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
-            <Text className={`text-[14px] ${C.muted}`}>Date</Text>
-            <Text className={`text-[14px] font-extrabold ${C.ink}`}>{scheduleDateStr}</Text>
-          </View>
-          <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
-            <Text className={`text-[14px] ${C.muted}`}>Time</Text>
-            <Text className={`text-[14px] font-extrabold ${C.ink}`}>{sendNow ? 'Immediately' : '10:00 AM'}</Text>
+            <Text className={`text-[14px] ${C.muted}`}>Delivery</Text>
+            <Text className={`text-[14px] font-extrabold ${C.ink}`}>
+              {sendNow ? 'Queue immediately' : 'Save until sent'}
+            </Text>
           </View>
         </View>
       </ScrollView>

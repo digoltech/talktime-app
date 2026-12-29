@@ -21,9 +21,6 @@ type Props = {
 
 type BoughtChoice = 'last_6m' | 'never' | 'over_1yr' | null;
 
-const DEFAULT_CITIES = ['Rajkot', 'Morbi', 'Gondal'];
-const DEFAULT_BRANDS = ['Apple', 'Samsung', 'Vivo', 'Xiaomi'];
-
 const PAYMENT_OPTIONS = [
   { id: 'CASH', label: 'Cash', values: ['CASH'] as const },
   { id: 'CARD_EMI', label: 'Card EMI', values: ['CREDIT_CARD', 'EMI'] as const },
@@ -41,8 +38,8 @@ export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Pr
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
 
-  const [cityOptions, setCityOptions] = useState<string[]>(DEFAULT_CITIES);
-  const [brandOptions, setBrandOptions] = useState<string[]>(DEFAULT_BRANDS);
+  const [cityOptions, setCityOptions] = useState<string[]>([]);
+  const [brandOptions, setBrandOptions] = useState<string[]>([]);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
 
   const [selectedCities, setSelectedCities] = useState<string[]>([]);
@@ -197,33 +194,37 @@ export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Pr
         showsVerticalScrollIndicator={false}
       >
         {/* City */}
-        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>City</Text>
-        <View className="mb-4 flex-row flex-wrap">
-          {displayedCities.map(city => {
-            const active = selectedCities.includes(city);
-            return (
-              <Pressable
-                key={city}
-                onPress={() => toggleItem(selectedCities, city, setSelectedCities)}
-                style={active ? undefined : C.soft}
-                className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
-                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
-                }`}
-              >
-                <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{city}</Text>
-              </Pressable>
-            );
-          })}
-          {hasMoreCities && (
-            <Pressable
-              onPress={() => setShowAllCities(true)}
-              style={C.soft}
-              className="mb-2.5 mr-2 h-10 items-center justify-center rounded-full bg-white px-4 dark:bg-gray-900"
-            >
-              <Text className={`text-[14px] font-bold ${C.ink}`}>+ More</Text>
-            </Pressable>
-          )}
-        </View>
+        {cityOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>City</Text>
+            <View className="mb-4 flex-row flex-wrap">
+              {displayedCities.map(city => {
+                const active = selectedCities.includes(city);
+                return (
+                  <Pressable
+                    key={city}
+                    onPress={() => toggleItem(selectedCities, city, setSelectedCities)}
+                    style={active ? undefined : C.soft}
+                    className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                      active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                    }`}
+                  >
+                    <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{city}</Text>
+                  </Pressable>
+                );
+              })}
+              {hasMoreCities && (
+                <Pressable
+                  onPress={() => setShowAllCities(true)}
+                  style={C.soft}
+                  className="mb-2.5 mr-2 h-10 items-center justify-center rounded-full bg-white px-4 dark:bg-gray-900"
+                >
+                  <Text className={`text-[14px] font-bold ${C.ink}`}>+ More</Text>
+                </Pressable>
+              )}
+            </View>
+          </>
+        )}
 
         {/* Bought */}
         <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Bought</Text>
@@ -257,24 +258,28 @@ export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Pr
         </View>
 
         {/* Likes brand */}
-        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Likes brand</Text>
-        <View className="mb-4 flex-row flex-wrap">
-          {brandOptions.map(brand => {
-            const active = selectedBrands.includes(brand);
-            return (
-              <Pressable
-                key={brand}
-                onPress={() => toggleItem(selectedBrands, brand, setSelectedBrands)}
-                style={active ? undefined : C.soft}
-                className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
-                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
-                }`}
-              >
-                <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{brand}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {brandOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Likes brand</Text>
+            <View className="mb-4 flex-row flex-wrap">
+              {brandOptions.map(brand => {
+                const active = selectedBrands.includes(brand);
+                return (
+                  <Pressable
+                    key={brand}
+                    onPress={() => toggleItem(selectedBrands, brand, setSelectedBrands)}
+                    style={active ? undefined : C.soft}
+                    className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                      active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                    }`}
+                  >
+                    <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{brand}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
 
         {/* Pays by */}
         <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Pays by</Text>
@@ -297,17 +302,21 @@ export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Pr
         </View>
 
         {/* Tag */}
-        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Tag</Text>
-        <Pressable
-          onPress={() => setTagPickerOpen(true)}
-          style={C.soft}
-          className="h-14 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
-        >
-          <Text className={`text-[15px] font-semibold ${selectedTag ? C.ink : 'text-[#9A96AE]'}`}>
-            {selectedTag || 'All tags'}
-          </Text>
-          <Feather name="chevron-down" size={18} color="#5B4BFF" />
-        </Pressable>
+        {tagOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Tag</Text>
+            <Pressable
+              onPress={() => setTagPickerOpen(true)}
+              style={C.soft}
+              className="h-14 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+            >
+              <Text className={`text-[15px] font-semibold ${selectedTag ? C.ink : 'text-[#9A96AE]'}`}>
+                {selectedTag || 'All tags'}
+              </Text>
+              <Feather name="chevron-down" size={18} color="#5B4BFF" />
+            </Pressable>
+          </>
+        )}
       </ScrollView>
 
       {/* Bottom Match Count & Apply Pill */}

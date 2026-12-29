@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
+import opsService from '@/services/ops.service';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
@@ -49,17 +50,32 @@ export default function CRMRuleConfigScreen() {
   const [saving, setSaving] = useState(false);
   const [weights, setWeights] = useState<Record<string, number>>(DEFAULT_WEIGHTS);
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
+  const [opsRules, setOpsRules] = useState<{
+    discountApprovalHours?: number;
+    followUpEscalationMinutes?: number;
+    leadResponseHours?: number;
+    staleLeadHours?: number;
+  } | null>(null);
 
   const loadConfig = useCallback(async () => {
     if (!accessToken) return;
     try {
       setLoading(true);
-      const res = await crmIntelligenceService.getRuleConfig<any>(scope === 'STORE' ? numericStoreId : undefined, {
-        accessToken,
-      });
-      const effective = res.data?.data?.effective;
-      if (effective?.weights) setWeights({ ...DEFAULT_WEIGHTS, ...effective.weights });
-      if (effective?.thresholds) setThresholds({ ...DEFAULT_THRESHOLDS, ...effective.thresholds });
+      const scopedStore = scope === 'STORE' ? numericStoreId : undefined;
+      const [cfgRes, opsRes] = await Promise.allSettled([
+        crmIntelligenceService.getRuleConfig<any>(scopedStore, {
+          accessToken,
+        }),
+        opsService.getRules<any>(scopedStore ? { storeId: scopedStore } : undefined, { accessToken }),
+      ]);
+      if (cfgRes.status === 'fulfilled') {
+        const effective = cfgRes.value.data?.data?.effective;
+        if (effective?.weights) setWeights({ ...DEFAULT_WEIGHTS, ...effective.weights });
+        if (effective?.thresholds) setThresholds({ ...DEFAULT_THRESHOLDS, ...effective.thresholds });
+      }
+      if (opsRes.status === 'fulfilled') {
+        setOpsRules(opsRes.value.data?.data?.rules ?? null);
+      }
     } catch (error) {
       notifyError(error, { title: 'Failed to load lead rules' });
     } finally {
@@ -225,10 +241,16 @@ export default function CRMRuleConfigScreen() {
               <Text className={`text-[14px] font-extrabold ${C.ink}`}>{thresholds.high}+</Text>
             </Pressable>
             {[
-              ['First call within', '4 hours'],
-              ['Lead goes cold after', `${Math.max(12, Math.abs(weights.recencyStalePenalty || 10) * 2)} hours`],
-              ['Follow-up late after', '30 min'],
-              ['Discount answer within', '4 hours'],
+              ['First call within', opsRules?.leadResponseHours != null ? `${opsRules.leadResponseHours} hours` : '—'],
+              ['Lead goes cold after', opsRules?.staleLeadHours != null ? `${opsRules.staleLeadHours} hours` : '—'],
+              [
+                'Follow-up late after',
+                opsRules?.followUpEscalationMinutes != null ? `${opsRules.followUpEscalationMinutes} min` : '—',
+              ],
+              [
+                'Discount answer within',
+                opsRules?.discountApprovalHours != null ? `${opsRules.discountApprovalHours} hours` : '—',
+              ],
             ].map(([k, v]) => (
               <View
                 key={k}

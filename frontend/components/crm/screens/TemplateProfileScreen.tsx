@@ -228,12 +228,14 @@ export function TemplateProfileScreen() {
                   {template?.headerContent || template?.displayName}
                 </Text>
                 {renderHighlightedBody(template?.bodyContent || '', C.ink)}
-                <Text className={`mt-2.5 text-[11px] ${C.muted}`}>
-                  {template?.footerContent || 'Reply STOP to stop offers'}
-                </Text>
-                <View className="mt-3 items-center border-t border-black/10 pt-2.5 dark:border-white/10">
-                  <Text className="text-[14px] font-bold text-[#0284C7]">Call store</Text>
-                </View>
+                {!!template?.footerContent && (
+                  <Text className={`mt-2.5 text-[11px] ${C.muted}`}>{template.footerContent}</Text>
+                )}
+                {Array.isArray(template?.buttons) && template.buttons.length > 0 && (
+                  <View className="mt-3 items-center border-t border-black/10 pt-2.5 dark:border-white/10">
+                    <Text className="text-[14px] font-bold text-[#0284C7]">{template.buttons[0]?.text}</Text>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -248,17 +250,7 @@ export function TemplateProfileScreen() {
                     }`}
                   >
                     <Text className={`text-[14px] ${C.muted}`}>{v}</Text>
-                    <Text className={`text-[14px] font-extrabold ${C.ink}`}>
-                      {v === 'name'
-                        ? 'Rahul'
-                        : v === 'model'
-                          ? 'iPhone 15'
-                          : v === 'emi'
-                            ? '₹3,199'
-                            : v === 'price'
-                              ? '₹59,900'
-                              : `Sample ${v}`}
-                    </Text>
+                    <Text className={`text-[14px] font-extrabold ${C.ink}`}>{template?.sampleValues?.[v] || '—'}</Text>
                   </View>
                 ))}
               </View>
