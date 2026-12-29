@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
@@ -12,10 +12,10 @@ import { notifyError, notifySuccess } from '@/lib/toast';
 import exportJobsService, { type ExportJob } from '@/services/exportJobs.service';
 
 const QUICK_EXPORTS = [
-  { endpoint: '/sales/export', icon: 'file-text' as const, label: 'Bills' },
-  { endpoint: '/newPhones/export', icon: 'box' as const, label: 'Stock' },
-  { endpoint: '/oldPhones/export', icon: 'repeat' as const, label: 'Old phones' },
-  { endpoint: '/customers/export', icon: 'users' as const, label: 'Customers' },
+  { exportType: 'sales', icon: 'file-text' as const, label: 'Bills' },
+  { exportType: 'newPhones', icon: 'box' as const, label: 'Stock' },
+  { exportType: 'oldPhones', icon: 'repeat' as const, label: 'Old phones' },
+  { exportType: 'customers', icon: 'users' as const, label: 'Customers' },
 ];
 
 export default function DownloadsScreen() {
@@ -26,7 +26,8 @@ export default function DownloadsScreen() {
 
   const [jobs, setJobs] = useState<ExportJob[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyEndpoint, setBusyEndpoint] = useState<string | null>(null);
+  const [busyType, setBusyType] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!accessToken) return;
@@ -48,17 +49,47 @@ export default function DownloadsScreen() {
     }, [load]),
   );
 
-  const triggerExport = async (endpoint: string, label: string) => {
+  const triggerExport = async (exportType: string, label: string) => {
     if (!accessToken) return;
     try {
-      setBusyEndpoint(endpoint);
-      await usersService.post(endpoint, { format: 'XLSX' }, undefined, { accessToken });
-      notifySuccess(`${label} export started`);
+      setBusyType(exportType);
+      await usersService.post('/exports/jobs', { exportType, format: 'xlsx' }, undefined, { accessToken });
+      notifySuccess(`${label} export queued`);
       await load();
     } catch (error) {
       notifyError(error, { fallbackMessage: `Could not start ${label} export.` });
     } finally {
-      setBusyEndpoint(null);
+      setBusyType(null);
+    }
+  };
+
+  const handleDownload = async (job: ExportJob) => {
+    if (!accessToken) return;
+    try {
+      setDownloadingId(job.id);
+      const res = await exportJobsService.getById<any>(job.id, { accessToken });
+      const file = res.data?.data?.file ?? res.data?.file;
+      const url = file?.signedUrl ?? file?.downloadUrl ?? file?.url ?? res.data?.data?.signedUrl;
+      if (!url) {
+        return notifyError('Download link is not available yet.', { title: 'Not Ready' });
+      }
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = job.fileName || `${job.type || 'export'}.xlsx`;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        await Linking.openURL(url);
+      }
+      notifySuccess('Download started');
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to download file.' });
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -79,11 +110,11 @@ export default function DownloadsScreen() {
         onBack={() => router.back()}
         right={
           <M.MoreCircleButton
-            accessibilityLabel="Refresh downloads"
+            accessibilityLabel="New Bills export"
             icon="plus"
             iconColor="#5B4BFF"
             isDark={isDark}
-            onPress={() => void triggerExport('/sales/export', 'Bills')}
+            onPress={() => void triggerExport('sales', 'Bills')}
           />
         }
         title="Downloads"
@@ -136,10 +167,13 @@ export default function DownloadsScreen() {
                   </View>
                   {isDone ? (
                     <Pressable
-                      onPress={() => notifySuccess('File ready', job.fileName || 'Export completed')}
+                      disabled={downloadingId === job.id}
+                      onPress={() => void handleDownload(job)}
                       className="rounded-full bg-[#EEECFF] px-3.5 py-1.5"
                     >
-                      <Text className="text-[12px] font-bold text-[#5B4BFF]">Download</Text>
+                      <Text className="text-[12px] font-bold text-[#5B4BFF]">
+                        {downloadingId === job.id ? 'Opening…' : 'Download'}
+                      </Text>
                     </Pressable>
                   ) : isFailed ? (
                     <Pressable
@@ -163,14 +197,14 @@ export default function DownloadsScreen() {
         <View className="flex-row flex-wrap justify-between">
           {QUICK_EXPORTS.map(item => (
             <Pressable
-              key={item.endpoint}
-              disabled={busyEndpoint === item.endpoint}
-              onPress={() => void triggerExport(item.endpoint, item.label)}
+              key={item.exportType}
+              disabled={busyType === item.exportType}
+              onPress={() => void triggerExport(item.exportType, item.label)}
               style={M.soft}
               className="mb-3 h-[74px] w-[48.5%] flex-row items-center rounded-[22px] bg-white px-4 dark:bg-gray-900"
             >
               <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-[#EEECFF]">
-                {busyEndpoint === item.endpoint ? (
+                {busyType === item.exportType ? (
                   <ActivityIndicator size="small" color="#5B4BFF" />
                 ) : (
                   <Feather name={item.icon} size={18} color="#5B4BFF" />
