@@ -142,7 +142,12 @@ export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Pr
     try {
       setCounting(true);
       const res = await campaignsService.previewFilter<any>(filter, 1, 1, { accessToken });
-      const total = Number(res.data?.data?.pagination?.total ?? 0);
+      const total = Number(
+        res.data?.pagination?.total ??
+          res.data?.data?.pagination?.total ??
+          C.asList(res.data, ['customers', 'items']).length ??
+          0,
+      );
       setMatchCount(total);
     } catch {
       setMatchCount(0);

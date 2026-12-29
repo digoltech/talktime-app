@@ -140,7 +140,12 @@ export default function CampaignAddScreen() {
     if (!accessToken) return;
     try {
       const res = await campaignsService.previewFilter<any>(filter, 1, 1, { accessToken });
-      const total = Number(res.data?.data?.pagination?.total ?? 0);
+      const total = Number(
+        res.data?.pagination?.total ??
+          res.data?.data?.pagination?.total ??
+          C.asList(res.data, ['customers', 'items']).length ??
+          0,
+      );
       setReachCount(total);
       notifySuccess(`Matched ${total} people`);
     } catch (error) {

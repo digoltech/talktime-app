@@ -16,9 +16,20 @@ import crmIntelligenceService from '@/services/crm/intelligence.service';
 
 type Scope = 'all' | 'me' | 'store';
 
+type FilterParams = {
+  dateFrom?: string;
+  dateTo?: string;
+  employeeId?: string;
+  leadStatus?: string;
+  paymentPref?: string;
+  source?: string;
+  storeId?: string;
+  templateStatus?: string;
+};
+
 export default function CRMDashboardScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ storeId?: string }>();
+  const params = useLocalSearchParams<FilterParams>();
   const { accessToken, role, storeId, userId } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -31,31 +42,52 @@ export default function CRMDashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [overview, setOverview] = useState<any>(null);
+  const [leadsList, setLeadsList] = useState<any[]>([]);
   const [todayFollowUpsCount, setTodayFollowUpsCount] = useState(0);
-  const [openLeadsCount, setOpenLeadsCount] = useState(0);
   const [runningCampaignsCount, setRunningCampaignsCount] = useState(0);
   const [waitingTemplatesCount, setWaitingTemplatesCount] = useState(0);
 
   const queryParams = useMemo(() => {
-    if (scope === 'me' && userId) return { employeeId: Number(userId) };
-    if (scope === 'store' && (params.storeId || storeId)) return { storeId: Number(params.storeId || storeId) };
-    return {};
-  }, [params.storeId, scope, storeId, userId]);
+    const out: Record<string, unknown> = {};
+    if (scope === 'me' && userId) out.employeeId = Number(userId);
+    else if (params.employeeId && isAdmin) out.employeeId = Number(params.employeeId);
+
+    if (scope === 'store' && (params.storeId || storeId)) out.storeId = Number(params.storeId || storeId);
+    else if (scope === 'all' && params.storeId) out.storeId = Number(params.storeId);
+
+    if (params.dateFrom) out.dateFrom = new Date(`${params.dateFrom}T00:00:00.000`).toISOString();
+    if (params.dateTo) out.dateTo = new Date(`${params.dateTo}T23:59:59.999`).toISOString();
+    if (params.source) out.source = params.source;
+    if (params.paymentPref) out.paymentPref = params.paymentPref;
+    if (params.leadStatus) out.leadStage = params.leadStatus;
+    if (params.templateStatus) out.templateStatus = params.templateStatus;
+    return out;
+  }, [
+    isAdmin,
+    params.dateFrom,
+    params.dateTo,
+    params.employeeId,
+    params.leadStatus,
+    params.paymentPref,
+    params.source,
+    params.storeId,
+    params.templateStatus,
+    scope,
+    storeId,
+    userId,
+  ]);
 
   const load = useCallback(
     async (quiet = false) => {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
-        const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-
         const [ovRes, fuRes, ldRes, cpRes, tpRes] = await Promise.allSettled([
-          crmIntelligenceService.getOverview<any>({ ...queryParams, dateFrom: monthStart }, { accessToken }),
+          crmIntelligenceService.getOverview<any>(queryParams, { accessToken }),
           followUpsService.today<any>({ accessToken }),
-          leadsService.list<any>({ limit: 100, page: 1 }, { accessToken }),
-          campaignsService.list<any>({ limit: 50, page: 1 }, { accessToken }),
-          templatesService.list<any>({ limit: 50, page: 1 }, { accessToken }),
+          leadsService.list<any>({ limit: 200, page: 1 }, { accessToken }),
+          campaignsService.list<any>({ limit: 100, page: 1 }, { accessToken }),
+          templatesService.list<any>({ limit: 100, page: 1 }, { accessToken }),
         ]);
 
         const ovData = ovRes.status === 'fulfilled' ? (ovRes.value.data?.data ?? null) : null;
@@ -67,17 +99,7 @@ export default function CRMDashboardScreen() {
         }
 
         if (ldRes.status === 'fulfilled') {
-          const list = C.asList(ldRes.value.data, ['leads', 'items']);
-          const scopedLeads = list.filter((l: any) => {
-            if (scope === 'me' && userId) return String(l.ownerId ?? '') === String(userId) || l.ownerId == null;
-            return true;
-          });
-          const openCount = scopedLeads.filter(
-            (l: any) => !['LOST', 'WON'].includes(String(l.pipelineStage || l.status).toUpperCase()),
-          ).length;
-          setOpenLeadsCount(ovData?.kpis?.openLeads ?? openCount);
-        } else if (ovData?.kpis?.openLeads !== undefined) {
-          setOpenLeadsCount(Number(ovData.kpis.openLeads));
+          setLeadsList(C.asList(ldRes.value.data, ['leads', 'items']));
         }
 
         if (cpRes.status === 'fulfilled') {
@@ -102,7 +124,7 @@ export default function CRMDashboardScreen() {
         setRefreshing(false);
       }
     },
-    [accessToken, queryParams, scope, userId],
+    [accessToken, queryParams],
   );
 
   useFocusEffect(
@@ -111,20 +133,57 @@ export default function CRMDashboardScreen() {
     }, [load]),
   );
 
-  const totalLeads = Number(overview?.kpis?.totalLeads ?? 0);
-  const wonLeads = Number(overview?.kpis?.wonLeads ?? 0);
+  const scopedLeads = useMemo(() => {
+    return leadsList.filter((l: any) => {
+      if (scope === 'me' && userId && l.ownerId != null && String(l.ownerId) !== String(userId)) {
+        return false;
+      }
+      return true;
+    });
+  }, [leadsList, scope, userId]);
+
+  const ovSummary = overview?.overview ?? {};
+  const totalLeads = Number(ovSummary.totalLeads ?? scopedLeads.length ?? 0);
+  const wonLeads = Number(
+    ovSummary.wonLeads ??
+      scopedLeads.filter((l: any) => String(l.pipelineStage || l.status).toUpperCase() === 'WON').length,
+  );
+  const openLeadsCount = Number(
+    ovSummary.openLeads ??
+      scopedLeads.filter((l: any) => !['LOST', 'WON'].includes(String(l.pipelineStage || l.status).toUpperCase()))
+        .length,
+  );
   const winRate = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : 0;
 
+  // Real 7-day lead activity bars (or stage counts when all older) — zero fake constants
   const miniBars = useMemo(() => {
-    const stages: { count: number; label: string }[] = overview?.leadBreakdown?.stages ?? [];
-    const fallback = [35, 62, 30, 82, 52, 65, 92];
-    if (!stages.length) return fallback;
-    const counts = stages.slice(0, 7).map(s => Number(s.count || 0));
-    const max = Math.max(...counts, 1);
-    const scaled = counts.map(c => Math.max(22, Math.round((c / max) * 95)));
-    while (scaled.length < 7) scaled.unshift(28);
-    return scaled;
-  }, [overview]);
+    const dailyCounts: number[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dayStr = d.toDateString();
+      dailyCounts.push(
+        scopedLeads.filter((l: any) => l.createdAt && new Date(l.createdAt).toDateString() === dayStr).length,
+      );
+    }
+    const maxDay = Math.max(...dailyCounts, 0);
+    if (maxDay > 0) {
+      return dailyCounts.map(c => ({
+        active: c > 0,
+        height: c > 0 ? Math.max(12, Math.round((c / maxDay) * 52)) : 6,
+      }));
+    }
+    const stageRows: { count: number; label: string }[] = overview?.stageBreakdown ?? [];
+    const stageMax = Math.max(...stageRows.map(r => Number(r.count || 0)), 0);
+    if (stageMax > 0) {
+      const slice = stageRows.slice(0, 7);
+      return slice.map((r, idx) => ({
+        active: idx === slice.length - 1,
+        height: Number(r.count || 0) > 0 ? Math.max(12, Math.round((Number(r.count || 0) / stageMax) * 52)) : 6,
+      }));
+    }
+    return Array.from({ length: 7 }, () => ({ active: false, height: 6 }));
+  }, [overview?.stageBreakdown, scopedLeads]);
 
   return (
     <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
@@ -190,7 +249,9 @@ export default function CRMDashboardScreen() {
           className="mb-4 flex-row items-center justify-between rounded-[26px] bg-white p-5 dark:bg-gray-900"
         >
           <View className="mr-3 flex-1">
-            <Text className={`text-[13px] font-semibold ${C.muted}`}>Leads won this month</Text>
+            <Text className={`text-[13px] font-semibold ${C.muted}`}>
+              {params.dateFrom || params.dateTo ? 'Leads won in range' : 'Leads won'}
+            </Text>
             <View className="mt-1 flex-row items-baseline">
               <Text className={`text-[32px] font-extrabold ${C.ink}`}>{wonLeads}</Text>
               <Text className={`ml-1.5 text-[16px] font-bold ${C.muted}`}>of {totalLeads}</Text>
@@ -198,13 +259,17 @@ export default function CRMDashboardScreen() {
             <Text className="mt-1 text-[13px] font-bold text-[#15803D]">{winRate}% win rate</Text>
           </View>
           <View className="flex-row items-end" style={{ height: 56 }}>
-            {miniBars.map((pct, i) => (
+            {miniBars.map((bar, i) => (
               <View
                 key={i}
                 className={`ml-1.5 w-2 rounded-full ${
-                  i === miniBars.length - 1 ? 'bg-[#5B4BFF]' : 'bg-[#E5E3EE] dark:bg-gray-800'
+                  bar.active && i === miniBars.length - 1
+                    ? 'bg-[#5B4BFF]'
+                    : bar.active
+                      ? 'bg-[#9E94FF]'
+                      : 'bg-[#E5E3EE] dark:bg-gray-800'
                 }`}
-                style={{ height: Math.max(14, Math.round((pct / 100) * 52)) }}
+                style={{ height: bar.height }}
               />
             ))}
           </View>

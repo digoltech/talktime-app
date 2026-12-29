@@ -99,7 +99,7 @@ export function CampaignProfileScreen() {
     if (!accessToken || !id) return;
     try {
       const res = await campaignsService.addFilteredRecipients<any>(id, { filter }, { accessToken });
-      notifySuccess(`Added ${res.data?.data?.addedCount ?? 0} recipients`);
+      notifySuccess(`Added ${res.data?.data?.added ?? res.data?.data?.addedCount ?? 0} recipients`);
       setAudienceModalOpen(false);
       void load(true);
     } catch (error) {

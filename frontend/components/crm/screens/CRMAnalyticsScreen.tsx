@@ -82,25 +82,25 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
   );
 
   const stageCounts = useMemo(() => {
-    const rows: { count: number; label: string }[] = overview?.leadBreakdown?.stages ?? [];
+    const rows: { count: number; label: string }[] = overview?.stageBreakdown ?? [];
     const map = new Map<string, number>();
     for (const r of rows) {
       map.set(String(r.label || '').toUpperCase(), Number(r.count || 0));
     }
-    const newCount = map.get('NEW_LEAD') ?? 0;
+    const newCount = map.get('NEW_LEAD') ?? Number(overview?.funnel?.stageCounts?.PENDING ?? 0);
     const talkedCount = map.get('CONTACTED') ?? 0;
     const interestedCount = map.get('INTERESTED') ?? Number(overview?.funnel?.stageCounts?.INTERESTED ?? 0);
     const qualifiedCount = map.get('QUALIFIED') ?? 0;
     const proposalCount = map.get('PROPOSAL_SENT') ?? Number(overview?.funnel?.stageCounts?.NEGOTIATION ?? 0);
-    const wonCount = map.get('WON') ?? Number(overview?.kpis?.wonLeads ?? 0);
+    const wonCount = map.get('WON') ?? Number(overview?.overview?.wonLeads ?? overview?.funnel?.stageCounts?.WON ?? 0);
 
-    // Cumulative top-of-funnel total so New >= Talked >= Interested >= ... >= Won visually matching a real funnel
+    // Cumulative top-of-funnel progression so bars reflect every real stage cleanly
     const won = wonCount;
-    const offer = Math.max(proposalCount, won);
-    const ready = Math.max(qualifiedCount + offer, offer);
-    const interested = Math.max(interestedCount + ready, ready);
-    const talked = Math.max(talkedCount + interested, interested);
-    const newTotal = Math.max(Number(overview?.kpis?.totalLeads ?? 0), newCount + talked, talked);
+    const offer = proposalCount + won;
+    const ready = qualifiedCount + offer;
+    const interested = interestedCount + ready;
+    const talked = talkedCount + interested;
+    const newTotal = Math.max(Number(overview?.overview?.totalLeads ?? 0), newCount + talked, talked);
 
     const byKey: Record<string, number> = {
       CONTACTED: talked,
@@ -136,14 +136,27 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
   }, [stageCounts]);
 
   const bestSources = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    const cutoffMs = cutoff.getTime();
+    const inRange = leads.filter(l => !l.createdAt || new Date(l.createdAt).getTime() >= cutoffMs);
+
     const map = new Map<string, { source: string; total: number; won: number }>();
-    for (const l of leads) {
+    for (const l of inRange) {
       const src = String(l.leadSource || 'WALK_IN_ENTRY').toUpperCase();
       const prev = map.get(src) ?? { source: src, total: 0, won: 0 };
       prev.total += 1;
       if (String(l.pipelineStage || l.status).toUpperCase() === 'WON') prev.won += 1;
       map.set(src, prev);
     }
+
+    if (map.size === 0 && Array.isArray(overview?.sourceBreakdown)) {
+      for (const r of overview.sourceBreakdown) {
+        const src = String(r.label || 'WALK_IN_ENTRY').toUpperCase();
+        map.set(src, { source: src, total: Number(r.count || 0), won: 0 });
+      }
+    }
+
     return [...map.values()]
       .sort((a, b) => b.total - a.total)
       .slice(0, 5)
@@ -152,7 +165,7 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
         label: C.sourceShortLabel(item.source),
         winPct: item.total > 0 ? Math.round((item.won / item.total) * 100) : 0,
       }));
-  }, [leads]);
+  }, [days, leads, overview]);
 
   const handleExport = async () => {
     if (!accessToken || exporting) return;
