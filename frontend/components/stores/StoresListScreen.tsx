@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
 import storesService from '@/services/stores.service';
-import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { notifyError, notifySuccess } from '@/lib/toast';
 
 type Props = { initialTab?: 'closed' | 'open' };
 
@@ -173,19 +173,15 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
               <Text className={`text-[28px] font-extrabold leading-8 ${M.ink}`}>Stores</Text>
             </View>
           </View>
-          <M.MoreCircleButton
-            accessibilityLabel="Add store"
-            icon="plus"
-            iconColor="#5B4BFF"
-            isDark={isDark}
-            onPress={() => {
-              if (!isAdmin) {
-                notifyInfo('Owner only', 'Only the store owner can add a new branch.');
-                return;
-              }
-              router.push('/(tabs)/stores/AddStore');
-            }}
-          />
+          {isAdmin && (
+            <M.MoreCircleButton
+              accessibilityLabel="Add store"
+              icon="plus"
+              iconColor="#5B4BFF"
+              isDark={isDark}
+              onPress={() => router.push('/(tabs)/stores/AddStore')}
+            />
+          )}
         </View>
 
         {/* Pill tabs */}
