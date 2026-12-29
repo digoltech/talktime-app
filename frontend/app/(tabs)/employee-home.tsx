@@ -38,12 +38,23 @@ export default function EmployeeHome() {
   const load = useCallback(async () => {
     const get = async (url: string, params?: Record<string, unknown>) =>
       (await notificationsService.get<any>(url, { params }, { accessToken })).data;
-    const [me, sales, unread, calls, discounts] = await Promise.allSettled([
+    const [me, sales, unread, calls, discounts, oldPhonesRes] = await Promise.allSettled([
       get('/users/me'),
       get('/sales', { endDate: iso(day(0)), limit: 100, startDate: iso(day(6)) }),
       get('/notifications/unread-count'),
       get('/followUps/today'),
       get('/discountRequests', { employeeId: userId, limit: 2, status: 'APPROVED' }),
+      get('/oldPhones', { limit: 10, page: 1, purchaseStatus: 'PENDING' }).then(async res => {
+        const rows: any[] = res?.oldPhones ?? [];
+        const fullRows = await Promise.all(
+          rows.map(p =>
+            get(`/oldPhones/${p.id}`)
+              .then(d => d?.oldPhone ?? p)
+              .catch(() => p),
+          ),
+        );
+        return fullRows.filter((p: any) => Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0);
+      }),
     ]);
     const value = (r: PromiseSettledResult<any>) => (r.status === 'fulfilled' ? r.value : undefined);
     const u = value(me);
@@ -51,8 +62,9 @@ export default function EmployeeHome() {
     setData({
       calls: value(calls)?.data?.followUps?.length,
       discounts: value(discounts)?.discountRequests ?? [],
-      failed: [me, sales, unread, calls, discounts].some(r => r.status === 'rejected'),
+      failed: [me, sales, unread, calls, discounts, oldPhonesRes].some(r => r.status === 'rejected'),
       me: u?.data?.user ?? u?.data ?? u?.user ?? u,
+      oldPhonesReady: value(oldPhonesRes) ?? [],
       sales: value(sales)?.sales,
       unread: Number(n?.data?.unreadCount ?? n?.data?.count ?? n?.unreadCount ?? n?.count ?? 0),
     });
@@ -80,6 +92,13 @@ export default function EmployeeHome() {
   const max = Math.max(...week.map(d => d.total), 1);
 
   const needs = [
+    ...(data.oldPhonesReady ?? []).map((p: any) => ({
+      color: '#1E8E4A',
+      icon: 'repeat-outline',
+      route: `/(tabs)/oldPhone/OldPhoneProfile?id=${p.id}`,
+      sub: `${p.brand} ${p.model} · ${rupees(p.pricingMin)} – ${rupees(p.pricingMax)}`,
+      title: 'Old phone price ready',
+    })),
     ...(data.discounts ?? []).map((d: any) => ({
       color: '#1E8E4A',
       icon: 'checkmark',

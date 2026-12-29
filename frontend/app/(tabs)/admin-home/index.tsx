@@ -19,6 +19,17 @@ export default function AdminHome() {
     useCallback(
       (get: Kit.Get) => ({
         approvals: get('/discountRequests', { limit: 1, status: 'PENDING' }),
+        oldApprovals: get('/oldPhones', { limit: 20, page: 1, purchaseStatus: 'PENDING' }).then(async res => {
+          const rows: any[] = res?.oldPhones ?? [];
+          const fullRows = await Promise.all(
+            rows.map(p =>
+              get(`/oldPhones/${p.id}`)
+                .then(d => d?.oldPhone ?? p)
+                .catch(() => p),
+            ),
+          );
+          return { ...res, oldPhones: fullRows };
+        }),
         phones: Kit.getAll(get, '/newPhones', 'newPhones'),
         // Current period and the one before it, for the % change
         sales: Kit.getAll(get, '/sales', 'sales', {
@@ -30,7 +41,11 @@ export default function AdminHome() {
       [days],
     ),
   );
-  const { approvals, phones, sales, stores } = home.data;
+  const { approvals, oldApprovals, phones, sales, stores } = home.data;
+  const oldWaitingCount = (oldApprovals?.oldPhones ?? []).filter(
+    (p: any) => !(Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0),
+  ).length;
+  const totalApprovalCount = Number(approvals?.total ?? 0) + oldWaitingCount;
 
   const from = Kit.daysAgo(days - 1);
   const all: any[] = sales?.items ?? [];
@@ -93,7 +108,14 @@ export default function AdminHome() {
       </Kit.Card>
 
       <View className="flex-row justify-between my-4">
-        <Kit.Stat label="Waiting approval" value={`${approvals?.total ?? '—'}`} note="Discounts" warn />
+        <Kit.Stat
+          label="Waiting approval"
+          value={approvals || oldApprovals ? `${totalApprovalCount}` : '—'}
+          note={
+            oldWaitingCount > 0 ? `${approvals?.total ?? 0} discounts · ${oldWaitingCount} old phones` : 'Discounts'
+          }
+          warn
+        />
         <Kit.Stat
           label="Stock value"
           value={phones ? `₹${(value / 10000000).toFixed(2)} Cr` : '—'}

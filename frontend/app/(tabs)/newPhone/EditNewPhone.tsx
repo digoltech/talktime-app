@@ -1,21 +1,18 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, ScrollView, TextInput } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useState, useEffect } from 'react';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import type { Variant } from '@/types/newPhone.types';
 import type { NewPhoneFormData as FormData } from '@/types/newPhone.types';
 
 import api from '@/services/newPhone.service';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
+import { ink, muted } from '@/components/stock/kit';
+import { PhotoBox } from '@/components/stock/PhotoBox';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { VariantModal } from '@/components/newPhone/VariantModal';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
-import { VariantsSection } from '@/components/newPhone/VariantsSection';
-import { PhoneDetailsSection } from '@/components/newPhone/PhoneDetailsSection';
-import { SpecificationsSection } from '@/components/newPhone/SpecificationsSection';
-import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
+import { uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
 
 interface NewPhone {
   id: number;
@@ -111,44 +108,15 @@ export default function EditNewPhone() {
     variants: [],
   });
   const [loading, setLoading] = useState(true);
-  const [variantModalVisible, setVariantModalVisible] = useState(false);
-  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
-  const [currentVariant, setCurrentVariant] = useState<Variant>({
-    color: '',
-    discountId: '',
-    isActive: true,
-    isBase: false,
-    price: '',
-    ram: '',
-    stock: '',
-    stockThreshold: '',
-    storage: '',
-  });
-  const [editingVariantIndex, setEditingVariantIndex] = useState<number | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
+  const [, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
+
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [confirmOff, setConfirmOff] = useState(false);
 
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { accessToken } = useAuth();
-
-  // Refs for form navigation
-  const modelRef = useRef<TextInput>(null);
-  const baseRamRef = useRef<TextInput>(null);
-  const baseStorageRef = useRef<TextInput>(null);
-  const baseColorRef = useRef<TextInput>(null);
-  const basePriceRef = useRef<TextInput>(null);
-  const baseVariantStockRef = useRef<TextInput>(null);
-  const basePhotoRef = useRef<TextInput>(null);
-  const phoneLinkRef = useRef<TextInput>(null);
-  const discountIdRef = useRef<TextInput>(null);
-  const baseVariantIdRef = useRef<TextInput>(null);
-  const variantRamRef = useRef<TextInput>(null);
-  const variantStorageRef = useRef<TextInput>(null);
-  const variantColorRef = useRef<TextInput>(null);
-  const variantPriceRef = useRef<TextInput>(null);
-  const variantStockRef = useRef<TextInput>(null);
-  const variantStockThresholdRef = useRef<TextInput>(null);
-  const variantDiscountIdRef = useRef<TextInput>(null);
 
   const sanitizeNumericInput = (value: string) => value.replace(/[^0-9]/g, '');
   const numericRootFields = new Set<keyof FormData>([
@@ -158,7 +126,6 @@ export default function EditNewPhone() {
     'discountId',
     'storeId',
   ]);
-  const numericVariantFields = new Set<keyof Variant>(['discountId', 'price', 'stock', 'stockThreshold']);
 
   useEffect(() => {
     const fetchPhone = async () => {
@@ -271,58 +238,6 @@ export default function EditNewPhone() {
     });
   };
 
-  const handleVariantChange = (key: keyof Variant, value: string | boolean) => {
-    const nextValue = typeof value === 'string' && numericVariantFields.has(key) ? sanitizeNumericInput(value) : value;
-    setCurrentVariant(prev => ({ ...prev, [key]: nextValue }));
-  };
-
-  const addOrUpdateVariant = () => {
-    if (
-      !currentVariant.ram ||
-      !currentVariant.storage ||
-      !currentVariant.color ||
-      !currentVariant.price ||
-      !currentVariant.stock ||
-      !currentVariant.stockThreshold
-    ) {
-      notifyError('All variant fields are required.', { title: 'Error' });
-      return;
-    }
-    setFormData(prev => {
-      const updatedVariants =
-        editingVariantIndex !== null
-          ? prev.variants.map((v, i) => (i === editingVariantIndex ? currentVariant : v))
-          : [...prev.variants, currentVariant];
-      return { ...prev, variants: updatedVariants };
-    });
-    setCurrentVariant({
-      color: '',
-      discountId: '',
-      isActive: true,
-      isBase: false,
-      price: '',
-      ram: '',
-      stock: '',
-      stockThreshold: '',
-      storage: '',
-    });
-    setEditingVariantIndex(null);
-    setVariantModalVisible(false);
-  };
-
-  const editVariant = (index: number) => {
-    setCurrentVariant(formData.variants[index]);
-    setEditingVariantIndex(index);
-    setVariantModalVisible(true);
-  };
-
-  const removeVariant = (index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      variants: prev.variants.map((v, i) => (i === index ? { ...v, isActive: false } : v)),
-    }));
-  };
-
   const validateForm = () => {
     const newErrors: Partial<Record<keyof FormData, string>> = {};
     if (!formData.brand) newErrors.brand = 'Brand is required';
@@ -388,6 +303,11 @@ export default function EditNewPhone() {
         });
       }
 
+      // The server requires every variant's value to be in the matching spec list
+      const listed = (saved: string[], key: 'color' | 'ram' | 'storage') => [
+        ...new Set([...saved, ...variants.filter(v => v.isActive).map(v => v[key] ?? '')].filter(Boolean)),
+      ];
+
       const payload = {
         availability: formData.availability,
         baseColor: formData.baseColor,
@@ -402,7 +322,7 @@ export default function EditNewPhone() {
         phoneLink: formData.phoneLink || '',
         spec: {
           battery: formData.spec.battery || '',
-          colors: formData.spec.colors.length > 0 ? formData.spec.colors : [],
+          colors: listed(formData.spec.colors, 'color'),
           companyWarrantyPeriod: formData.spec.companyWarrantyPeriod ?? undefined,
           frontCamera: formData.spec.frontCamera || '',
           gamingPhone: formData.spec.gamingPhone,
@@ -410,14 +330,14 @@ export default function EditNewPhone() {
           osVersion: formData.spec.osVersion || '',
           photos: formData.spec.photos.length > 0 ? formData.spec.photos : [],
           processor: formData.spec.processor || '',
-          ram: formData.spec.ram.length > 0 ? formData.spec.ram : [],
+          ram: listed(formData.spec.ram, 'ram'),
           rearCamera: formData.spec.rearCamera || '',
           refreshRate: formData.spec.refreshRate ?? undefined,
           resolution: formData.spec.resolution || '',
           screenSize: formData.spec.screenSize || '',
           screenType: formData.spec.screenType || '',
           shopWarrantyPeriod: formData.spec.shopWarrantyPeriod ?? undefined,
-          storage: formData.spec.storage.length > 0 ? formData.spec.storage : [],
+          storage: listed(formData.spec.storage, 'storage'),
         },
         storeId: Number(formData.storeId),
         variants,
@@ -436,104 +356,199 @@ export default function EditNewPhone() {
     }
   };
 
+  const pickPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (result.canceled || !result.assets.length) return;
+    const asset = result.assets[0];
+    try {
+      setUploading(true);
+      setProgress(0);
+      const [url] = await uploadFilesToSupabaseStorage(
+        [
+          {
+            fileName: asset.fileName,
+            fileSize: asset.fileSize,
+            localUri: asset.uri,
+            mimeType: asset.mimeType || 'image/jpeg',
+          },
+        ],
+        {
+          accessToken,
+          bucket: 'old-phone-media',
+          fileNamePrefix: 'new-phone',
+          folder: 'old-phones/photos',
+          onProgress: (p: { progress: number }) => setProgress(p.progress),
+        },
+      );
+      if (url) handleInputChange('basePhoto', url);
+    } catch (error) {
+      notifyError(error, { title: 'Failed to upload photo' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleDeletePhone = async () => {
     try {
       await api.delete(`/newPhones/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       notifySuccess('Phone Deleted', 'Phone deactivated successfully');
-      setDeleteModalVisible(false);
       router.push('/(tabs)/newPhone');
     } catch (error: any) {
       notifyError(error, { fallbackMessage: 'Failed to delete phone.', title: 'Error' });
     }
   };
 
-  if (loading) return <DetailSkeleton />;
+  if (loading) return <Text className="p-10 text-center text-[#6B6780]">Loading…</Text>;
+  if (!phone) return null;
 
-  if (!phone) {
-    return null;
-  }
+  const setType = (index: number, key: keyof Variant, value: string) =>
+    setFormData(prev => ({
+      ...prev,
+      variants: prev.variants.map((v, i) =>
+        i === index
+          ? {
+              ...v,
+              [key]:
+                key === 'price' || key === 'stock' || key === 'stockThreshold' ? sanitizeNumericInput(value) : value,
+            }
+          : v,
+      ),
+    }));
+  const baseId = Number(formData.baseVariantId);
+  const extras = formData.variants
+    .map((v, index) => ({ index, v }))
+    .filter(({ v }) => v.isActive && !(baseId ? v.id === baseId : v.isBase));
+  const heading = `mt-2 mb-2 text-lg font-extrabold ${ink}`;
+  const field = (label: string, value: string, onChange: (v: string) => void, half = true, numeric = false) => (
+    <View key={label} className={half ? 'w-[48.5%] mb-3' : 'w-full mb-3'}>
+      <Text className={`mb-2 text-[13px] font-semibold ${muted}`}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        keyboardType={numeric ? 'numeric' : 'default'}
+        autoCapitalize={label === 'Phone link' ? 'none' : undefined}
+        className={`h-12 px-4 rounded-2xl bg-white dark:bg-gray-900 text-[15px] ${ink}`}
+      />
+    </View>
+  );
+  const row = 'flex-row flex-wrap justify-between';
 
   return (
-    <ScrollView className="flex-1 bg-gray-100 dark:bg-gray-900">
-      <SafeAreaView className="flex-1">
-        <PhoneDetailsSection
-          formData={formData}
-          errors={errors}
-          handleInputChange={handleInputChange}
-          isEditMode={true}
-          inputRefs={{
-            baseColor: baseColorRef as React.RefObject<TextInput>,
-            basePhoto: basePhotoRef as React.RefObject<TextInput>,
-            basePrice: basePriceRef as React.RefObject<TextInput>,
-            baseRam: baseRamRef as React.RefObject<TextInput>,
-            baseStorage: baseStorageRef as React.RefObject<TextInput>,
-            baseVariantId: baseVariantIdRef as React.RefObject<TextInput>,
-            baseVariantStock: baseVariantStockRef as React.RefObject<TextInput>,
-            discountId: discountIdRef as React.RefObject<TextInput>,
-            model: modelRef as React.RefObject<TextInput>,
-            phoneLink: phoneLinkRef as React.RefObject<TextInput>,
-          }}
-        />
-        <SpecificationsSection spec={formData.spec} handleSpecChange={handleSpecChange} />
-        <VariantsSection
-          variants={formData.variants}
-          setVariantModalVisible={setVariantModalVisible}
-          removeVariant={removeVariant}
-          editVariant={editVariant}
-          isEditMode={true}
-        />
-        <View className="mx-6 mb-8">
-          <Button
-            title="Save Changes"
-            icon="save"
-            variant="success"
-            size="small"
-            onPress={handleSubmit}
-            accessibilityLabel="Save phone changes"
-            disabled={loading}
-            style={{ marginBottom: 12 }}
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-center justify-between mb-5">
+          <Text onPress={() => router.back()} className="text-[15px] font-bold text-[#5B4BFF]">
+            Cancel
+          </Text>
+          <Text className={`text-base font-bold ${ink}`}>Edit phone</Text>
+          <Text onPress={uploading ? undefined : handleSubmit} className="text-[15px] font-bold text-[#5B4BFF]">
+            Save
+          </Text>
+        </View>
+        <View className="flex-row items-center mb-4">
+          <PhotoBox
+            uri={formData.basePhoto ?? ''}
+            uploading={uploading}
+            progress={progress}
+            onPress={() => void pickPhoto()}
           />
-          <Button
-            title="Deactivate Phone"
-            icon="trash"
-            iconSize={18}
-            variant="danger"
-            size="small"
-            onPress={() => setDeleteModalVisible(true)}
-            accessibilityLabel="Deactivate phone"
-            disabled={loading}
-          />
+          <Text className={`flex-1 text-[13px] ${muted}`}>
+            {uploading ? 'Uploading photo…' : 'Tap the picture to change it.'}
+          </Text>
         </View>
 
-        <VariantModal
-          visible={variantModalVisible}
-          currentVariant={currentVariant}
-          handleVariantChange={handleVariantChange}
-          addOrUpdateVariant={addOrUpdateVariant}
-          setVariantModalVisible={setVariantModalVisible}
-          editingVariantIndex={editingVariantIndex}
-          isEditMode={true}
-          inputRefs={{
-            color: variantColorRef as React.RefObject<TextInput>,
-            discountId: variantDiscountIdRef as React.RefObject<TextInput>,
-            price: variantPriceRef as React.RefObject<TextInput>,
-            ram: variantRamRef as React.RefObject<TextInput>,
-            stock: variantStockRef as React.RefObject<TextInput>,
-            stockThreshold: variantStockThresholdRef as React.RefObject<TextInput>,
-            storage: variantStorageRef as React.RefObject<TextInput>,
-          }}
-        />
-        <DeleteConfirmationModal
-          visible={deleteModalVisible}
-          title="Confirm Deactivation"
-          message={`Are you sure you want to deactivate ${phone.brand} ${phone.model}? This action is irreversible.`}
-          confirmLabel="Deactivate"
-          onCancel={() => setDeleteModalVisible(false)}
-          onConfirm={handleDeletePhone}
-        />
-      </SafeAreaView>
-    </ScrollView>
+        {field('Brand', formData.brand, v => handleInputChange('brand', v), false)}
+        {field('Model name', formData.model, v => handleInputChange('model', v), false)}
+
+        <Text className={heading}>Base type</Text>
+        <View className={row}>
+          {field('RAM', formData.baseRam, v => handleInputChange('baseRam', v))}
+          {field('Storage', formData.baseStorage, v => handleInputChange('baseStorage', v))}
+          {field('Colour', formData.baseColor, v => handleInputChange('baseColor', v))}
+          {field('Price (₹)', formData.basePrice, v => handleInputChange('basePrice', v), true, true)}
+          {field('How many?', formData.baseVariantStock, v => handleInputChange('baseVariantStock', v), true, true)}
+        </View>
+
+        {extras.map(({ index, v }, n) => (
+          <View key={v.id ?? `new-${index}`}>
+            <View className="flex-row justify-between items-center">
+              <Text className={heading}>Type {n + 2}</Text>
+              <Text
+                onPress={() =>
+                  v.id
+                    ? setFormData(prev => ({
+                        ...prev,
+                        variants: prev.variants.map((x, i) => (i === index ? { ...x, isActive: false } : x)),
+                      }))
+                    : setFormData(prev => ({ ...prev, variants: prev.variants.filter((_, i) => i !== index) }))
+                }
+                className="font-bold text-[#C62828]"
+              >
+                Remove
+              </Text>
+            </View>
+            <View className={row}>
+              {field('RAM', v.ram ?? '', x => setType(index, 'ram', x))}
+              {field('Storage', v.storage ?? '', x => setType(index, 'storage', x))}
+              {field('Colour', v.color ?? '', x => setType(index, 'color', x))}
+              {field('Price (₹)', v.price ?? '', x => setType(index, 'price', x), true, true)}
+              {field('How many?', v.stock ?? '', x => setType(index, 'stock', x), true, true)}
+              {field('Alert when below', v.stockThreshold ?? '', x => setType(index, 'stockThreshold', x), true, true)}
+            </View>
+          </View>
+        ))}
+        <Text
+          onPress={() =>
+            setFormData(prev => ({
+              ...prev,
+              variants: [
+                ...prev.variants,
+                {
+                  color: '',
+                  discountId: '',
+                  isActive: true,
+                  isBase: false,
+                  price: '',
+                  ram: '8GB',
+                  stock: '',
+                  stockThreshold: '2',
+                  storage: '128GB',
+                },
+              ],
+            }))
+          }
+          className="py-3 text-center font-bold text-[#5B4BFF]"
+        >
+          + Add more colours / sizes
+        </Text>
+
+        <Text className={heading}>Details</Text>
+        <View className={row}>
+          {(
+            [
+              ['screenSize', 'Screen size'],
+              ['screenType', 'Screen type'],
+              ['battery', 'Battery'],
+              ['processor', 'Processor'],
+              ['rearCamera', 'Rear camera'],
+              ['frontCamera', 'Front camera'],
+            ] as const
+          ).map(([key, label]) => field(label, String(formData.spec[key] ?? ''), v => handleSpecChange(key, v)))}
+        </View>
+        {field('Phone link', formData.phoneLink ?? '', v => handleInputChange('phoneLink', v), false)}
+        <View className="flex-row items-center justify-between p-4 mb-4 rounded-2xl bg-white dark:bg-gray-900">
+          <Text className={`font-bold ${ink}`}>Available for sale</Text>
+          <Switch value={formData.availability} onValueChange={v => handleInputChange('availability', v)} />
+        </View>
+        <Pressable
+          onPress={() => (confirmOff ? void handleDeletePhone() : setConfirmOff(true))}
+          className="h-[50px] rounded-full items-center justify-center bg-[#C628281A]"
+        >
+          <Text className="font-bold text-[#C62828]">{confirmOff ? 'Tap again to confirm' : 'Deactivate phone'}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
