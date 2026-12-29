@@ -32,7 +32,13 @@ export default function ChangeHistoryScreen() {
         .catch(() => usersService.get<any>('/activities', { params: { limit: 40, page: 1 } }, { accessToken }))
         .then(res => {
           if (!active) return;
-          const rows = res.data?.auditLogs ?? res.data?.activities ?? res.data?.data ?? [];
+          const rows =
+            res.data?.logs ??
+            res.data?.auditLogs ??
+            res.data?.activities ??
+            res.data?.data?.items ??
+            res.data?.data ??
+            [];
           setLogs(Array.isArray(rows) ? rows : []);
         })
         .catch(error => {

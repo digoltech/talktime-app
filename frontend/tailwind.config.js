@@ -6,6 +6,7 @@ module.exports = {
     './screens/**/*.{js,jsx,ts,tsx}',
     './Navigation.{js,jsx,ts,tsx}',
   ],
+  darkMode: 'class',
   plugins: [],
   presets: [require('nativewind/preset')],
   theme: {

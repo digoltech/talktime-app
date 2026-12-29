@@ -90,8 +90,9 @@ export function AppTabBar({ badge, role, state }: Props) {
         className="flex-1 h-[60px] flex-row items-center justify-between px-1.5 rounded-full bg-white dark:bg-gray-900"
       >
         {tabs.map(t => {
-          // The Bills list belongs to Home
-          const active = current === t.name || (t.name === home && pathname === '/sales');
+          // The Bills list belongs to Home; Tasks belongs to More
+          const active =
+            (current === t.name || (t.name === home && pathname === '/sales')) && !pathname.includes('/Tasks');
           return (
             <Pressable
               key={t.name}
