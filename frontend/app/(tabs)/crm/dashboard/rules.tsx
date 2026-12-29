@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useEffect, useState } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { notifyError, notifySuccess } from '@/lib/toast';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 
-import { useEventCallback } from '../../../../hooks/useEventCallback';
-
-const DEFAULT_WEIGHTS = {
+const DEFAULT_WEIGHTS: Record<string, number> = {
   dataCompletenessBonus: 5,
   dataMissingPenalty: -10,
   engagementPurchaseBonus: 12,
@@ -27,55 +29,63 @@ const DEFAULT_WEIGHTS = {
   statusWon: 60,
 };
 
-const DEFAULT_THRESHOLDS = {
-  high: 75,
-  low: 35,
-  medium: 55,
-};
+const DEFAULT_THRESHOLDS = { high: 75, low: 35, medium: 55 };
+
+const SLIDER_ROWS = [
+  { key: 'statusNegotiation', label: 'Buying soon', max: 60, min: 15 },
+  { key: 'engagementPurchaseBonus', label: 'Budget matches stock', max: 40, min: 5 },
+  { key: 'engagementRecentInteractionBonus', label: 'Replied on WhatsApp', max: 40, min: 5 },
+  { key: 'engagementRepeatBonus', label: 'Old customer', max: 35, min: 0 },
+] as const;
 
 export default function CRMRuleConfigScreen() {
+  const router = useRouter();
   const { accessToken, role, storeId } = useAuth();
   const numericStoreId = storeId ? Number(storeId) : undefined;
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [weightsJson, setWeightsJson] = useState(JSON.stringify(DEFAULT_WEIGHTS, null, 2));
-  const [thresholdsJson, setThresholdsJson] = useState(JSON.stringify(DEFAULT_THRESHOLDS, null, 2));
-
   const canEdit = role === 'ADMIN' || role === 'STORE_MANAGER';
-  const scopeType = useMemo<'GLOBAL' | 'STORE'>(() => (role === 'ADMIN' ? 'GLOBAL' : 'STORE'), [role]);
 
-  const loadConfig = async () => {
+  const [scope, setScope] = useState<'ALL' | 'STORE'>(role === 'ADMIN' ? 'ALL' : 'STORE');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [weights, setWeights] = useState<Record<string, number>>(DEFAULT_WEIGHTS);
+  const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
+
+  const loadConfig = useCallback(async () => {
     if (!accessToken) return;
-    setLoading(true);
     try {
-      const res = await crmIntelligenceService.getRuleConfig<any>(numericStoreId, { accessToken });
+      setLoading(true);
+      const res = await crmIntelligenceService.getRuleConfig<any>(scope === 'STORE' ? numericStoreId : undefined, {
+        accessToken,
+      });
       const effective = res.data?.data?.effective;
-      if (effective?.weights) {
-        setWeightsJson(JSON.stringify(effective.weights, null, 2));
-      }
-      if (effective?.thresholds) {
-        setThresholdsJson(JSON.stringify(effective.thresholds, null, 2));
-      }
+      if (effective?.weights) setWeights({ ...DEFAULT_WEIGHTS, ...effective.weights });
+      if (effective?.thresholds) setThresholds({ ...DEFAULT_THRESHOLDS, ...effective.thresholds });
     } catch (error) {
-      notifyError(error, { title: 'Failed to load rule config' });
+      notifyError(error, { title: 'Failed to load lead rules' });
     } finally {
       setLoading(false);
     }
-  };
+  }, [accessToken, numericStoreId, scope]);
 
-  const loadConfigEvent = useEventCallback((...args: Parameters<typeof loadConfig>) => loadConfig(...args));
   useEffect(() => {
     return scheduleAfterRender(() => {
-      loadConfigEvent();
+      void loadConfig();
     });
-  }, [accessToken, numericStoreId, loadConfigEvent]);
+  }, [loadConfig]);
 
-  const save = async () => {
-    if (!accessToken || !canEdit) return;
-    setSaving(true);
+  const handleSave = async () => {
+    if (!accessToken) return;
+    if (!canEdit) {
+      notifyInfo('View only', 'Manager or owner can update lead rules.');
+      return;
+    }
+    if (scope === 'ALL' && role !== 'ADMIN') {
+      notifyInfo('Owner only', 'Only owner can change All stores rules.');
+      return;
+    }
     try {
-      const weights = JSON.parse(weightsJson);
-      const thresholds = JSON.parse(thresholdsJson);
+      setSaving(true);
+      const scopeType = scope === 'ALL' ? 'GLOBAL' : 'STORE';
       await crmIntelligenceService.updateRuleConfig(
         {
           scopeType,
@@ -85,62 +95,152 @@ export default function CRMRuleConfigScreen() {
         },
         { accessToken },
       );
-      notifySuccess('Rule config saved');
-      await loadConfig();
+      notifySuccess('Lead rules saved');
+      router.back();
     } catch (error) {
-      notifyError(error, { title: 'Failed to save rule config' });
+      notifyError(error, { title: 'Failed to save lead rules' });
     } finally {
       setSaving(false);
     }
   };
 
+  const levelFor = (val: number, min: number, max: number) => {
+    const ratio = (val - min) / Math.max(max - min, 1);
+    if (ratio >= 0.66) return { label: 'High', pct: 80 };
+    if (ratio >= 0.33) return { label: 'Medium', pct: 50 };
+    return { label: 'Low', pct: 25 };
+  };
+
+  const cycleWeight = (key: string, min: number, max: number) => {
+    if (!canEdit) return;
+    const mid = Math.round((min + max) / 2);
+    const cur = Number(weights[key] ?? mid);
+    const ratio = (cur - min) / Math.max(max - min, 1);
+    const next = ratio < 0.33 ? mid : ratio < 0.66 ? max : min;
+    setWeights(prev => ({ ...prev, [key]: next }));
+  };
+
+  const cycleHotThreshold = () => {
+    if (!canEdit) return;
+    const next = thresholds.high >= 85 ? 65 : thresholds.high + 5;
+    setThresholds(prev => ({
+      ...prev,
+      high: next,
+      low: Math.min(prev.low, next - 20),
+      medium: Math.min(prev.medium, next - 10),
+    }));
+  };
+
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <Text className="text-sm font-semibold text-gray-900 dark:text-white">CRM Rule Configuration</Text>
-          <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Scope: {scopeType} {scopeType === 'STORE' && numericStoreId ? `(Store #${numericStoreId})` : ''}
-          </Text>
-        </View>
-
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <Text className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-2">Thresholds JSON</Text>
-          <TextInput
-            value={thresholdsJson}
-            onChangeText={setThresholdsJson}
-            editable={canEdit}
-            multiline
-            className="min-h-[120px] bg-gray-100 dark:bg-gray-800 rounded-lg p-3 text-xs text-gray-900 dark:text-white"
-          />
-        </View>
-
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <Text className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-2">Weights JSON</Text>
-          <TextInput
-            value={weightsJson}
-            onChangeText={setWeightsJson}
-            editable={canEdit}
-            multiline
-            className="min-h-[260px] bg-gray-100 dark:bg-gray-800 rounded-lg p-3 text-xs text-gray-900 dark:text-white"
-          />
-        </View>
-
-        <View className="flex-row">
-          <Pressable
-            onPress={loadConfig}
-            disabled={loading}
-            className="flex-1 bg-gray-200 dark:bg-gray-800 rounded-lg py-3 mr-2"
-          >
-            <Text className="text-center text-gray-800 dark:text-gray-200 font-semibold text-sm">
-              {loading ? 'Loading...' : 'Reload'}
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>Lead rules</Text>
+        {canEdit ? (
+          <Pressable disabled={saving || loading} onPress={() => void handleSave()} hitSlop={10}>
+            <Text className={`text-[16px] font-extrabold ${saving || loading ? 'text-[#A59DFF]' : 'text-[#5B4BFF]'}`}>
+              {saving ? 'Saving…' : 'Save'}
             </Text>
           </Pressable>
-          <Pressable onPress={save} disabled={saving || !canEdit} className="flex-1 bg-violet-600 rounded-lg py-3">
-            <Text className="text-center text-white font-semibold text-sm">{saving ? 'Saving...' : 'Save Config'}</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </View>
+        ) : (
+          <View className="w-12" />
+        )}
+      </View>
+
+      {loading ? (
+        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+      ) : (
+        <ScrollView
+          contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 4 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Scope toggle */}
+          <View className="mb-4 flex-row justify-between">
+            {(['STORE', 'ALL'] as const).map(item => {
+              const active = scope === item;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => setScope(item)}
+                  style={active ? undefined : C.soft}
+                  className={`h-11 w-[48.5%] items-center justify-center rounded-full ${
+                    active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                  }`}
+                >
+                  <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>
+                    {item === 'STORE' ? 'This store' : 'All stores'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Info card */}
+          <View style={C.soft} className="mb-5 flex-row items-center rounded-[22px] bg-white p-4 dark:bg-gray-900">
+            <View className="mr-3.5 h-10 w-10 items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50">
+              <Feather name="info" size={18} color="#5B4BFF" />
+            </View>
+            <Text className={`flex-1 text-[13px] font-medium leading-5 ${C.muted}`}>
+              Staff can only see rules. Manager and owner can change.
+            </Text>
+          </View>
+
+          {/* Scoring Sliders */}
+          <Text className={`mb-2.5 text-[18px] font-extrabold ${C.ink}`}>What makes a lead hot</Text>
+          <View style={C.soft} className="mb-5 rounded-[24px] bg-white p-5 dark:bg-gray-900">
+            {SLIDER_ROWS.map((row, idx) => {
+              const val = Number(weights[row.key] ?? DEFAULT_WEIGHTS[row.key]);
+              const { label, pct } = levelFor(val, row.min, row.max);
+              return (
+                <Pressable
+                  key={row.key}
+                  disabled={!canEdit}
+                  onPress={() => cycleWeight(row.key, row.min, row.max)}
+                  className={idx < SLIDER_ROWS.length - 1 ? 'mb-5' : ''}
+                >
+                  <View className="mb-2 flex-row items-center justify-between">
+                    <Text className={`text-[14px] font-bold ${C.ink}`}>{row.label}</Text>
+                    <Text className="text-[13px] font-bold text-[#5B4BFF]">{label}</Text>
+                  </View>
+                  <View className="h-2.5 justify-center rounded-full bg-[#E9E7F2] dark:bg-gray-800">
+                    <View className="h-2.5 rounded-full bg-[#5B4BFF]" style={{ width: `${pct}%` }} />
+                    <View
+                      style={[C.soft, { left: `${pct}%`, marginLeft: -10 }]}
+                      className="absolute h-5 w-5 rounded-full bg-white"
+                    />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Time limits */}
+          <Text className={`mb-2.5 text-[18px] font-extrabold ${C.ink}`}>Time limits</Text>
+          <View style={C.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            <Pressable onPress={cycleHotThreshold} className="flex-row items-center justify-between px-4 py-3.5">
+              <Text className={`text-[14px] ${C.muted}`}>Hot lead from score</Text>
+              <Text className={`text-[14px] font-extrabold ${C.ink}`}>{thresholds.high}+</Text>
+            </Pressable>
+            {[
+              ['First call within', '4 hours'],
+              ['Lead goes cold after', `${Math.max(12, Math.abs(weights.recencyStalePenalty || 10) * 2)} hours`],
+              ['Follow-up late after', '30 min'],
+              ['Discount answer within', '4 hours'],
+            ].map(([k, v]) => (
+              <View
+                key={k}
+                className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800"
+              >
+                <Text className={`text-[14px] ${C.muted}`}>{k}</Text>
+                <Text className={`text-[14px] font-extrabold ${C.ink}`}>{v}</Text>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      )}
+    </SafeAreaView>
   );
 }
