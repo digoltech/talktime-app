@@ -31,12 +31,78 @@ export function NotificationsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const res = await notificationsService.list<any>({ limit: 50, page: 1 }, { accessToken });
-      setItems(res.data?.data?.items ?? []);
+      const isManager = role === 'ADMIN' || role === 'STORE_MANAGER';
+      const [notifRes, discountRes, oldRes] = await Promise.all([
+        notificationsService.list<any>({ limit: 50, page: 1 }, { accessToken }),
+        isManager
+          ? notificationsService
+              .get<any>('/discountRequests', { params: { limit: 10, status: 'PENDING' } }, { accessToken })
+              .catch(() => null)
+          : Promise.resolve(null),
+        isManager
+          ? notificationsService
+              .get<any>('/oldPhones', { params: { limit: 10, page: 1, purchaseStatus: 'PENDING' } }, { accessToken })
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      const baseItems: RawNotification[] = notifRes.data?.data?.items ?? [];
+      if (!isManager) {
+        setItems(baseItems);
+        return;
+      }
+
+      const existingKeys = new Set(baseItems.map(n => `${n.entity || ''}:${n.entityId || ''}:${n.type || ''}`));
+      const synthetic: RawNotification[] = [];
+
+      const pendingDiscounts: any[] = discountRes?.data?.discountRequests ?? [];
+      for (const d of pendingDiscounts) {
+        if (!existingKeys.has(`DiscountRequest:${d.id}:DISCOUNT_REQUEST`)) {
+          synthetic.push({
+            createdAt: d.createdAt || new Date().toISOString(),
+            entity: 'DiscountRequest',
+            entityId: d.id,
+            id: -100000 - Number(d.id),
+            isRead: false,
+            message: `${d.employee?.name || 'Staff'} requested a discount for ${d.customerName || 'customer'}`,
+            read: false,
+            title: 'Discount needed to approve',
+            type: 'DISCOUNT_REQUEST',
+          });
+        }
+      }
+
+      const pendingOldRaw: any[] = oldRes?.data?.oldPhones ?? [];
+      const pendingOldFull = await Promise.all(
+        pendingOldRaw.map(p =>
+          notificationsService
+            .get<any>(`/oldPhones/${p.id}`, undefined, { accessToken })
+            .then(r => r.data?.oldPhone ?? p)
+            .catch(() => p),
+        ),
+      );
+      for (const p of pendingOldFull) {
+        const hasPrice = Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0;
+        if (!hasPrice && !existingKeys.has(`OldPhone:${p.id}:OLD_PHONE_ADDED`)) {
+          synthetic.push({
+            createdAt: p.createdAt || new Date().toISOString(),
+            entity: 'OldPhone',
+            entityId: p.id,
+            id: -200000 - Number(p.id),
+            isRead: false,
+            message: `${p.brand} ${p.model} needs pricing`,
+            read: false,
+            title: 'Old phone needed to approve',
+            type: 'OLD_PHONE_ADDED',
+          });
+        }
+      }
+
+      setItems([...synthetic, ...baseItems]);
     } catch (error) {
       notifyError(error, { fallbackMessage: 'Could not load notifications' });
     }
-  }, [accessToken]);
+  }, [accessToken, role]);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,7 +121,7 @@ export function NotificationsScreen() {
 
   const open = (n: RawNotification) => {
     const presented = presentNotification(n, role);
-    if (isNotificationUnread(n)) {
+    if (isNotificationUnread(n) && n.id > 0) {
       setItems(prev => prev.map(item => (item.id === n.id ? { ...item, isRead: true, read: true } : item)));
       void notificationsService.markRead(n.id, { accessToken }).catch(() => undefined);
     }
