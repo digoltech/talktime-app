@@ -1,345 +1,274 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import { MaterialIcons } from '@expo/vector-icons';
-import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import type { TemplateCategory } from '@/types/crm/template.types';
+
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
-import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
-import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
-const isValidHttpUrl = (value: string) => {
-  if (!value.trim()) return true;
+const TYPES: { label: string; value: TemplateCategory }[] = [
+  { label: 'Offer', value: 'MARKETING' },
+  { label: 'Update', value: 'UTILITY' },
+  { label: 'Login code', value: 'AUTHENTICATION' },
+];
 
-  try {
-    const parsed = new URL(value.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+const VARIABLES = [
+  { key: 'name', label: '+ Name' },
+  { key: 'model', label: '+ Model' },
+  { key: 'price', label: '+ Price' },
+  { key: 'emi', label: '+ EMI' },
+] as const;
+
+const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'gu', label: 'Gujarati' },
+] as const;
+
+const toSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || `tmpl_${Date.now().toString().slice(-6)}`;
 
 export default function TemplateAddScreen() {
   const router = useRouter();
   const { accessToken } = useAuth();
+  const { colorScheme } = useColorScheme();
   const { baseHref } = useCrmRouteBase();
-  const [name, setName] = useState('');
+  const isDark = colorScheme === 'dark';
+
   const [displayName, setDisplayName] = useState('');
+  const [category, setCategory] = useState<TemplateCategory>('MARKETING');
+  const [heading, setHeading] = useState('');
   const [body, setBody] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [buttonLabel, setButtonLabel] = useState('Call store');
+  const [language, setLanguage] = useState<'en' | 'gu' | 'hi'>('en');
+  const [langModal, setLangModal] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [mode, setMode] = useState<'PREAPPROVED' | 'CUSTOM'>('PREAPPROVED');
-  const [errors, setErrors] = useState<{ body?: string; displayName?: string; imageUrl?: string; name?: string }>({});
 
-  const validate = () => {
-    const next: { body?: string; displayName?: string; imageUrl?: string; name?: string } = {};
-    if (!name.trim()) next.name = 'Template name is required';
-    if (name && !/^[a-z0-9_]+$/.test(name)) next.name = 'Use lowercase letters, numbers, and underscores only';
-    if (!displayName.trim()) next.displayName = 'Display name is required';
-    if (!body.trim()) next.body = 'Body content is required';
-    if (!isValidHttpUrl(imageUrl)) next.imageUrl = 'Enter a valid image URL';
-    setErrors(next);
-    return Object.keys(next).length === 0;
+  const appendVar = (key: string) => {
+    setBody(prev => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}{{${key}}}`);
   };
 
-  const create = async () => {
+  const handleSave = async (submitForCheck: boolean) => {
     if (!accessToken) return;
-    if (!validate()) {
-      notifyError('Please fix highlighted fields', { title: 'Validation error' });
+    if (!displayName.trim() || !body.trim()) {
+      notifyError('Enter template name and message.', { title: 'Missing fields' });
       return;
     }
-    setSaving(true);
+
+    const vars = [...new Set([...body.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]))];
+    const slug = `${toSlug(displayName)}_${Date.now().toString().slice(-4)}`;
+
     try {
+      setSaving(true);
       const res = await templatesService.create<any>(
         {
-          bodyContent: body,
-          category: 'MARKETING',
-          displayName,
-          ...(imageUrl.trim()
-            ? {
-                headerType: 'IMAGE' as const,
-                mediaType: 'image' as const,
-                mediaUrl: imageUrl.trim(),
-              }
-            : {}),
-          name,
+          bodyContent: body.trim(),
+          ...(buttonLabel.trim() ? { buttons: [{ text: buttonLabel.trim(), type: 'QUICK_REPLY' as const }] } : {}),
+          category,
+          displayName: displayName.trim(),
+          ...(heading.trim() ? { headerContent: heading.trim(), headerType: 'TEXT' as const } : {}),
+          language,
+          name: slug,
           type: 'WHATSAPP',
+          ...(vars.length ? { variables: vars } : {}),
         },
         { accessToken },
       );
-      notifySuccess('Template created');
-      router.replace(`${baseHref}/templates/TemplateProfile?id=${res.data?.data?.id}` as any);
+      const newId = res.data?.data?.id;
+      if (submitForCheck && newId) {
+        await templatesService.submitForApproval(newId, slug, { accessToken });
+        notifySuccess('Sent to WhatsApp for check');
+      } else {
+        notifySuccess('Template saved as draft');
+      }
+      if (newId) {
+        router.replace(`${baseHref}/templates/TemplateProfile?id=${newId}` as any);
+      } else {
+        router.replace(`${baseHref}/templates` as any);
+      }
     } catch (error) {
-      notifyError(error, { title: 'Failed to create template' });
+      notifyError(error, { fallbackMessage: 'Failed to create template.' });
     } finally {
       setSaving(false);
     }
   };
 
-  const createFromPreset = async (preset: (typeof DEFAULT_WHATSAPP_TEMPLATES)[number]) => {
-    if (!accessToken) return;
-    if (!isValidHttpUrl(imageUrl)) {
-      setErrors(prev => ({ ...prev, imageUrl: 'Enter a valid image URL' }));
-      notifyError('Please fix highlighted fields', { title: 'Validation error' });
-      return;
-    }
-    setSaving(true);
-    try {
-      const uniqueName = `${preset.name}_${new Date().getTime().toString().slice(-6)}`;
-      const res = await templatesService.create<any>(
-        {
-          ...preset,
-          ...(imageUrl.trim()
-            ? {
-                headerType: 'IMAGE' as const,
-                mediaType: 'image' as const,
-                mediaUrl: imageUrl.trim(),
-              }
-            : {}),
-          name: uniqueName,
-        },
-        { accessToken },
-      );
-      const templateId = res.data?.data?.id;
-      if (templateId) {
-        await templatesService.submitForApproval(templateId, uniqueName, { accessToken });
-      }
-      notifySuccess('Preapproved template added');
-      router.replace(`${baseHref}/templates/TemplateProfile?id=${templateId}` as any);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to add preapproved template' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const uploadPickedImage = async (fromCamera: boolean) => {
-    try {
-      setUploadingImage(true);
-      setUploadProgress(0);
-      const permission = fromCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (permission.status !== 'granted') {
-        notifyError(
-          fromCamera
-            ? 'Camera access is required to take photos.'
-            : 'Media library access is required to upload images.',
-          { title: 'Permission needed' },
-        );
-        return;
-      }
-      const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85 })
-        : await ImagePicker.launchImageLibraryAsync({
-            allowsMultipleSelection: false,
-            mediaTypes: 'images',
-            quality: 0.85,
-          });
-
-      if (result.canceled || !result.assets[0]) {
-        return;
-      }
-
-      const asset = result.assets[0];
-      const uploaded = await uploadFileToSupabaseStorage({
-        accessToken,
-        bucket: 'template-media',
-        fileName: asset.fileName,
-        fileNamePrefix: 'template',
-        fileSize: asset.fileSize,
-        folder: 'crm/templates',
-        localUri: asset.uri,
-        mimeType: asset.mimeType || 'image/jpeg',
-        onProgress: ({ progress }) => setUploadProgress(progress),
-      });
-
-      setImageUrl(uploaded.publicUrl);
-      setErrors(prev => ({ ...prev, imageUrl: undefined }));
-      notifySuccess('Template image uploaded');
-    } catch (error) {
-      notifyError(error, { title: 'Failed to upload image' });
-    } finally {
-      setUploadingImage(false);
-      setUploadProgress(null);
-    }
-  };
+  const langLabel = LANGUAGES.find(l => l.code === language)?.label || 'English';
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <View className="flex-row items-center mb-2">
-            <View className="w-9 h-9 rounded-full bg-violet-100 dark:bg-violet-900/30 items-center justify-center mr-3">
-              <MaterialIcons name="article" size={18} color="#6D00D9" />
-            </View>
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Template Setup</Text>
-          </View>
-          <Text className="text-xs text-gray-500 dark:text-gray-400">
-            Use lowercase underscores for internal name to pass WhatsApp naming rules.
-          </Text>
-          <View className="mt-4 flex-row">
-            <Pressable
-              onPress={() => void uploadPickedImage(true)}
-              disabled={uploadingImage}
-              className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
-            >
-              <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
-                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Take Photo'}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void uploadPickedImage(false)}
-              disabled={uploadingImage}
-              className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
-            >
-              <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Upload Image'}
-              </Text>
-            </Pressable>
-          </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>New template</Text>
+        <Pressable disabled={saving} onPress={() => void handleSave(false)} hitSlop={10}>
+          <Text className={`text-[16px] font-extrabold ${saving ? 'text-[#A59DFF]' : 'text-[#5B4BFF]'}`}>Draft</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 110, paddingTop: 6 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Name</Text>
+        <View style={C.soft} className="mb-4 h-14 justify-center rounded-[18px] bg-white px-4 dark:bg-gray-900">
           <TextInput
-            value={imageUrl}
-            onChangeText={text => {
-              setImageUrl(text);
-              if (errors.imageUrl) setErrors(prev => ({ ...prev, imageUrl: undefined }));
-            }}
-            placeholder="Image URL (optional)"
-            placeholderTextColor="#9CA3AF"
-            autoCapitalize="none"
-            autoCorrect={false}
-            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
-              errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-            }`}
+            value={displayName}
+            onChangeText={setDisplayName}
+            placeholder="EMI offer"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`text-[15px] font-semibold ${C.ink}`}
           />
-          {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
-          {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (
-            <View className="mt-3 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-              <Image source={{ uri: imageUrl.trim() }} resizeMode="cover" style={{ height: 160, width: '100%' }} />
-            </View>
-          )}
         </View>
 
-        <View className="mb-4 flex-row rounded-2xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
-          <Pressable
-            onPress={() => setMode('PREAPPROVED')}
-            className={`mr-2 flex-1 rounded-xl px-3 py-3 ${
-              mode === 'PREAPPROVED' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'
-            }`}
-          >
-            <Text
-              className={`text-center text-sm font-semibold ${
-                mode === 'PREAPPROVED' ? 'text-white' : 'text-gray-800 dark:text-gray-200'
-              }`}
-            >
-              Preapproved Templates
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setMode('CUSTOM')}
-            className={`flex-1 rounded-xl px-3 py-3 ${
-              mode === 'CUSTOM' ? 'bg-violet-600' : 'bg-gray-100 dark:bg-gray-800'
-            }`}
-          >
-            <Text
-              className={`text-center text-sm font-semibold ${
-                mode === 'CUSTOM' ? 'text-white' : 'text-gray-800 dark:text-gray-200'
-              }`}
-            >
-              Custom Templates
-            </Text>
-          </Pressable>
-        </View>
-
-        {mode === 'PREAPPROVED' ? (
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">
-              Choose a Preapproved Template
-            </Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-              These starter templates are created and immediately submitted for simulated approval.
-            </Text>
-            {DEFAULT_WHATSAPP_TEMPLATES.map(preset => (
-              <View
-                key={preset.name}
-                className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800"
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Type</Text>
+        <View className="mb-4 flex-row justify-between">
+          {TYPES.map(t => {
+            const active = category === t.value;
+            return (
+              <Pressable
+                key={t.value}
+                onPress={() => setCategory(t.value)}
+                style={active ? undefined : C.soft}
+                className={`h-14 w-[31.5%] items-center justify-center rounded-[18px] bg-white dark:bg-gray-900 ${
+                  active ? 'border-2 border-[#5B4BFF]' : ''
+                }`}
               >
-                <Text className="text-sm font-semibold text-gray-900 dark:text-white">{preset.displayName}</Text>
-                <Text className="mt-1 text-xs font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-300">
-                  {preset.category}
-                </Text>
-                <Text className="mt-2 text-xs text-gray-600 dark:text-gray-300">{preset.bodyContent}</Text>
-                <Pressable
-                  onPress={() => void createFromPreset(preset)}
-                  disabled={saving}
-                  className="mt-3 rounded-lg bg-violet-600 px-4 py-2"
-                >
-                  <Text className="text-center text-xs font-semibold text-white">
-                    {saving ? 'Adding...' : 'Use This Template'}
-                  </Text>
-                </Pressable>
-              </View>
+                <Text className={`text-[14px] font-bold ${C.ink}`}>{t.label}</Text>
+                {active && (
+                  <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#5B4BFF]">
+                    <Feather name="check" size={11} color="#FFFFFF" />
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Heading</Text>
+        <View style={C.soft} className="mb-4 h-14 justify-center rounded-[18px] bg-white px-4 dark:bg-gray-900">
+          <TextInput
+            value={heading}
+            onChangeText={setHeading}
+            placeholder="iPhone 15 on easy EMI"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`text-[15px] font-semibold ${C.ink}`}
+          />
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Message</Text>
+        <View style={C.soft} className="mb-3 rounded-[20px] border-2 border-[#5B4BFF] bg-white p-4 dark:bg-gray-900">
+          <TextInput
+            multiline
+            value={body}
+            onChangeText={setBody}
+            placeholder="Hi {{name}}, take home {{model}} from just {{emi}}/month."
+            placeholderTextColor="#9A96AE"
+            textAlignVertical="top"
+            style={{ minHeight: 86, minWidth: 0 }}
+            className={`text-[15px] font-semibold ${C.ink}`}
+          />
+        </View>
+
+        {/* Insert Variable Chips */}
+        <View className="mb-4 flex-row flex-wrap items-center">
+          <Text className={`mr-2 text-[13px] font-semibold ${C.muted}`}>Insert:</Text>
+          {VARIABLES.map(v => (
+            <Pressable
+              key={v.key}
+              onPress={() => appendVar(v.key)}
+              style={C.soft}
+              className="mb-2 mr-2 rounded-full bg-white px-3.5 py-2 dark:bg-gray-900"
+            >
+              <Text className={`text-[13px] font-bold ${C.ink}`}>{v.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View className="flex-row justify-between">
+          <View className="w-[48%]">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Button</Text>
+            <View style={C.soft} className="h-14 justify-center rounded-[18px] bg-white px-4 dark:bg-gray-900">
+              <TextInput
+                value={buttonLabel}
+                onChangeText={setButtonLabel}
+                placeholder="Call store"
+                placeholderTextColor="#9A96AE"
+                style={{ minWidth: 0 }}
+                className={`text-[15px] font-semibold ${C.ink}`}
+              />
+            </View>
+          </View>
+          <View className="w-[48%]">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Language</Text>
+            <Pressable
+              onPress={() => setLangModal(true)}
+              style={C.soft}
+              className="h-14 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+            >
+              <Text className={`text-[15px] font-semibold ${C.ink}`}>{langLabel}</Text>
+              <Feather name="chevron-down" size={17} color="#5B4BFF" />
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Bottom Submit Button */}
+      <View className="absolute bottom-0 left-0 right-0 bg-[#F3F2F8] px-5 pb-5 pt-3 dark:bg-gray-950">
+        <Pressable
+          disabled={saving}
+          onPress={() => void handleSave(true)}
+          className="h-14 flex-row items-center justify-center rounded-full bg-[#5B4BFF]"
+        >
+          <Feather name="send" size={17} color="#FFFFFF" />
+          <Text className="ml-2 text-[15px] font-extrabold text-white">
+            {saving ? 'Submitting…' : 'Send to WhatsApp for check'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Language Picker Modal */}
+      <Modal visible={langModal} transparent animationType="slide" onRequestClose={() => setLangModal(false)}>
+        <View className="flex-1 justify-end bg-black/45">
+          <View className="rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Template language</Text>
+              <Pressable onPress={() => setLangModal(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            {LANGUAGES.map(l => (
+              <Pressable
+                key={l.code}
+                onPress={() => {
+                  setLanguage(l.code);
+                  setLangModal(false);
+                }}
+                className="mb-2 flex-row items-center justify-between rounded-2xl bg-[#F6F5FA] px-4 py-3.5 dark:bg-gray-800"
+              >
+                <Text className={`text-[15px] font-bold ${C.ink}`}>{l.label}</Text>
+                {language === l.code && <Feather name="check" size={18} color="#5B4BFF" />}
+              </Pressable>
             ))}
           </View>
-        ) : (
-          <>
-            <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-              <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Custom Template Content</Text>
-              <TextInput
-                value={name}
-                onChangeText={text => {
-                  setName(text);
-                  if (errors.name) setErrors(prev => ({ ...prev, name: undefined }));
-                }}
-                placeholder="name (lowercase_with_underscores)"
-                placeholderTextColor="#9CA3AF"
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
-                  errors.name ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-                }`}
-              />
-              {!!errors.name && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.name}</Text>}
-              <TextInput
-                value={displayName}
-                onChangeText={text => {
-                  setDisplayName(text);
-                  if (errors.displayName) setErrors(prev => ({ ...prev, displayName: undefined }));
-                }}
-                placeholder="Display name"
-                placeholderTextColor="#9CA3AF"
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
-                  errors.displayName ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-                }`}
-              />
-              {!!errors.displayName && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.displayName}</Text>}
-              <TextInput
-                value={body}
-                onChangeText={text => {
-                  setBody(text);
-                  if (errors.body) setErrors(prev => ({ ...prev, body: undefined }));
-                }}
-                placeholder="Body content"
-                placeholderTextColor="#9CA3AF"
-                multiline
-                className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${
-                  errors.body ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-                }`}
-              />
-              {!!errors.body && <Text className="text-xs text-rose-500 mt-1">{errors.body}</Text>}
-            </View>
-
-            <Pressable onPress={create} disabled={saving} className="bg-violet-600 rounded-lg py-3">
-              <Text className="text-center text-white font-semibold">
-                {saving ? 'Creating...' : 'Create Custom Template'}
-              </Text>
-            </Pressable>
-          </>
-        )}
-      </ScrollView>
-    </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }

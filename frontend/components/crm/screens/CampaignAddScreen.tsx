@@ -1,178 +1,118 @@
-import { useRouter } from 'expo-router';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { MaterialIcons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import type { CampaignFilter } from '@/types/crm/campaign.types';
 import type { MessageTemplate } from '@/types/crm/template.types';
-import type { CampaignFilter, CampaignSegmentRecommendation } from '@/types/crm/campaign.types';
 
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { Dropdown } from '@/components/ui/Dropdown';
-import { notifyError, notifySuccess } from '@/lib/toast';
+import { AppSwitch } from '@/components/ui/AppSwitch';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
 import templatesService from '@/services/crm/templates.service';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import crmIntelligenceService from '@/services/crm/intelligence.service';
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 import { formatUploadProgress, uploadFileToSupabaseStorage } from '@/lib/supabaseStorage';
 
-const isValidHttpUrl = (value: string) => {
-  if (!value.trim()) return true;
-
-  try {
-    const parsed = new URL(value.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+type Channel = 'app' | 'email' | 'whatsapp';
 
 export default function CampaignAddScreen() {
   const router = useRouter();
+  const { copyFrom, templateId: initialTemplateId } = useLocalSearchParams<{
+    copyFrom?: string;
+    templateId?: string;
+  }>();
   const { accessToken } = useAuth();
+  const { colorScheme } = useColorScheme();
   const { baseHref } = useCrmRouteBase();
+  const isDark = colorScheme === 'dark';
+
   const [title, setTitle] = useState('');
+  const [channel, setChannel] = useState<Channel>('whatsapp');
   const [message, setMessage] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [selectedTemplate, setSelectedTemplate] = useState<MessageTemplate | null>(null);
+  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+
+  const [activeFilter, setActiveFilter] = useState<CampaignFilter | null>(null);
+  const [reachCount, setReachCount] = useState<number | null>(null);
+  const [sendNow, setSendNow] = useState(false);
+
+  const [messageModal, setMessageModal] = useState(false);
+  const [audienceModal, setAudienceModal] = useState(false);
+  const [previewModal, setPreviewModal] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [previewCount, setPreviewCount] = useState<number | null>(null);
-  const [errors, setErrors] = useState<{ imageUrl?: string; message?: string; title?: string }>({});
-  const [recommendedSegments, setRecommendedSegments] = useState<CampaignSegmentRecommendation[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState<CampaignFilter | null>(null);
-  const [activeFilter, setActiveFilter] = useState<CampaignFilter | null>(null);
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(false);
-  const [selectedTemplateLabel, setSelectedTemplateLabel] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const templateOptions = useMemo(() => {
-    const labels: string[] = [];
-    const labelToId = new Map<string, number>();
-    templates.forEach(template => {
-      const label = `${template.displayName} [#${template.id}]${
-        template.whatsappStatus === 'APPROVED' ? ' (Preapproved)' : ' (Custom)'
-      }`;
-      labels.push(label);
-      labelToId.set(label, template.id);
-    });
-    return { labels, labelToId };
-  }, [templates]);
-
-  const selectedTemplateId = selectedTemplateLabel ? templateOptions.labelToId.get(selectedTemplateLabel) : undefined;
-
-  useEffect(() => {
+  const loadInitial = useCallback(async () => {
     if (!accessToken) return;
+    try {
+      const [allRes, approvedRes] = await Promise.allSettled([
+        templatesService.list<any>({ limit: 100, page: 1, type: 'WHATSAPP' }, { accessToken }),
+        templatesService.approved<any>({ accessToken }),
+      ]);
+      const listed = allRes.status === 'fulfilled' ? C.asList(allRes.value.data, ['templates', 'items']) : [];
+      const approved =
+        approvedRes.status === 'fulfilled' ? C.asList(approvedRes.value.data, ['templates', 'items']) : [];
+      const approvedIds = new Set(approved.map((a: any) => a.id));
+      const merged = listed.map((t: any) => ({
+        ...t,
+        whatsappStatus: approvedIds.has(t.id) ? 'APPROVED' : t.whatsappStatus,
+      }));
+      setTemplates(merged);
 
-    const loadTemplates = async () => {
-      setLoadingTemplates(true);
-      try {
-        const [allRes, approvedRes] = await Promise.all([
-          templatesService.list<any>({ limit: 200, page: 1, type: 'WHATSAPP' }, { accessToken }),
-          templatesService.approved<any>({ accessToken }),
-        ]);
-
-        const listed = (allRes.data?.data || []) as MessageTemplate[];
-        const approved = (approvedRes.data?.data || []) as MessageTemplate[];
-        const approvedIds = new Set(approved.map(item => item.id));
-        const merged = listed.map(item => ({
-          ...item,
-          whatsappStatus: approvedIds.has(item.id) ? 'APPROVED' : item.whatsappStatus,
-        }));
-        setTemplates(merged);
-      } catch (error) {
-        setTemplates([]);
-        notifyError(error, { title: 'Failed to load templates' });
-      } finally {
-        setLoadingTemplates(false);
+      if (initialTemplateId) {
+        const match = merged.find((t: any) => String(t.id) === String(initialTemplateId));
+        if (match) {
+          setSelectedTemplate(match);
+          setTitle(match.displayName || match.name || '');
+          setMessage(match.bodyContent || '');
+          setImageUrl(match.mediaUrl || '');
+        }
       }
-    };
-
-    void loadTemplates();
-  }, [accessToken]);
+      if (copyFrom) {
+        const cRes = await campaignsService.getById<any>(copyFrom, { accessToken });
+        const c = cRes.data?.data?.campaign;
+        if (c) {
+          setTitle(`${c.title} (Copy)`);
+          setMessage(c.message || '');
+          setImageUrl(c.mediaUrl || '');
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [accessToken, copyFrom, initialTemplateId]);
 
   useEffect(() => {
     return scheduleAfterRender(() => {
-      if (!selectedTemplateId) return;
-      const selectedTemplate = templates.find(template => template.id === selectedTemplateId);
-      if (!selectedTemplate) return;
-
-      setTitle(selectedTemplate.displayName || selectedTemplate.name || '');
-      setMessage(selectedTemplate.bodyContent || '');
-      setImageUrl(selectedTemplate.mediaUrl || '');
-      setErrors(prev => ({ ...prev, imageUrl: undefined, message: undefined, title: undefined }));
+      void loadInitial();
     });
-  }, [selectedTemplateId, templates]);
+  }, [loadInitial]);
 
-  const validate = () => {
-    const next: { imageUrl?: string; message?: string; title?: string } = {};
-    if (!title.trim()) next.title = 'Title is required';
-    if (!message.trim()) next.message = 'Message is required';
-    if (!isValidHttpUrl(imageUrl)) next.imageUrl = 'Enter a valid image URL';
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
-
-  const create = async () => {
-    if (!accessToken) return;
-    if (!validate()) {
-      notifyError('Please fix highlighted fields', { title: 'Validation error' });
-      return;
-    }
-
-    setCreating(true);
+  const handleUploadImage = async () => {
     try {
-      const createPayload = {
-        message,
-        ...(imageUrl.trim() ? { mediaType: 'IMAGE' as const, mediaUrl: imageUrl.trim() } : {}),
-        ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
-        title,
-      };
-      const res = await campaignsService.create<any>(createPayload, { accessToken });
-      const campaignId = res.data?.data?.id;
-      if (campaignId && activeFilter) {
-        await campaignsService.addFilteredRecipients(campaignId, { filter: activeFilter }, { accessToken });
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm.status !== 'granted') {
+        notifyError('Photo permission is needed to attach an image.');
+        return;
       }
-      notifySuccess('Campaign created');
-      router.replace(`${baseHref}/campaigns/CampaignProfile?id=${campaignId}` as any);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to create campaign' });
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const uploadPickedImage = async (fromCamera: boolean) => {
-    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        allowsMultipleSelection: false,
+        mediaTypes: 'images',
+        quality: 0.85,
+      });
+      if (res.canceled || !res.assets.length) return;
+      const asset = res.assets[0];
       setUploadingImage(true);
       setUploadProgress(0);
-      const permission = fromCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (permission.status !== 'granted') {
-        notifyError(
-          fromCamera
-            ? 'Camera access is required to take photos.'
-            : 'Media library access is required to upload images.',
-          { title: 'Permission needed' },
-        );
-        return;
-      }
-      const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85 })
-        : await ImagePicker.launchImageLibraryAsync({
-            allowsMultipleSelection: false,
-            mediaTypes: 'images',
-            quality: 0.85,
-          });
-
-      if (result.canceled || !result.assets[0]) {
-        return;
-      }
-
-      const asset = result.assets[0];
       const uploaded = await uploadFileToSupabaseStorage({
         accessToken,
         bucket: 'campaign-media',
@@ -184,193 +124,334 @@ export default function CampaignAddScreen() {
         mimeType: asset.mimeType || 'image/jpeg',
         onProgress: ({ progress }) => setUploadProgress(progress),
       });
-
       setImageUrl(uploaded.publicUrl);
-      setErrors(prev => ({ ...prev, imageUrl: undefined }));
       notifySuccess('Campaign image uploaded');
     } catch (error) {
-      notifyError(error, { title: 'Failed to upload image' });
+      notifyError(error, { fallbackMessage: 'Failed to upload image.' });
     } finally {
       setUploadingImage(false);
       setUploadProgress(null);
     }
   };
 
-  const previewFilter = async (filter: CampaignFilter) => {
+  const handleApplyFilter = async (filter: CampaignFilter) => {
+    setActiveFilter(filter);
+    setAudienceModal(false);
     if (!accessToken) return;
     try {
-      setActiveFilter(filter);
-      const res = await campaignsService.previewFilter<any>(filter, 1, 20, { accessToken });
-      setPreviewCount(res.data?.pagination?.total || res.data?.data?.length || 0);
-      notifySuccess('Preview generated');
+      const res = await campaignsService.previewFilter<any>(filter, 1, 1, { accessToken });
+      const total = Number(res.data?.data?.pagination?.total ?? 0);
+      setReachCount(total);
+      notifySuccess(`Matched ${total} people`);
     } catch (error) {
-      notifyError(error, { title: 'Failed to preview filter' });
+      notifyError(error, { fallbackMessage: 'Failed to count matching recipients.' });
     }
   };
 
-  const loadRecommendations = async () => {
+  const saveCampaign = async (mode: 'draft' | 'send') => {
     if (!accessToken) return;
+    if (!title.trim() || !message.trim()) {
+      notifyError('Enter a campaign name and message first.', { title: 'Missing fields' });
+      return;
+    }
+
     try {
-      const res = await crmIntelligenceService.previewCampaignRecommendations<any>(
-        { campaignContext: { message, title } },
+      setSaving(true);
+      const created = await campaignsService.create<any>(
+        {
+          ...(imageUrl.trim() ? { mediaType: 'IMAGE' as const, mediaUrl: imageUrl.trim() } : {}),
+          ...(selectedTemplate?.id ? { templateId: selectedTemplate.id } : {}),
+          message: message.trim(),
+          title: title.trim(),
+        },
         { accessToken },
       );
-      setRecommendedSegments((res.data?.data?.topSegments || []) as CampaignSegmentRecommendation[]);
+      const newId = created.data?.data?.id;
+      if (newId && activeFilter) {
+        await campaignsService.addFilteredRecipients(newId, { filter: activeFilter }, { accessToken });
+      }
+      if (newId && mode === 'send') {
+        if (channel === 'whatsapp') {
+          await campaignsService.sendWhatsApp(newId, { accessToken });
+          notifySuccess('WhatsApp campaign queued');
+        } else {
+          await campaignsService.send(newId, { accessToken });
+          notifySuccess('Campaign sent');
+        }
+      } else {
+        notifySuccess('Draft saved');
+      }
+      if (newId) {
+        router.replace(`${baseHref}/campaigns/CampaignProfile?id=${newId}` as any);
+      } else {
+        router.replace(`${baseHref}/campaigns` as any);
+      }
     } catch (error) {
-      notifyError(error, { title: 'Failed to load recommendations' });
-      setRecommendedSegments([]);
+      notifyError(error, { fallbackMessage: 'Failed to save campaign.' });
+    } finally {
+      setSaving(false);
     }
   };
 
+  const scheduleDateStr = new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', weekday: 'short' });
+
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <View className="flex-row items-center mb-2">
-            <View className="w-9 h-9 rounded-full bg-violet-100 dark:bg-violet-900/30 items-center justify-center mr-3">
-              <MaterialIcons name="record-voice-over" size={18} color="#6D00D9" />
-            </View>
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Campaign Content</Text>
-          </View>
-          <Text className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            Use an existing template or write a custom message. New custom campaign content is saved as a reusable
-            template automatically.
-          </Text>
-          <Dropdown
-            options={['Create Custom Content', ...templateOptions.labels]}
-            placeholder={loadingTemplates ? 'Loading templates...' : 'Select Template (optional)'}
-            selectedValue={selectedTemplateLabel || 'Create Custom Content'}
-            onSelect={value => {
-              const nextValue = String(value);
-              if (nextValue === 'Create Custom Content') {
-                setSelectedTemplateLabel('');
-                return;
-              }
-              setSelectedTemplateLabel(nextValue);
-            }}
-          />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>New campaign</Text>
+        <Pressable disabled={saving} onPress={() => void saveCampaign('draft')} hitSlop={10}>
+          <Text className={`text-[16px] font-extrabold ${saving ? 'text-[#A59DFF]' : 'text-[#5B4BFF]'}`}>Draft</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 110, paddingTop: 6 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Name</Text>
+        <View
+          style={C.soft}
+          className="mb-4 h-14 justify-center rounded-[18px] border-2 border-[#5B4BFF] bg-white px-4 dark:bg-gray-900"
+        >
           <TextInput
             value={title}
-            onChangeText={text => {
-              setTitle(text);
-              if (selectedTemplateLabel) setSelectedTemplateLabel('');
-              if (errors.title) setErrors(prev => ({ ...prev, title: undefined }));
-            }}
-            placeholder="Campaign title"
-            placeholderTextColor="#9CA3AF"
-            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
-              errors.title ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-            }`}
+            onChangeText={setTitle}
+            placeholder="iPhone 15 EMI week"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`text-[15px] font-semibold ${C.ink}`}
           />
-          {!!errors.title && <Text className="text-xs text-rose-500 mt-1 mb-3">{errors.title}</Text>}
-          <TextInput
-            value={message}
-            onChangeText={text => {
-              setMessage(text);
-              if (selectedTemplateLabel) setSelectedTemplateLabel('');
-              if (errors.message) setErrors(prev => ({ ...prev, message: undefined }));
-            }}
-            placeholder="Campaign message"
-            placeholderTextColor="#9CA3AF"
-            multiline
-            className={`mb-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border min-h-[120px] ${
-              errors.message ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-            }`}
-          />
-          {!!errors.message && <Text className="text-xs text-rose-500 mt-1">{errors.message}</Text>}
-          <View className="mt-4 flex-row">
-            <Pressable
-              onPress={() => void uploadPickedImage(true)}
-              disabled={uploadingImage}
-              className="mr-2 flex-1 rounded-lg bg-sky-100 px-4 py-3 dark:bg-sky-900/30"
-            >
-              <Text className="text-center text-xs font-semibold text-sky-700 dark:text-sky-300">
-                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Take Photo'}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void uploadPickedImage(false)}
-              disabled={uploadingImage}
-              className="flex-1 rounded-lg bg-emerald-100 px-4 py-3 dark:bg-emerald-900/30"
-            >
-              <Text className="text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                {uploadingImage ? formatUploadProgress(uploadProgress) : 'Upload Image'}
-              </Text>
-            </Pressable>
-          </View>
-          <TextInput
-            value={imageUrl}
-            onChangeText={text => {
-              setImageUrl(text);
-              if (errors.imageUrl) setErrors(prev => ({ ...prev, imageUrl: undefined }));
-            }}
-            placeholder="Image URL (optional)"
-            placeholderTextColor="#9CA3AF"
-            autoCapitalize="none"
-            autoCorrect={false}
-            className={`mt-4 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${
-              errors.imageUrl ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'
-            }`}
-          />
-          {!!errors.imageUrl && <Text className="text-xs text-rose-500 mt-1">{errors.imageUrl}</Text>}
-          {!!imageUrl.trim() && isValidHttpUrl(imageUrl) && (
-            <View className="mt-3 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-              <Image source={{ uri: imageUrl.trim() }} resizeMode="cover" style={{ height: 160, width: '100%' }} />
-            </View>
-          )}
         </View>
 
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Recipient Targeting</Text>
-          <FilterBuilder onApply={previewFilter} selectedPreset={selectedPreset} submitLabel="Preview Recipients" />
-          {previewCount !== null && (
-            <View className="mt-3 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700">
-              <Text className="text-sm text-gray-700 dark:text-gray-200">Estimated recipients: {previewCount}</Text>
-            </View>
-          )}
-          {!!activeFilter && (
-            <Text className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-              The selected audience filter will be attached automatically when you create this campaign.
-            </Text>
-          )}
-        </View>
-
-        <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Recommended Segments</Text>
-            <Pressable onPress={loadRecommendations}>
-              <Text className="text-xs font-semibold text-violet-600">Refresh</Text>
-            </Pressable>
-          </View>
-          {recommendedSegments.length === 0 ? (
-            <Text className="text-xs text-gray-500 dark:text-gray-400">
-              Load recommendations to get top 3 targeting suggestions.
-            </Text>
-          ) : (
-            recommendedSegments.map(segment => (
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Send by</Text>
+        <View className="mb-4 flex-row justify-between">
+          {(
+            [
+              { icon: 'message-circle', id: 'whatsapp', label: 'WhatsApp' },
+              { icon: 'bell', id: 'app', label: 'App' },
+              { icon: 'mail', id: 'email', label: 'Email' },
+            ] as const
+          ).map(item => {
+            const active = channel === item.id;
+            return (
               <Pressable
-                key={segment.segmentName}
+                key={item.id}
                 onPress={() => {
-                  setSelectedPreset(segment.criteria);
-                  void previewFilter(segment.criteria);
+                  setChannel(item.id);
+                  if (item.id === 'email') notifyInfo('Info', 'TalkTime sends via WhatsApp & App notifications.');
                 }}
-                className="mb-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
+                style={active ? undefined : C.soft}
+                className={`h-14 w-[31.5%] flex-row items-center justify-center rounded-[18px] bg-white dark:bg-gray-900 ${
+                  active ? 'border-2 border-[#5B4BFF]' : ''
+                }`}
               >
-                <Text className="text-sm font-semibold text-gray-900 dark:text-white">{segment.segmentName}</Text>
-                <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Reach {segment.estimatedReach} • Conv {segment.recentConversionRate}% • Confidence{' '}
-                  {segment.confidence}%
-                </Text>
-                <Text className="text-xs text-gray-600 dark:text-gray-300 mt-1">{segment.recommendedUseCase}</Text>
+                <Feather name={item.icon} size={15} color={isDark ? '#FFFFFF' : '#15121F'} />
+                <Text className={`ml-1.5 text-[14px] font-bold ${C.ink}`}>{item.label}</Text>
+                {active && (
+                  <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#5B4BFF]">
+                    <Feather name="check" size={11} color="#FFFFFF" />
+                  </View>
+                )}
               </Pressable>
-            ))
-          )}
+            );
+          })}
         </View>
 
-        <Pressable onPress={create} disabled={creating} className="bg-violet-600 rounded-lg py-3">
-          <Text className="text-center text-white font-semibold">{creating ? 'Creating...' : 'Create Campaign'}</Text>
+        {/* Message Selector Row */}
+        <Pressable
+          onPress={() => setMessageModal(true)}
+          style={C.soft}
+          className="mb-3 flex-row items-center rounded-[22px] bg-white p-4 dark:bg-gray-900"
+        >
+          <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#E8F8EE]">
+            <Feather name="file-text" size={18} color="#15803D" />
+          </View>
+          <View className="mr-2 min-w-0 flex-1">
+            <Text className={`text-[12px] ${C.muted}`}>Message</Text>
+            <Text numberOfLines={1} className={`mt-0.5 text-[15px] font-extrabold ${C.ink}`}>
+              {selectedTemplate
+                ? `${selectedTemplate.displayName} · ${selectedTemplate.whatsappStatus}`
+                : message.trim() || 'Write message or pick template'}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={17} color="#C3C0D0" />
         </Pressable>
+
+        {/* Who gets it Row */}
+        <Pressable
+          onPress={() => setAudienceModal(true)}
+          style={C.soft}
+          className="mb-4 flex-row items-center rounded-[22px] bg-white p-4 dark:bg-gray-900"
+        >
+          <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#EEECFF]">
+            <Feather name="users" size={18} color="#5B4BFF" />
+          </View>
+          <View className="mr-2 min-w-0 flex-1">
+            <Text className={`text-[12px] ${C.muted}`}>Who gets it</Text>
+            <Text numberOfLines={1} className={`mt-0.5 text-[15px] font-extrabold ${C.ink}`}>
+              {reachCount !== null ? `Matched · ${reachCount} people` : 'Choose customers & leads filter'}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={17} color="#C3C0D0" />
+        </Pressable>
+
+        {/* Schedule Card */}
+        <View style={C.soft} className="overflow-hidden rounded-[22px] bg-white dark:bg-gray-900">
+          <View className="flex-row items-center justify-between px-4 py-3.5">
+            <Text className={`text-[14px] ${C.muted}`}>Send now</Text>
+            <AppSwitch accessibilityLabel="Send now" value={sendNow} onValueChange={setSendNow} />
+          </View>
+          <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
+            <Text className={`text-[14px] ${C.muted}`}>Date</Text>
+            <Text className={`text-[14px] font-extrabold ${C.ink}`}>{scheduleDateStr}</Text>
+          </View>
+          <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
+            <Text className={`text-[14px] ${C.muted}`}>Time</Text>
+            <Text className={`text-[14px] font-extrabold ${C.ink}`}>{sendNow ? 'Immediately' : '10:00 AM'}</Text>
+          </View>
+        </View>
       </ScrollView>
-    </View>
+
+      {/* Bottom Sticky Footer */}
+      <View className="absolute bottom-0 left-0 right-0 flex-row justify-between bg-[#F3F2F8] px-5 pb-5 pt-3 dark:bg-gray-950">
+        <Pressable
+          onPress={() => setPreviewModal(true)}
+          style={C.soft}
+          className="w-[48.5%] flex-row items-center justify-center rounded-full bg-white py-3.5 dark:bg-gray-900"
+        >
+          <Feather name="eye" size={17} color={isDark ? '#FFFFFF' : '#15121F'} />
+          <Text className={`ml-2 text-[15px] font-extrabold ${C.ink}`}>Preview</Text>
+        </Pressable>
+        <Pressable
+          disabled={saving}
+          onPress={() => void saveCampaign('send')}
+          className="w-[48.5%] flex-row items-center justify-center rounded-full bg-[#5B4BFF] py-3.5"
+        >
+          <Feather name="send" size={16} color="#FFFFFF" />
+          <Text className="ml-2 text-[15px] font-extrabold text-white">
+            {saving ? 'Saving…' : sendNow ? 'Send now' : 'Plan send'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Message & Template Picker Modal */}
+      <Modal visible={messageModal} transparent animationType="slide" onRequestClose={() => setMessageModal(false)}>
+        <View className="flex-1 justify-end bg-black/45">
+          <View className="max-h-[82%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Message & template</Text>
+              <Pressable onPress={() => setMessageModal(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text className={`mb-1.5 text-[12px] font-bold ${C.muted}`}>Custom message</Text>
+              <TextInput
+                multiline
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Hi {{name}}, check out this offer at TalkTime Mobile!"
+                placeholderTextColor="#9A96AE"
+                style={{ minHeight: 90, minWidth: 0 }}
+                textAlignVertical="top"
+                className={`mb-3 rounded-2xl bg-[#F6F5FA] p-3 text-[14px] dark:bg-gray-800 ${C.ink}`}
+              />
+              <Pressable
+                onPress={() => void handleUploadImage()}
+                className="mb-4 h-11 flex-row items-center justify-center rounded-full bg-[#EEECFF]"
+              >
+                <Feather name="image" size={16} color="#5B4BFF" />
+                <Text className="ml-2 text-[13px] font-bold text-[#5B4BFF]">
+                  {uploadingImage ? formatUploadProgress(uploadProgress) : imageUrl ? 'Change image' : 'Attach image'}
+                </Text>
+              </Pressable>
+
+              {templates.length > 0 && (
+                <>
+                  <Text className={`mb-2 text-[12px] font-bold ${C.muted}`}>Or pick a saved template</Text>
+                  <FlatList
+                    scrollEnabled={false}
+                    data={templates}
+                    keyExtractor={t => String(t.id)}
+                    renderItem={({ item }) => (
+                      <Pressable
+                        onPress={() => {
+                          setSelectedTemplate(item);
+                          if (!title.trim()) setTitle(item.displayName || item.name);
+                          setMessage(item.bodyContent || '');
+                          if (item.mediaUrl) setImageUrl(item.mediaUrl);
+                          setMessageModal(false);
+                        }}
+                        className="mb-2 flex-row items-center justify-between rounded-2xl bg-[#F6F5FA] px-4 py-3 dark:bg-gray-800"
+                      >
+                        <View className="mr-2 flex-1">
+                          <Text className={`text-[14px] font-bold ${C.ink}`}>{item.displayName}</Text>
+                          <Text numberOfLines={1} className={`text-[12px] ${C.muted}`}>
+                            {item.bodyContent}
+                          </Text>
+                        </View>
+                        <Text className="text-[11px] font-bold text-[#15803D]">{item.whatsappStatus}</Text>
+                      </Pressable>
+                    )}
+                  />
+                </>
+              )}
+              <Pressable
+                onPress={() => setMessageModal(false)}
+                className="mt-3 h-12 items-center justify-center rounded-full bg-[#5B4BFF]"
+              >
+                <Text className="text-[15px] font-extrabold text-white">Done</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Audience Filter Modal */}
+      <Modal visible={audienceModal} transparent animationType="slide" onRequestClose={() => setAudienceModal(false)}>
+        <View className="flex-1 justify-end bg-black/45">
+          <View className="max-h-[82%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Who gets it</Text>
+              <Pressable onPress={() => setAudienceModal(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <FilterBuilder onApply={(f: CampaignFilter) => void handleApplyFilter(f)} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Preview Modal */}
+      <Modal visible={previewModal} transparent animationType="fade" onRequestClose={() => setPreviewModal(false)}>
+        <View className="flex-1 items-center justify-center bg-black/50 px-6">
+          <View className="w-full max-w-sm rounded-[26px] bg-white p-5 dark:bg-gray-900">
+            <Text className={`mb-3 text-[17px] font-extrabold ${C.ink}`}>Message preview</Text>
+            <View className="rounded-[18px] bg-[#E9F9E6] p-4 dark:bg-emerald-950/40">
+              {!!imageUrl && (
+                <Image source={{ uri: imageUrl }} resizeMode="cover" className="mb-3 h-32 w-full rounded-xl" />
+              )}
+              <Text className={`text-[15px] font-extrabold ${C.ink}`}>{title || 'Campaign title'}</Text>
+              <Text className={`mt-1.5 text-[14px] leading-5 ${C.ink}`}>
+                {message || 'Your WhatsApp campaign message appears here.'}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => setPreviewModal(false)}
+              className="mt-4 h-11 items-center justify-center rounded-full bg-[#5B4BFF]"
+            >
+              <Text className="text-[14px] font-bold text-white">Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
