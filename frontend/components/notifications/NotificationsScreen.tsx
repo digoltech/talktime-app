@@ -147,7 +147,7 @@ export function NotificationsScreen() {
                         </Text>
                         <Text className="mt-1 text-[11px] font-bold text-[#5B4BFF]">{presented.reasonTag}</Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={18} color="#C3C0D0" />
+                      {!!presented.route && <Ionicons name="chevron-forward" size={18} color="#C3C0D0" />}
                     </Pressable>
                   );
                 })}

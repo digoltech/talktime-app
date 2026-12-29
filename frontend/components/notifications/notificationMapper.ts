@@ -125,7 +125,7 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
         category: 'tradein',
         icon: 'checkmark-done-outline',
         reasonTag: 'Bought',
-        route,
+        route: null,
         subtitle: rawMsg || 'Old phone purchased and added to stock.',
         title: 'Old phone bought',
       };
@@ -135,7 +135,7 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
         category: 'tradein',
         icon: 'close-circle-outline',
         reasonTag: 'Rejected',
-        route,
+        route: null,
         subtitle: rawMsg || 'Old phone trade-in was rejected.',
         title: 'Old phone trade-in rejected',
       };
@@ -243,8 +243,8 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
     category: 'system',
     icon: 'notifications-outline',
     reasonTag: 'Update',
-    route: '/(tabs)/settings/action-center',
-    subtitle: rawMsg || 'Tap to open action center.',
+    route: null,
+    subtitle: rawMsg || 'Status update.',
     title: rawTitle,
   };
 }
