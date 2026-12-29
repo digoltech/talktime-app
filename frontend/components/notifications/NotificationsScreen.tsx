@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -7,15 +7,26 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import notificationsService from '@/services/crm/notifications.service';
+import {
+  isApprovalNotification,
+  isNotificationUnread,
+  presentNotification,
+  type RawNotification,
+} from '@/components/notifications/notificationMapper';
 
-const unread = (n: any) => !(n.isRead || n.readAt);
-const approval = (n: any) => /DISCOUNT|APPROV/i.test(`${n.type} ${n.title}`);
 const ink = 'text-[#15121F] dark:text-white';
+
+const formatShortTime = (value?: string) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+};
 
 export function NotificationsScreen() {
   const router = useRouter();
-  const { accessToken } = useAuth();
-  const [items, setItems] = useState<any[]>([]);
+  const { accessToken, role } = useAuth();
+  const [items, setItems] = useState<RawNotification[]>([]);
   const [filter, setFilter] = useState('All');
 
   const load = useCallback(async () => {
@@ -42,24 +53,32 @@ export function NotificationsScreen() {
     }
   };
 
-  const open = (n: any) => {
-    if (unread(n)) act(notificationsService.markRead(n.id, { accessToken }));
-    if (approval(n)) router.push('/(tabs)/sales/discountRequest');
-    else if (/FOLLOW/i.test(`${n.type} ${n.title}`)) router.push('/(tabs)/sales/followups');
+  const open = (n: RawNotification) => {
+    const presented = presentNotification(n, role);
+    if (isNotificationUnread(n)) {
+      setItems(prev => prev.map(item => (item.id === n.id ? { ...item, isRead: true, read: true } : item)));
+      void notificationsService.markRead(n.id, { accessToken }).catch(() => undefined);
+    }
+    if (presented.route) {
+      router.push(presented.route as any);
+    }
   };
 
-  const shown = items.filter(n => (filter === 'Unread' ? unread(n) : filter === 'Approvals' ? approval(n) : true));
+  const shown = items.filter(n =>
+    filter === 'Unread' ? isNotificationUnread(n) : filter === 'Approvals' ? isApprovalNotification(n) : true,
+  );
   const prev = new Date();
   prev.setDate(prev.getDate() - 1);
   const yesterday = prev.toDateString();
-  const label = (n: any) => {
+  const label = (n: RawNotification) => {
+    if (!n.createdAt) return 'Earlier';
     const d = new Date(n.createdAt).toDateString();
     return d === new Date().toDateString() ? 'Today' : d === yesterday ? 'Yesterday' : 'Earlier';
   };
 
   return (
     <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }}>
         <View className="flex-row items-center justify-between mb-4">
           <Pressable
             accessibilityLabel="Go back"
@@ -78,7 +97,9 @@ export function NotificationsScreen() {
             <Pressable
               key={f}
               onPress={() => setFilter(f)}
-              className={`w-[32%] h-10 rounded-full items-center justify-center ${filter === f ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`}
+              className={`w-[32%] h-10 rounded-full items-center justify-center ${
+                filter === f ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+              }`}
             >
               <Text className={`text-[13px] font-bold ${filter === f ? 'text-white' : ink}`}>{f}</Text>
             </Pressable>
@@ -91,23 +112,45 @@ export function NotificationsScreen() {
           return (
             <View key={group}>
               <Text className={`mt-4 mb-3 text-xl font-extrabold ${ink}`}>{group}</Text>
-              <View className="rounded-3xl bg-white dark:bg-gray-900">
-                {list.map(n => (
-                  <Pressable key={n.id} onPress={() => open(n)} className="flex-row items-center p-4">
-                    <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#5B4BFF1A]">
-                      <Ionicons name={approval(n) ? 'checkmark' : 'notifications-outline'} size={20} color="#5B4BFF" />
-                    </View>
-                    <View className="flex-1">
-                      <Text className={`text-[15px] ${unread(n) ? 'font-extrabold' : 'font-medium'} ${ink}`}>
-                        {n.title}
-                      </Text>
-                      <Text numberOfLines={1} className="text-[13px] text-[#6B6780] dark:text-gray-400">
-                        {n.message}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color="#C3C0D0" />
-                  </Pressable>
-                ))}
+              <View className="rounded-3xl bg-white dark:bg-gray-900 overflow-hidden">
+                {list.map((n, idx) => {
+                  const presented = presentNotification(n, role);
+                  const unreadItem = isNotificationUnread(n);
+                  return (
+                    <Pressable
+                      key={n.id}
+                      onPress={() => open(n)}
+                      className={`flex-row items-center p-4 ${
+                        idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                      }`}
+                    >
+                      <View className="w-10 h-10 mr-3 rounded-full items-center justify-center bg-[#5B4BFF1A]">
+                        <Ionicons name={presented.icon} size={20} color="#5B4BFF" />
+                        {unreadItem && (
+                          <View className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#5B4BFF]" />
+                        )}
+                      </View>
+                      <View className="flex-1 min-w-0 mr-2">
+                        <View className="flex-row items-center justify-between">
+                          <Text
+                            numberOfLines={1}
+                            className={`flex-1 mr-2 text-[15px] ${unreadItem ? 'font-extrabold' : 'font-semibold'} ${ink}`}
+                          >
+                            {presented.title}
+                          </Text>
+                          <Text className="text-[11px] font-semibold text-[#8A869E]">
+                            {formatShortTime(n.createdAt)}
+                          </Text>
+                        </View>
+                        <Text numberOfLines={2} className="mt-0.5 text-[13px] text-[#6B6780] dark:text-gray-400">
+                          {presented.subtitle}
+                        </Text>
+                        <Text className="mt-1 text-[11px] font-bold text-[#5B4BFF]">{presented.reasonTag}</Text>
+                      </View>
+                      {!!presented.route && <Ionicons name="chevron-forward" size={18} color="#C3C0D0" />}
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           );
