@@ -5,11 +5,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { View, Animated, Text, type ColorValue } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
-import opsService from '@/services/ops.service';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { AppTabBar } from '@/components/navigation/AppTabBar';
-import adminTasksService from '@/services/adminTasks.service';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
 import notificationsService from '@/services/crm/notifications.service';
 import { FullScreenSkeleton } from '@/components/feedback/FullScreenSkeleton';
 import { getNotificationPlatform, registerForPushToken, setNotificationHandler } from '@/lib/pushNotifications';
@@ -50,7 +47,6 @@ function HighlightedTabIcon({ focused }: { focused: boolean }) {
 }
 
 function TabBarIcon({
-  badgeCount = 0,
   color,
   focused,
   name,
@@ -58,7 +54,6 @@ function TabBarIcon({
   name: keyof typeof MaterialIcons.glyphMap;
   color: ColorValue;
   focused: boolean;
-  badgeCount?: number;
 }) {
   const [scale] = useState(() => new Animated.Value(focused ? 1 : 0.9));
 
@@ -76,11 +71,6 @@ function TabBarIcon({
       <Animated.View style={{ transform: [{ scale }] }}>
         <MaterialIcons name={name} size={focused ? 24 : 24} color={color} style={{ marginBottom: 4 }} />
       </Animated.View>
-      {badgeCount > 0 && (
-        <View className="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 items-center justify-center">
-          <Text className="text-[10px] text-white font-bold">{badgeCount > 99 ? '99+' : badgeCount}</Text>
-        </View>
-      )}
     </View>
   );
 }
@@ -90,8 +80,6 @@ function TabLayout() {
   const isDark = colorScheme === 'dark';
   const { accessToken, isAuthenticated, loading, role } = useAuth();
   const [, setUnreadCount] = useState(0);
-  const [pendingTaskCount, setPendingTaskCount] = useState(0);
-  const [actionCenterCount, setActionCenterCount] = useState(0);
   const [registeredPushToken, setRegisteredPushToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -125,57 +113,6 @@ function TabLayout() {
       clearInterval(timer);
     };
   }, [accessToken]);
-
-  useEffect(() => {
-    if (!accessToken) return;
-
-    let mounted = true;
-    const loadActionCenterCount = async () => {
-      try {
-        const res = await opsService.getActionCenter<any>({ accessToken });
-        const items = res.data?.data?.items;
-        if (mounted) setActionCenterCount(Array.isArray(items) ? items.length : 0);
-      } catch {
-        if (mounted) setActionCenterCount(0);
-      }
-    };
-
-    loadActionCenterCount();
-    const timer = setInterval(loadActionCenterCount, 60000);
-    return () => {
-      mounted = false;
-      clearInterval(timer);
-    };
-  }, [accessToken]);
-
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      if (!accessToken) return;
-      if (role !== 'ADMIN' && role !== 'STORE_MANAGER') {
-        setPendingTaskCount(0);
-        return;
-      }
-
-      let mounted = true;
-      const loadPendingTasks = async () => {
-        try {
-          const res = await adminTasksService.list<any>({ includeResolved: true }, { accessToken });
-          const tasks = (res.data?.data || []) as { status?: string }[];
-          const activeCount = tasks.filter(task => task.status === 'PENDING' || task.status === 'IN_PROGRESS').length;
-          if (mounted) setPendingTaskCount(activeCount || 0);
-        } catch {
-          if (mounted) setPendingTaskCount(0);
-        }
-      };
-
-      loadPendingTasks();
-      const timer = setInterval(loadPendingTasks, 60000);
-      return () => {
-        mounted = false;
-        clearInterval(timer);
-      };
-    });
-  }, [accessToken, role]);
 
   useEffect(() => {
     if (!accessToken || registeredPushToken) return;
@@ -236,22 +173,12 @@ function TabLayout() {
 
   return (
     <ProtectedRoute>
-      <Tabs
-        screenOptions={commonOpts}
-        tabBar={({ state }) => <AppTabBar state={state} role={role} badge={accessToken ? actionCenterCount : 0} />}
-      >
+      <Tabs screenOptions={commonOpts} tabBar={({ state }) => <AppTabBar state={state} role={role} />}>
         <Tabs.Screen
           name="admin-home"
           options={{
             href: isAdmin ? '/(tabs)/admin-home' : null,
-            tabBarIcon: ({ color, focused }) => (
-              <TabBarIcon
-                name="dashboard"
-                color={color}
-                focused={focused}
-                badgeCount={isAdmin ? pendingTaskCount : 0}
-              />
-            ),
+            tabBarIcon: ({ color, focused }) => <TabBarIcon name="dashboard" color={color} focused={focused} />,
             title: 'Home',
           }}
           redirect={!isAdmin}
@@ -260,9 +187,7 @@ function TabLayout() {
           name="manager-home"
           options={{
             href: isManager ? '/(tabs)/manager-home' : null,
-            tabBarIcon: ({ color, focused }) => (
-              <TabBarIcon name="store" color={color} focused={focused} badgeCount={isManager ? pendingTaskCount : 0} />
-            ),
+            tabBarIcon: ({ color, focused }) => <TabBarIcon name="store" color={color} focused={focused} />,
             title: 'Home',
           }}
           redirect={!isManager}

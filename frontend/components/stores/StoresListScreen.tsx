@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
 import storesService from '@/services/stores.service';
-import { notifyError, notifySuccess } from '@/lib/toast';
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
 
 type Props = { initialTab?: 'closed' | 'open' };
 
@@ -37,8 +37,8 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
 
-  const isAdmin = role === 'ADMIN';
-  const isManager = role === 'STORE_MANAGER';
+  const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
+  const isManager = String(role || '').toUpperCase() === 'STORE_MANAGER';
 
   const [tab, setTab] = useState<'closed' | 'open'>(initialTab);
   const [openStores, setOpenStores] = useState<any[]>([]);
@@ -173,15 +173,19 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
               <Text className={`text-[28px] font-extrabold leading-8 ${M.ink}`}>Stores</Text>
             </View>
           </View>
-          {isAdmin && (
-            <M.MoreCircleButton
-              accessibilityLabel="Add store"
-              icon="plus"
-              iconColor="#5B4BFF"
-              isDark={isDark}
-              onPress={() => router.push('/(tabs)/stores/AddStore')}
-            />
-          )}
+          <M.MoreCircleButton
+            accessibilityLabel="Add store"
+            icon="plus"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => {
+              if (!isAdmin) {
+                notifyInfo('Owner only', 'Only the store owner can add a new branch.');
+                return;
+              }
+              router.push('/(tabs)/stores/AddStore');
+            }}
+          />
         </View>
 
         {/* Pill tabs */}
@@ -276,6 +280,16 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
               );
             })}
           </View>
+        )}
+
+        {isAdmin && tab === 'open' && !loading && (
+          <Pressable
+            onPress={() => router.push('/(tabs)/stores/AddStore')}
+            className="mt-4 h-12 flex-row items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50"
+          >
+            <Feather name="plus" size={18} color="#5B4BFF" />
+            <Text className="ml-2 text-[14px] font-extrabold text-[#5B4BFF]">Add store</Text>
+          </Pressable>
         )}
       </ScrollView>
     </SafeAreaView>
