@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColorScheme } from 'nativewind';
 import { usePathname, useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
@@ -29,6 +30,9 @@ type Props = { state: { index: number; routes: { name: string }[] }; role: strin
 export function AppTabBar({ badge, role, state }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const inactiveIconColor = isDark ? '#E5E7EB' : '#15121F';
   const { bottom } = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'quick' | null>(null);
   const current = state.routes[state.index]?.name;
@@ -101,9 +105,9 @@ export function AppTabBar({ badge, role, state }: Props) {
               className={`h-11 flex-row items-center rounded-full ${active ? 'shrink px-3 bg-[#5B4BFF]' : 'px-2'}`}
             >
               {t.icon === 'home' ? (
-                <Ionicons name="home" size={21} color={active ? '#FFFFFF' : '#15121F'} />
+                <Ionicons name="home" size={21} color={active ? '#FFFFFF' : inactiveIconColor} />
               ) : (
-                <Feather name={t.icon as any} size={22} color={active ? '#FFFFFF' : '#15121F'} />
+                <Feather name={t.icon as any} size={22} color={active ? '#FFFFFF' : inactiveIconColor} />
               )}
               {active && (
                 <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">
@@ -123,7 +127,7 @@ export function AppTabBar({ badge, role, state }: Props) {
           <Feather
             name="more-horizontal"
             size={24}
-            color={current === 'settings' || pathname.includes('/Tasks') ? '#FFFFFF' : '#15121F'}
+            color={current === 'settings' || pathname.includes('/Tasks') ? '#FFFFFF' : inactiveIconColor}
           />
           {(current === 'settings' || pathname.includes('/Tasks')) && (
             <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">

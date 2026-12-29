@@ -11,13 +11,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { AppSwitch } from '@/components/ui/AppSwitch';
 import * as C from '@/components/customers/customerKit';
 import customersService from '@/services/crm/customers.service';
 import activitiesService from '@/services/crm/activities.service';
@@ -435,11 +435,10 @@ export function CustomerFormScreen({ mode, onClose, onCustomerAdded, routeBase }
               <Ionicons name="logo-whatsapp" size={19} color="#16A34A" />
             </View>
             <Text className={`ml-3 flex-1 pr-2 text-[15px] font-bold leading-5 ${C.ink}`}>WhatsApp on same number</Text>
-            <Switch
+            <AppSwitch
+              accessibilityLabel="WhatsApp on same number"
               value={whatsappSame}
               onValueChange={setWhatsappSame}
-              trackColor={{ false: '#D1D5DB', true: '#22C55E' }}
-              thumbColor="#FFFFFF"
             />
           </View>
 

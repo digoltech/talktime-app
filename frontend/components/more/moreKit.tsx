@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
+import { AppSwitch } from '@/components/ui/AppSwitch';
 import { card, initials, ink, line, mask, muted, rupees, soft } from '@/components/sales/billKit';
 
 export { card, initials, ink, line, mask, muted, rupees, soft };
@@ -143,12 +144,7 @@ export function MoreSwitchRow({
           </Text>
         )}
       </View>
-      <Switch
-        trackColor={{ false: '#E5E7EB', true: '#22C55E' }}
-        thumbColor="#FFFFFF"
-        value={value}
-        onValueChange={onValueChange}
-      />
+      <AppSwitch accessibilityLabel={title} value={value} onValueChange={onValueChange} />
     </View>
   );
 }
