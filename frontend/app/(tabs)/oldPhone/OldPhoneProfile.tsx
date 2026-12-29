@@ -1,8 +1,8 @@
 import { useColorScheme } from 'nativewind';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -45,7 +45,8 @@ export default function OldPhoneProfile() {
   const { accessToken, role } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const { width: screenWidth } = useWindowDimensions();
+  const { height: screenHeight, width: screenWidth } = useWindowDimensions();
+  const galleryRef = useRef<FlatList<string>>(null);
 
   const [phone, setPhone] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -924,6 +925,7 @@ export default function OldPhoneProfile() {
             </Pressable>
           </View>
           <FlatList
+            ref={galleryRef}
             data={photos}
             horizontal
             pagingEnabled
@@ -937,11 +939,50 @@ export default function OldPhoneProfile() {
               setPreviewIndex(nextIdx);
             }}
             renderItem={({ item }) => (
-              <View style={{ width: screenWidth }} className="flex-1 items-center justify-center px-4">
-                <Image source={{ uri: item }} style={{ height: '80%', width: '100%' }} resizeMode="contain" />
+              <View
+                style={{ height: Math.max(320, screenHeight - 130), width: screenWidth }}
+                className="items-center justify-center px-4"
+              >
+                <Image
+                  source={{ uri: item }}
+                  style={{ height: Math.round(screenHeight * 0.7), width: screenWidth - 32 }}
+                  resizeMode="contain"
+                />
               </View>
             )}
           />
+          {photos.length > 1 && previewIndex !== null && (
+            <View className="flex-row items-center justify-center gap-6 pb-5">
+              <Pressable
+                accessibilityLabel="Previous photo"
+                disabled={previewIndex <= 0}
+                onPress={() => {
+                  const next = Math.max(0, previewIndex - 1);
+                  setPreviewIndex(next);
+                  galleryRef.current?.scrollToIndex({ animated: true, index: next });
+                }}
+                className={`h-11 w-11 items-center justify-center rounded-full bg-white/15 ${
+                  previewIndex <= 0 ? 'opacity-30' : ''
+                }`}
+              >
+                <Feather name="chevron-left" size={22} color="#FFFFFF" />
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Next photo"
+                disabled={previewIndex >= photos.length - 1}
+                onPress={() => {
+                  const next = Math.min(photos.length - 1, previewIndex + 1);
+                  setPreviewIndex(next);
+                  galleryRef.current?.scrollToIndex({ animated: true, index: next });
+                }}
+                className={`h-11 w-11 items-center justify-center rounded-full bg-white/15 ${
+                  previewIndex >= photos.length - 1 ? 'opacity-30' : ''
+                }`}
+              >
+                <Feather name="chevron-right" size={22} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          )}
         </SafeAreaView>
       </Modal>
     </SafeAreaView>

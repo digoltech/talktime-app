@@ -13,12 +13,13 @@ export default function ManagerHome() {
         approvals: get('/discountRequests', { limit: 3, status: 'PENDING' }),
         late: get('/followUps/overdue'),
         low: get('/newPhones/low-stock'),
+        oldApprovals: get('/oldPhones', { limit: 5, page: 1, purchaseStatus: 'PENDING' }),
         sales: Kit.getAll(get, '/sales', 'sales', { endDate: Kit.iso(new Date()), startDate: Kit.iso(Kit.daysAgo(6)) }),
       }),
       [],
     ),
   );
-  const { approvals, late, low, me, sales } = home.data;
+  const { approvals, late, low, me, oldApprovals, sales } = home.data;
 
   const week = [6, 5, 4, 3, 2, 1, 0].map(ago =>
     (sales?.items ?? []).filter((s: any) => new Date(s.createdAt).toDateString() === Kit.daysAgo(ago).toDateString()),
@@ -26,6 +27,10 @@ export default function ManagerHome() {
   const today = week[6];
   const max = Math.max(...week.map(Kit.sum), 1);
   const waiting = approvals?.discountRequests ?? [];
+  const oldWaiting = (oldApprovals?.oldPhones ?? []).filter(
+    (p: any) => !(Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0),
+  );
+  const totalWaiting = Number(approvals?.total ?? waiting.length) + oldWaiting.length;
   const lateCount = late?.data?.followUps?.length;
   const team = Object.values(
     today.reduce((map: any, s: any) => {
@@ -56,9 +61,20 @@ export default function ManagerHome() {
         </View>
       </Kit.Card>
 
-      <Kit.Heading title="Approve now" action={approvals ? `${approvals.total ?? waiting.length} waiting` : ''} />
+      <Kit.Heading title="Approve now" action={approvals || oldApprovals ? `${totalWaiting} waiting` : ''} />
       <Kit.Card>
-        {waiting.length === 0 && <Text className={`p-4 ${Kit.muted}`}>Nothing to approve.</Text>}
+        {waiting.length === 0 && oldWaiting.length === 0 && (
+          <Text className={`p-4 ${Kit.muted}`}>Nothing to approve.</Text>
+        )}
+        {oldWaiting.map((p: any) => (
+          <Kit.Row
+            key={`old-${p.id}`}
+            icon="repeat-outline"
+            title={`Old phone · ${p.brand} ${p.model}`}
+            sub={`Needs pricing · from ${p.addedBy?.name ?? 'Staff'}`}
+            onPress={() => router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${p.id}`)}
+          />
+        ))}
         {waiting.map((d: any) => (
           <Kit.Row
             key={d.id}
