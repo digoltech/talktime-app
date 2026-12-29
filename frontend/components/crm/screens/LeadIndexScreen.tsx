@@ -1,76 +1,29 @@
-import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { Lead, LeadExportFilters } from '@/types/crm/lead.types';
+import type { Lead } from '@/types/crm/lead.types';
 
 import { notifyError } from '@/lib/toast';
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { LeadCard } from '@/components/crm/LeadCard';
 import leadsService from '@/services/crm/leads.service';
-import { FilterModal } from '@/components/common/FilterModal';
-import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
-import { CrmIndexHeader } from '@/components/crm/CrmIndexHeader';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ListSkeleton } from '@/components/feedback/ListSkeleton';
-import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
-import { LeadExportModal } from '@/components/crm/LeadExportModal';
 import { LeadImportModal } from '@/components/crm/LeadImportModal';
+import { LeadExportModal } from '@/components/crm/LeadExportModal';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
-
-const filterConfig = [
-  {
-    key: 'pipelineStage',
-    label: 'Pipeline Stage',
-    options: [
-      { label: 'New Lead', value: 'NEW_LEAD' },
-      { label: 'Contacted', value: 'CONTACTED' },
-      { label: 'Interested', value: 'INTERESTED' },
-      { label: 'Qualified', value: 'QUALIFIED' },
-      { label: 'Proposal Sent', value: 'PROPOSAL_SENT' },
-      { label: 'Won', value: 'WON' },
-      { label: 'Lost', value: 'LOST' },
-    ],
-    type: 'select' as const,
-  },
-  { key: 'leadSource', label: 'Lead Source', options: LEAD_SOURCE_OPTIONS, type: 'select' as const },
-  {
-    key: 'purchaseTimeline',
-    label: 'Timeline',
-    options: [
-      { label: 'Immediate', value: 'IMMEDIATE' },
-      { label: 'Within 7 Days', value: 'WITHIN_7_DAYS' },
-      { label: 'Within 30 Days', value: 'WITHIN_30_DAYS' },
-      { label: 'Within 90 Days', value: 'WITHIN_90_DAYS' },
-      { label: 'Exploring', value: 'EXPLORING' },
-      { label: 'Unknown', value: 'UNKNOWN' },
-    ],
-    type: 'select' as const,
-  },
-  {
-    key: 'overdueOnly',
-    label: 'Overdue',
-    options: [
-      { label: 'Overdue Only', value: 'true' },
-      { label: 'Not Overdue', value: 'false' },
-    ],
-    type: 'select' as const,
-  },
-  {
-    key: 'isDecisionMaker',
-    label: 'Decision Maker',
-    options: [
-      { label: 'Yes', value: 'true' },
-      { label: 'No', value: 'false' },
-    ],
-    type: 'select' as const,
-  },
-  { key: 'ownerId', label: 'Owner ID', type: 'text' as const },
-];
+const STAGE_TABS = [
+  { key: 'ALL', label: 'All' },
+  { key: 'NEW_LEAD', label: 'New' },
+  { key: 'CONTACTED', label: 'Talked' },
+  { key: 'INTERESTED', label: 'Interested' },
+  { key: 'QUALIFIED', label: 'Ready' },
+  { key: 'PROPOSAL_SENT', label: 'Offer' },
+  { key: 'WON', label: 'Won' },
+] as const;
 
 export default function LeadIndexScreen() {
   const router = useRouter();
@@ -78,167 +31,242 @@ export default function LeadIndexScreen() {
   const { colorScheme } = useColorScheme();
   const { baseHref } = useCrmRouteBase();
   const isDark = colorScheme === 'dark';
-  const [loading, setLoading] = useState(true);
+
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [scoreBand, setScoreBand] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
-  const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const [filters, setFilters] = useState<Record<string, string>>({
-    isDecisionMaker: '',
-    leadSource: '',
-    overdueOnly: '',
-    ownerId: '',
-    pipelineStage: '',
-    purchaseTimeline: '',
-  });
+  const [stageTab, setStageTab] = useState<(typeof STAGE_TABS)[number]['key']>('ALL');
+  const [toolsOpen, setToolsOpen] = useState(false);
 
-  const load = async () => {
-    if (!accessToken) return;
-    setLoading(true);
-    try {
-      const params: Record<string, unknown> = {
-        ...(search.trim() ? { search: search.trim() } : {}),
-        ...(filters.pipelineStage ? { pipelineStage: filters.pipelineStage } : {}),
-        ...(filters.leadSource ? { leadSource: filters.leadSource } : {}),
-        ...(filters.ownerId ? { ownerId: Number(filters.ownerId) } : {}),
-        ...(filters.overdueOnly ? { overdueOnly: filters.overdueOnly } : {}),
-        ...(filters.isDecisionMaker ? { isDecisionMaker: filters.isDecisionMaker } : {}),
-        ...(filters.purchaseTimeline ? { purchaseTimeline: filters.purchaseTimeline } : {}),
-      };
-      const res = await leadsService.list<any>(params, { accessToken });
-      setLeads((res.data?.data?.leads || []) as Lead[]);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to load leads' });
-      setLeads([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadEvent = useEventCallback((...args: Parameters<typeof load>) => load(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      void loadEvent();
-    });
-  }, [accessToken, search, filters, loadEvent]);
-
-  const filteredLeads = useMemo(
-    () =>
-      leads
-        .filter(lead => {
-          const score = lead.leadScore ?? 0;
-          if (scoreBand === 'HIGH') return score >= 75;
-          if (scoreBand === 'MEDIUM') return score >= 55 && score < 75;
-          if (scoreBand === 'LOW') return score < 55;
-          return true;
-        })
-        .sort((a, b) => (b.leadScore ?? 0) - (a.leadScore ?? 0)),
-    [leads, scoreBand],
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!accessToken) return;
+      try {
+        if (!quiet) setLoading(true);
+        const res = await leadsService.list<any>({ limit: 150, page: 1 }, { accessToken });
+        setLeads(C.asList(res.data, ['leads', 'items']) as Lead[]);
+      } catch (error) {
+        notifyError(error, { fallbackMessage: 'Failed to load leads.' });
+        setLeads([]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [accessToken],
   );
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length + (scoreBand !== 'ALL' ? 1 : 0);
-  const exportFilters: LeadExportFilters = {
-    ...(search.trim() ? { search: search.trim() } : {}),
-    ...(filters.pipelineStage ? { pipelineStage: filters.pipelineStage as any, status: filters.pipelineStage } : {}),
-    ...(filters.leadSource ? { leadSource: filters.leadSource as any } : {}),
-    ...(filters.ownerId ? { ownerId: Number(filters.ownerId) } : {}),
-    ...(filters.overdueOnly === 'true' ? { overdueOnly: true } : {}),
-    ...(filters.isDecisionMaker === 'true' ? { isDecisionMaker: true } : {}),
-    ...(filters.isDecisionMaker === 'false' ? { isDecisionMaker: false } : {}),
-    ...(filters.purchaseTimeline ? { purchaseTimeline: filters.purchaseTimeline as any } : {}),
+  useFocusEffect(
+    useCallback(() => {
+      void load(false);
+    }, [load]),
+  );
+
+  const openCount = useMemo(
+    () => leads.filter(l => !['LOST', 'WON'].includes(String(l.pipelineStage || l.status).toUpperCase())).length,
+    [leads],
+  );
+  const hotCount = useMemo(() => leads.filter(l => Number(l.leadScore ?? 0) >= 70).length, [leads]);
+
+  const countForTab = useCallback(
+    (key: string) => {
+      if (key === 'ALL') return leads.length;
+      return leads.filter(l => String(l.pipelineStage || l.status).toUpperCase() === key).length;
+    },
+    [leads],
+  );
+
+  const filteredLeads = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return leads.filter(l => {
+      const stage = String(l.pipelineStage || l.status).toUpperCase();
+      if (stageTab !== 'ALL' && stage !== stageTab) return false;
+      if (!q) return true;
+      return [l.customer?.name, l.customer?.phoneNumber, l.brand, l.model, l.leadSource, l.budgetNotes]
+        .filter(Boolean)
+        .some(v => String(v).toLowerCase().includes(q));
+    });
+  }, [leads, search, stageTab]);
+
+  const nextActionHint = (l: Lead) => {
+    const score = Number(l.leadScore ?? 0);
+    const stage = String(l.pipelineStage || l.status).toUpperCase();
+    if (stage === 'WON') return 'Closed won';
+    if (stage === 'LOST') return 'Closed lost';
+    if (stage === 'PROPOSAL_SENT') return 'Send offer';
+    if (score >= 70) return 'Call now';
+    if (stage === 'INTERESTED' || stage === 'QUALIFIED') return 'Book visit';
+    return 'Nurture';
   };
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CrmIndexHeader
-        addAction={{
-          button: { icon: 'plus', onPress: () => router.push(`${baseHref}/leads/AddLead` as any), title: 'Add' },
-        }}
-        importAction={{ render: <LeadImportModal buttonLabel="Import" fullWidth onImported={load} /> }}
-        exportAction={{ render: <LeadExportModal buttonLabel="Export" fullWidth defaultFilters={exportFilters} /> }}
-        search={search}
-        onSearchChange={setSearch}
-        placeholder="Search by customer, phone, brand, source, or stage"
-        isDark={isDark}
-        filterSlot={
-          <View className="mx-4 mb-4">
-            <View className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-3">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-sm font-semibold text-gray-900 dark:text-white">
-                  Filters {activeFilterCount ? `(${activeFilterCount})` : ''}
-                </Text>
-                <Button
-                  title="Open Filters"
-                  variant="outline"
-                  size="extra-small"
-                  onPress={() => setFilterModalVisible(true)}
-                />
-              </View>
-              <View className="flex-row items-center mt-3">
-                {(['ALL', 'HIGH', 'MEDIUM', 'LOW'] as const).map(band => (
-                  <Pressable
-                    key={band}
-                    onPress={() => setScoreBand(band)}
-                    className={`mr-2 px-3 py-2 rounded-lg border ${scoreBand === band ? 'bg-violet-600 border-violet-600' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700'}`}
-                  >
-                    <Text
-                      className={`text-xs font-semibold ${scoreBand === band ? 'text-white' : 'text-gray-700 dark:text-gray-200'}`}
-                    >
-                      {band}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 44 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(true);
+            }}
+          />
+        }
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top Header */}
+        <View className="mb-4 flex-row items-center justify-between">
+          <View className="flex-row items-center">
+            <C.MoreCircleButton
+              accessibilityLabel="Back"
+              icon="chevron-left"
+              isDark={isDark}
+              onPress={() => router.back()}
+            />
+            <View className="ml-3">
+              <Text className={`text-[13px] font-semibold ${C.muted}`}>
+                {openCount} open · {hotCount} hot
+              </Text>
+              <Text className={`text-[28px] font-extrabold leading-8 ${C.ink}`}>Leads</Text>
             </View>
           </View>
-        }
-      />
-
-      <FilterModal
-        isDark={isDark}
-        visible={filterModalVisible}
-        clearFilters={() => {
-          setFilters({
-            isDecisionMaker: '',
-            leadSource: '',
-            overdueOnly: '',
-            ownerId: '',
-            pipelineStage: '',
-            purchaseTimeline: '',
-          });
-          setScoreBand('ALL');
-        }}
-        filterConfig={filterConfig}
-        filters={filters}
-        setFilterModalVisible={setFilterModalVisible}
-        handleFilterChange={(key, value) => setFilters(prev => ({ ...prev, [key]: value }))}
-      />
-
-      {loading ? (
-        <View className="px-4">
-          <ListSkeleton rows={4} />
+          <C.MoreCircleButton
+            accessibilityLabel="Add lead"
+            icon="plus"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => router.push(`${baseHref}/leads/AddLead` as any)}
+          />
         </View>
-      ) : (
-        <ScrollView className="px-4">
-          {filteredLeads.length === 0 ? (
-            <CrmEmptyState
-              icon="person-search"
-              title="No Leads Found"
-              description="Try a wider filter, or create a new lead to start your pipeline."
-              actionLabel="Create Lead"
-              onAction={() => router.push(`${baseHref}/leads/AddLead` as any)}
-            />
+
+        {/* Search Pill */}
+        <View style={C.soft} className="mb-4 h-12 flex-row items-center rounded-full bg-white px-4 dark:bg-gray-900">
+          <Feather name="search" size={17} color="#9A96AE" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search name, mobile or phone ..."
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`ml-2.5 flex-1 text-[14px] ${C.ink}`}
+          />
+          {search ? (
+            <Pressable onPress={() => setSearch('')} hitSlop={8}>
+              <Feather name="x" size={16} color="#9A96AE" />
+            </Pressable>
           ) : (
-            filteredLeads.map(item => (
-              <LeadCard
-                key={item.id}
-                item={item}
-                onPress={() => router.push(`${baseHref}/leads/LeadProfile?id=${item.id}` as any)}
-              />
-            ))
+            <Pressable onPress={() => setToolsOpen(true)} hitSlop={8}>
+              <Feather name="sliders" size={17} color="#5B4BFF" />
+            </Pressable>
           )}
+        </View>
+
+        {/* Horizontal Stage Pills */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
+          {STAGE_TABS.map(tab => {
+            const active = stageTab === tab.key;
+            const count = countForTab(tab.key);
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setStageTab(tab.key)}
+                style={active ? undefined : C.soft}
+                className={`mr-2 h-10 flex-row items-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>
+                  {tab.label}{' '}
+                  <Text className={active ? 'text-white/80' : 'text-[#5B4BFF]'}>{count > 0 ? count : ''}</Text>
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
-      )}
-    </View>
+
+        {/* Leads Grouped Card */}
+        {loading && !leads.length ? (
+          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        ) : filteredLeads.length === 0 ? (
+          <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
+            <Feather name="zap" size={28} color="#9A96AE" />
+            <Text className={`mt-3 text-[15px] font-bold ${C.ink}`}>No leads found</Text>
+            <Text className={`mt-1 text-center text-[12px] ${C.muted}`}>
+              Tap + above to capture a new buyer inquiry.
+            </Text>
+          </View>
+        ) : (
+          <View style={C.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {filteredLeads.map((l, idx) => {
+              const name = l.customer?.name || `Lead #${l.id}`;
+              const device = [l.brand, l.model].filter(Boolean).join(' ');
+              const budget = C.formatCompactBudget(l.budgetMin, l.budgetMax);
+              const when = l.purchaseTimeline ? C.timelineShortLabel(l.purchaseTimeline).toLowerCase() : '';
+              const subtitle = [device || l.preferredPaymentMethod || 'Inquiry', budget, when]
+                .filter(Boolean)
+                .join(' · ');
+              const tone = C.scoreTone(l.leadScore);
+
+              return (
+                <Pressable
+                  key={l.id}
+                  onPress={() => router.push(`${baseHref}/leads/LeadProfile?id=${l.id}` as any)}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50">
+                    <Text className="text-[14px] font-extrabold text-[#5B4BFF]">{C.initials(name)}</Text>
+                  </View>
+
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-extrabold ${C.ink}`}>
+                      {name}
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${C.muted}`}>
+                      {subtitle}
+                    </Text>
+                  </View>
+
+                  <View className="mr-2 items-end">
+                    <View className={`rounded-full px-2.5 py-0.5 ${tone.bg}`}>
+                      <Text className={`text-[11px] font-bold ${tone.text}`}>{tone.label}</Text>
+                    </View>
+                    <Text className={`mt-1 text-[11px] font-semibold ${C.muted}`}>{nextActionHint(l)}</Text>
+                  </View>
+
+                  <Feather name="chevron-right" size={16} color="#C3C0D0" />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Import/Export Tools Modal */}
+      <Modal visible={toolsOpen} transparent animationType="slide" onRequestClose={() => setToolsOpen(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <View className="rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-4 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Import or export leads</Text>
+              <Pressable onPress={() => setToolsOpen(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            <View className="mb-3">
+              <LeadImportModal
+                onImported={() => {
+                  setToolsOpen(false);
+                  void load(true);
+                }}
+              />
+            </View>
+            <LeadExportModal defaultFilters={{}} />
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
