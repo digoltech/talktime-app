@@ -18,7 +18,10 @@ const RANGES = [
 const dayIso = (ago: number) => {
   const d = new Date();
   d.setDate(d.getDate() - ago);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 };
 
 const asArray = (raw: any, keys: string[]): any[] => {
@@ -221,8 +224,14 @@ export default function ReportsScreen() {
                 {bars.map((b, i) => (
                   <View key={`${b.label}-${i}`} className="items-center">
                     <View
-                      className={`w-6 rounded-full ${i === bars.length - 1 ? 'bg-[#5B4BFF]' : 'bg-[#E5E3EE] dark:bg-gray-800'}`}
-                      style={{ height: Math.max(22, Math.round((b.total / maxBar) * 86)) }}
+                      className={`w-6 rounded-full ${
+                        b.total > 0 && i === bars.length - 1
+                          ? 'bg-[#5B4BFF]'
+                          : b.total > 0
+                            ? 'bg-[#9E94FF]'
+                            : 'bg-[#E5E3EE] dark:bg-gray-800'
+                      }`}
+                      style={{ height: b.total > 0 ? Math.max(18, Math.round((b.total / maxBar) * 86)) : 8 }}
                     />
                     <Text className={`mt-2 text-[11px] font-semibold ${M.muted}`}>{b.label}</Text>
                   </View>

@@ -29,7 +29,10 @@ const asList = (raw: any, keys: string[]): any[] => {
   return [];
 };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export function StoresListScreen({ initialTab = 'open' }: Props) {
   const router = useRouter();
