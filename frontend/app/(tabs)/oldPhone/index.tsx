@@ -33,7 +33,22 @@ export default function OldPhonesIndex() {
           const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
           const res = await oldPhoneService.list<any>({ limit: 100, page: 1, storeId: store }, { accessToken });
           if (!active) return;
-          const list = res.data?.oldPhones ?? res.data?.data ?? [];
+          const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
+          const list = await Promise.all(
+            rawList.map(async p => {
+              if (
+                String(p.purchaseStatus || '').toUpperCase() !== 'PENDING' ||
+                p.pricingMin !== undefined ||
+                p.pricingMax !== undefined
+              ) {
+                return p;
+              }
+              const detail = await oldPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
+              const full = detail?.data?.oldPhone ?? detail?.data?.data ?? detail?.data;
+              return full ? { ...p, ...full } : p;
+            }),
+          );
+          if (!active) return;
           setItems(Array.isArray(list) ? list : []);
         } catch (error) {
           if (active) {
@@ -169,8 +184,23 @@ export default function OldPhonesIndex() {
           })}
         </View>
 
+        {/* Top 2 KPI cards */}
+        <View className="mb-4 flex-row justify-between">
+          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Bought this month</Text>
+            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{monthStats.monthCount}</Text>
+            <Text className="mt-0.5 text-[12px] font-bold text-[#15803D]">
+              {OP.formatLakhs(monthStats.monthTotal)} paid
+            </Text>
+          </View>
+          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Avg. buy price</Text>
+            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{OP.rupees(monthStats.avg)}</Text>
+          </View>
+        </View>
+
         {/* List card */}
-        <View style={OP.soft} className="mb-4 overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
+        <View style={OP.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
           {loading ? (
             <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
           ) : filtered.length === 0 ? (
@@ -215,21 +245,6 @@ export default function OldPhonesIndex() {
               );
             })
           )}
-        </View>
-
-        {/* Bottom 2 KPI cards */}
-        <View className="flex-row justify-between">
-          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
-            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Bought this month</Text>
-            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{monthStats.monthCount}</Text>
-            <Text className="mt-0.5 text-[12px] font-bold text-[#15803D]">
-              {OP.formatLakhs(monthStats.monthTotal)} paid
-            </Text>
-          </View>
-          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
-            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Avg. buy price</Text>
-            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{OP.rupees(monthStats.avg)}</Text>
-          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

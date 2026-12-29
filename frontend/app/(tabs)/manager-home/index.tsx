@@ -13,7 +13,17 @@ export default function ManagerHome() {
         approvals: get('/discountRequests', { limit: 3, status: 'PENDING' }),
         late: get('/followUps/overdue'),
         low: get('/newPhones/low-stock'),
-        oldApprovals: get('/oldPhones', { limit: 5, page: 1, purchaseStatus: 'PENDING' }),
+        oldApprovals: get('/oldPhones', { limit: 10, page: 1, purchaseStatus: 'PENDING' }).then(async res => {
+          const rows: any[] = res?.oldPhones ?? [];
+          const fullRows = await Promise.all(
+            rows.map(p =>
+              get(`/oldPhones/${p.id}`)
+                .then(d => d?.oldPhone ?? p)
+                .catch(() => p),
+            ),
+          );
+          return { ...res, oldPhones: fullRows };
+        }),
         sales: Kit.getAll(get, '/sales', 'sales', { endDate: Kit.iso(new Date()), startDate: Kit.iso(Kit.daysAgo(6)) }),
       }),
       [],
