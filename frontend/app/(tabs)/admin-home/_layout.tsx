@@ -28,10 +28,10 @@ export default function HomeLayout() {
     >
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Admin Home' }} />
       <Stack.Screen name="Dashboard" options={{ title: 'Dashboard' }} />
-      <Stack.Screen name="Analytics" options={{ title: 'Analytics' }} />
+      <Stack.Screen name="Analytics" options={{ headerShown: false, title: 'Reports' }} />
       <Stack.Screen name="NewPhoneInventory" options={{ title: 'New Phone Inventory' }} />
       <Stack.Screen name="OldPhoneInventory" options={{ title: 'Old Phone Inventory' }} />
-      <Stack.Screen name="Tasks" options={{ title: 'Tasks' }} />
+      <Stack.Screen name="Tasks" options={{ headerShown: false, title: 'Tasks' }} />
       <Stack.Screen name="discountRequest" options={{ headerShown: false }} />
     </Stack>
   );
