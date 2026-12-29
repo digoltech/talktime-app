@@ -16,6 +16,8 @@ export type MessageTemplate = {
   storeId?: number | null;
   bodyContent?: string;
   footerContent?: string | null;
+  buttons?: { phone?: string; text: string; type: string; url?: string }[] | null;
+  sampleValues?: Record<string, string> | null;
   variables?: string[];
   mediaUrl?: string | null;
   mediaType?: 'image' | 'video' | 'document' | string | null;

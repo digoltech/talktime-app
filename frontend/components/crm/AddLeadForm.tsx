@@ -1,582 +1,399 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { View, Text, TextInput, Pressable, Modal, FlatList } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { LeadSource, PreferredPaymentMethod, PurchaseTimeline } from '@/types/crm/lead.types';
+import type { LeadSource, PurchaseTimeline } from '@/types/crm/lead.types';
 
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
 import salesService from '@/services/sales.service';
 import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import customersService from '@/services/crm/customers.service';
-import { LEAD_SOURCE_OPTIONS } from '@/constants/crm/leadSources';
-import { CustomerSelector } from '@/components/sale/CustomerSelector';
-import { AddCustomerModal } from '@/components/sale/AddCustomerModal';
-import { PickerField, PickerModal } from '@/components/ui/PickerModal';
-import { EmployeeSelector } from '@/components/common/EmployeeSelector';
+import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
-const preferredPaymentItems: { label: string; value: PreferredPaymentMethod }[] = [
-  { label: 'Credit Card', value: 'CREDIT_CARD' },
-  { label: 'Debit Card', value: 'DEBIT_CARD' },
-  { label: 'UPI', value: 'UPI' },
-  { label: 'Cash', value: 'CASH' },
-  { label: 'Net Banking', value: 'NET_BANKING' },
-  { label: 'EMI', value: 'EMI' },
-  { label: 'Other', value: 'OTHER' },
+const BUDGET_BUCKETS = [
+  { label: 'Under 15K', max: 15000, min: 0 },
+  { label: '15–30K', max: 30000, min: 15000 },
+  { label: '30–50K', max: 50000, min: 30000 },
+  { label: '50K+', max: 200000, min: 50000 },
+] as const;
+
+const BUY_WHEN: { label: string; value: PurchaseTimeline }[] = [
+  { label: 'Today', value: 'IMMEDIATE' },
+  { label: 'This week', value: 'WITHIN_7_DAYS' },
+  { label: 'This month', value: 'WITHIN_30_DAYS' },
+  { label: 'Just looking', value: 'EXPLORING' },
 ];
 
-const leadSourceItems: { label: string; value: LeadSource }[] = LEAD_SOURCE_OPTIONS;
-
-const purchaseTimelineItems: { label: string; value: PurchaseTimeline }[] = [
-  { label: 'Immediate', value: 'IMMEDIATE' },
-  { label: 'Within 7 Days', value: 'WITHIN_7_DAYS' },
-  { label: 'Within 30 Days', value: 'WITHIN_30_DAYS' },
-  { label: 'Within 90 Days', value: 'WITHIN_90_DAYS' },
-  { label: 'Exploring', value: 'EXPLORING' },
-  { label: 'Unknown', value: 'UNKNOWN' },
+const SOURCES: { label: string; value: LeadSource }[] = [
+  { label: 'Walk-in', value: 'WALK_IN_ENTRY' },
+  { label: 'WhatsApp', value: 'WHATSAPP_MESSAGE' },
+  { label: 'Instagram', value: 'INSTAGRAM_DM' },
+  { label: 'Phone call', value: 'PHONE_CALL' },
+  { label: 'Friend', value: 'REFERRAL' },
+  { label: 'Website', value: 'WEBSITE_FORM' },
 ];
 
-type NewPhoneOption = {
-  id: number;
-  brand: string;
-  model: string;
-  baseColor?: string;
+const CALLBACK_OPTIONS = [
+  { hoursFromToday: 18, label: 'Today, 6 PM', offsetDays: 0 },
+  { hoursFromToday: 11, label: 'Tomorrow, 11 AM', offsetDays: 1 },
+  { hoursFromToday: 11, label: 'In 3 days', offsetDays: 3 },
+  { hoursFromToday: 11, label: 'Next week', offsetDays: 7 },
+] as const;
+
+const toIsoForOffset = (offsetDays: number, hour: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
 };
 
-type Props = {
-  onSuccessNavigate: () => void;
-};
-
-type FormErrors = {
-  contact?: string;
-  leadSource?: string;
-  nextFollowUp?: string;
-};
-
-export function AddLeadForm({ onSuccessNavigate }: Props) {
+export function AddLeadForm({ onSuccessNavigate }: { onSuccessNavigate: () => void }) {
+  const router = useRouter();
   const { accessToken } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
 
-  const [customerId, setCustomerId] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerCity, setCustomerCity] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
-  const [leadSource, setLeadSource] = useState<LeadSource | ''>('WALK_IN_ENTRY');
-  const [assignedEmployeeId, setAssignedEmployeeId] = useState<string>();
-  const [assignedEmployeeName, setAssignedEmployeeName] = useState('');
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [color, setColor] = useState('');
-  const [nextFollowUp, setNextFollowUp] = useState('');
-  const [preferredPaymentMethod, setPreferredPaymentMethod] = useState<PreferredPaymentMethod | ''>('');
-  const [preferredPaymentBank, setPreferredPaymentBank] = useState('');
-  const [budgetMin, setBudgetMin] = useState('');
-  const [budgetMax, setBudgetMax] = useState('');
-  const [budgetNotes, setBudgetNotes] = useState('');
-  const [purchaseTimeline, setPurchaseTimeline] = useState<PurchaseTimeline | ''>('');
-  const [qualificationNotes, setQualificationNotes] = useState('');
-  const [isDecisionMaker, setIsDecisionMaker] = useState<boolean | null>(null);
+  const [focused, setFocused] = useState<string | null>('phone');
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  const [wantText, setWantText] = useState('');
+  const [budgetIdx, setBudgetIdx] = useState<number>(2);
+  const [timeline, setTimeline] = useState<PurchaseTimeline>('WITHIN_7_DAYS');
+  const [source, setSource] = useState<LeadSource>('WALK_IN_ENTRY');
+  const [callbackLabel, setCallbackLabel] = useState('Tomorrow, 11 AM');
+  const [callbackIso, setCallbackIso] = useState(() => toIsoForOffset(1, 11));
   const [saving, setSaving] = useState(false);
-  const [customerModalVisible, setCustomerModalVisible] = useState(false);
-  const [paymentPickerVisible, setPaymentPickerVisible] = useState(false);
-  const [sourcePickerVisible, setSourcePickerVisible] = useState(false);
-  const [timelinePickerVisible, setTimelinePickerVisible] = useState(false);
-  const [phoneModalVisible, setPhoneModalVisible] = useState(false);
+
+  const [phoneModal, setPhoneModal] = useState(false);
+  const [phones, setPhones] = useState<{ brand: string; id: number; model: string }[]>([]);
   const [phoneSearch, setPhoneSearch] = useState('');
-  const [phonesLoading, setPhonesLoading] = useState(false);
-  const [phones, setPhones] = useState<NewPhoneOption[]>([]);
-  const [selectedPhone, setSelectedPhone] = useState<NewPhoneOption | null>(null);
-  const [errors, setErrors] = useState<FormErrors>({});
+  const [callbackModal, setCallbackModal] = useState(false);
 
-  const selectedPaymentLabel = useMemo(
-    () => preferredPaymentItems.find(item => item.value === preferredPaymentMethod)?.label,
-    [preferredPaymentMethod],
-  );
-  const selectedLeadSourceLabel = useMemo(
-    () => leadSourceItems.find(item => item.value === leadSource)?.label,
-    [leadSource],
-  );
-  const selectedTimelineLabel = useMemo(
-    () => purchaseTimelineItems.find(item => item.value === purchaseTimeline)?.label,
-    [purchaseTimeline],
-  );
-
-  const needsBankName = ['CREDIT_CARD', 'DEBIT_CARD', 'NET_BANKING'].includes(preferredPaymentMethod);
-
-  const loadCustomerDetails = async (id: string) => {
-    if (!accessToken || !id) return;
+  const lookupCustomer = async (rawPhone: string) => {
+    const clean = rawPhone.replace(/\D/g, '');
+    if (!accessToken || clean.length !== 10) return;
     try {
-      const response = await customersService.getById<any>(id, { accessToken });
-      const customer = response?.data?.data || response?.data?.customer;
-      setCustomerName(customer?.name || '');
-      setCustomerPhone(customer?.phoneNumber || '');
-      setCustomerEmail(customer?.email || '');
-      setCustomerCity(customer?.city || '');
-      setCustomerAddress(customer?.address || '');
-      if (customer?.preferredPaymentMethod) {
-        setPreferredPaymentMethod(customer.preferredPaymentMethod);
+      const res = await customersService.list<any>({ limit: 5, page: 1, search: clean }, { accessToken });
+      const list = C.asList(res.data, ['customers', 'items']);
+      const exact = list.find((c: any) => String(c.phoneNumber || '').replace(/\D/g, '') === clean);
+      if (exact) {
+        setCustomerId(Number(exact.id));
+        if (!name.trim() && exact.name) setName(String(exact.name));
+      } else {
+        setCustomerId(null);
       }
-      setPreferredPaymentBank(customer?.preferredPaymentBank || '');
     } catch {
-      setCustomerPhone('');
+      // Ignore lookup failures and allow inline customer creation
     }
   };
 
-  const loadPhoneOptions = async (search: string = '') => {
-    if (!accessToken) return;
-    setPhonesLoading(true);
+  const openDevicePicker = async () => {
+    setPhoneModal(true);
+    if (!accessToken || phones.length) return;
     try {
-      const response = await salesService.get<any>(
-        '/newPhones',
-        { params: { limit: 50, page: 1, search } },
-        { accessToken },
-      );
-      const list = response?.data?.newPhones || response?.data?.data?.newPhones || response?.data?.data || [];
-      setPhones(
-        Array.isArray(list)
-          ? list.map((p: any) => ({
-              baseColor: p.baseColor,
-              brand: p.brand,
-              id: p.id,
-              model: p.model,
-            }))
-          : [],
-      );
+      const res = await salesService.get<any>('/newPhones', { params: { limit: 60, page: 1 } }, { accessToken });
+      setPhones(C.asList(res.data, ['newPhones', 'phones', 'items']));
     } catch {
       setPhones([]);
-      notifyError('Failed to load mobiles', { title: 'Error' });
-    } finally {
-      setPhonesLoading(false);
     }
   };
 
-  const onSelectCustomer = (id: string) => {
-    setCustomerId(id);
-    if (errors.contact) setErrors(prev => ({ ...prev, contact: undefined }));
-    loadCustomerDetails(id);
-  };
-
-  const clearSelectedCustomer = () => {
-    setCustomerId('');
-  };
-
-  const validate = () => {
-    const next: FormErrors = {};
-    if (!customerId.trim() && !(customerName.trim() && customerPhone.trim())) {
-      next.contact = 'Select an existing customer or enter name and phone';
-    }
-    if (!leadSource) {
-      next.leadSource = 'Lead source is required';
-    }
-    if (nextFollowUp && Number.isNaN(new Date(nextFollowUp).getTime())) {
-      next.nextFollowUp = 'Use ISO datetime format';
-    }
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
-
-  const onSubmit = async () => {
+  const handleSave = async () => {
     if (!accessToken) return;
-    if (!validate()) {
-      notifyError('Please fix highlighted fields', { title: 'Validation error' });
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      notifyError('Enter a valid 10-digit mobile number.', { title: 'Invalid mobile' });
+      return;
+    }
+    if (!customerId && !name.trim()) {
+      notifyError('Enter customer name.', { title: 'Missing name' });
       return;
     }
 
-    setSaving(true);
+    const parts = wantText.trim().split(/\s+/);
+    const brand = parts[0] || undefined;
+    const model = wantText.trim() || undefined;
+    const bucket = BUDGET_BUCKETS[budgetIdx];
+
     try {
+      setSaving(true);
       await leadsService.add(
         {
-          ...(customerId.trim()
-            ? { customerId: Number(customerId) }
+          brand,
+          budgetMax: bucket.max,
+          budgetMin: bucket.min,
+          budgetNotes: bucket.label,
+          ...(customerId
+            ? { customerId }
             : {
                 customer: {
-                  name: customerName.trim(),
-                  phoneNumber: customerPhone.trim(),
-                  ...(customerEmail.trim() ? { email: customerEmail.trim() } : {}),
-                  ...(customerCity.trim() ? { city: customerCity.trim() } : {}),
-                  ...(customerAddress.trim() ? { address: customerAddress.trim() } : {}),
+                  name: name.trim(),
+                  phoneNumber: cleanPhone,
                 },
               }),
-          brand: brand || selectedPhone?.brand || undefined,
-          budgetMax: budgetMax ? Number(budgetMax) : undefined,
-          budgetMin: budgetMin ? Number(budgetMin) : undefined,
-          budgetNotes: budgetNotes || undefined,
-          color: color || selectedPhone?.baseColor || undefined,
-          inventoryId: selectedPhone?.id,
-          inventoryType: selectedPhone ? 'NEW_PHONE' : undefined,
-          isDecisionMaker: typeof isDecisionMaker === 'boolean' ? isDecisionMaker : undefined,
-          leadSource: leadSource || 'WALK_IN_ENTRY',
-          model: model || selectedPhone?.model || undefined,
-          nextFollowUp: nextFollowUp || undefined,
-          ownerId: assignedEmployeeId ? Number(assignedEmployeeId) : undefined,
-          preferredPaymentBank: preferredPaymentBank || undefined,
-          preferredPaymentMethod: preferredPaymentMethod || undefined,
-          purchaseTimeline: purchaseTimeline || undefined,
-          qualificationNotes: qualificationNotes || undefined,
+          leadSource: source,
+          model,
+          nextFollowUp: callbackIso || undefined,
+          purchaseTimeline: timeline,
         },
         { accessToken },
       );
-      notifySuccess('Lead created');
+      notifySuccess('Lead saved');
       onSuccessNavigate();
     } catch (error) {
-      notifyError(error, { title: 'Failed to create lead' });
+      notifyError(error, { fallbackMessage: 'Failed to create lead.' });
     } finally {
       setSaving(false);
     }
   };
 
+  const inputStyle = (k: string) =>
+    `h-14 flex-row items-center rounded-[18px] bg-white px-4 dark:bg-gray-900 border-2 ${
+      focused === k ? 'border-[#5B4BFF]' : 'border-transparent'
+    }`;
+
   return (
-    <View>
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 my-4">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Lead Intake</Text>
-        <Text className="text-xs text-gray-500 dark:text-gray-400">
-          Create a lead from a new contact or attach it to an existing customer. Lead source, owner, and qualification
-          details are tracked here.
-        </Text>
-      </View>
-
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Contact</Text>
-
-        <CustomerSelector selectedCustomerId={customerId} onSelect={onSelectCustomer} isDark={isDark} />
-        {!!customerId && (
-          <Pressable className="mt-2" onPress={clearSelectedCustomer}>
-            <Text className="text-xs text-violet-600 dark:text-violet-400">Use manual contact fields instead</Text>
-          </Pressable>
-        )}
-        {!!errors.contact && <Text className="text-xs text-rose-500 mt-2">{errors.contact}</Text>}
-
-        <Button
-          title="Add New Customer"
-          variant="secondary"
-          size="small"
-          onPress={() => setCustomerModalVisible(true)}
-          icon="plus"
-          style={{ marginTop: 12 }}
-        />
-
-        <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mt-4 mb-2">
-          Manual Contact Details
-        </Text>
-        <TextInput
-          value={customerName}
-          onChangeText={setCustomerName}
-          placeholder="Contact name"
-          placeholderTextColor="#9CA3AF"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-        />
-        <TextInput
-          value={customerPhone}
-          onChangeText={setCustomerPhone}
-          placeholder="Phone number"
-          placeholderTextColor="#9CA3AF"
-          keyboardType="phone-pad"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-        />
-        <TextInput
-          value={customerEmail}
-          onChangeText={setCustomerEmail}
-          placeholder="Email (optional)"
-          placeholderTextColor="#9CA3AF"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-        />
-        <TextInput
-          value={customerCity}
-          onChangeText={setCustomerCity}
-          placeholder="City (optional)"
-          placeholderTextColor="#9CA3AF"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-        />
-        <TextInput
-          value={customerAddress}
-          onChangeText={setCustomerAddress}
-          placeholder="Address (optional)"
-          placeholderTextColor="#9CA3AF"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700"
-        />
-      </View>
-
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Pipeline Setup</Text>
-
-        <PickerField
-          label="Lead Source"
-          value={selectedLeadSourceLabel}
-          onOpen={() => setSourcePickerVisible(true)}
-          placeholder="Select lead source"
-        />
-        {!!errors.leadSource && <Text className="text-xs text-rose-500 mt-1 mb-2">{errors.leadSource}</Text>}
-
-        <View className="mt-3">
-          <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Owner</Text>
-          <EmployeeSelector
-            selectedEmployee={assignedEmployeeId}
-            onSelectEmployee={(employeeId, employeeName) => {
-              setAssignedEmployeeId(employeeId);
-              setAssignedEmployeeName(employeeName || '');
-            }}
-          />
-          {!!assignedEmployeeName && (
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">Assigned to {assignedEmployeeName}</Text>
-          )}
-        </View>
-
-        <View className="mt-4">
-          <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Decision Maker?</Text>
-          <View className="flex-row">
-            <Button
-              title="Yes"
-              variant={isDecisionMaker === true ? 'primary' : 'outline'}
-              size="extra-small"
-              onPress={() => setIsDecisionMaker(true)}
-              style={{ marginRight: 8 }}
-            />
-            <Button
-              title="No"
-              variant={isDecisionMaker === false ? 'primary' : 'outline'}
-              size="extra-small"
-              onPress={() => setIsDecisionMaker(false)}
-              style={{ marginRight: 8 }}
-            />
-            <Button
-              title="Unknown"
-              variant={isDecisionMaker === null ? 'secondary' : 'outline'}
-              size="extra-small"
-              onPress={() => setIsDecisionMaker(null)}
-            />
-          </View>
-        </View>
-      </View>
-
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Qualification</Text>
-        <View className="flex-row">
-          <TextInput
-            value={budgetMin}
-            onChangeText={setBudgetMin}
-            placeholder="Budget Min"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="numeric"
-            className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mr-2 border border-gray-200 dark:border-gray-700"
-          />
-          <TextInput
-            value={budgetMax}
-            onChangeText={setBudgetMax}
-            placeholder="Budget Max"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="numeric"
-            className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700"
-          />
-        </View>
-        <TextInput
-          value={budgetNotes}
-          onChangeText={setBudgetNotes}
-          placeholder="Budget notes (optional)"
-          placeholderTextColor="#9CA3AF"
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
-        />
-        <View className="mt-3">
-          <PickerField
-            label="Purchase Timeline"
-            value={selectedTimelineLabel}
-            onOpen={() => setTimelinePickerVisible(true)}
-            placeholder="Select timeline"
-          />
-        </View>
-        <TextInput
-          value={qualificationNotes}
-          onChangeText={setQualificationNotes}
-          placeholder="Qualification notes"
-          placeholderTextColor="#9CA3AF"
-          multiline
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700 min-h-[96px]"
-        />
-      </View>
-
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Interested Product</Text>
-        <Pressable
-          onPress={() => {
-            setPhoneModalVisible(true);
-            loadPhoneOptions(phoneSearch);
-          }}
-          className="bg-gray-100 dark:bg-gray-800 rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700"
-        >
-          <Text className={selectedPhone ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}>
-            {selectedPhone
-              ? `${selectedPhone.brand} ${selectedPhone.model}${selectedPhone.baseColor ? ` • ${selectedPhone.baseColor}` : ''}`
-              : 'Select mobile customer is interested in'}
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Top Bar */}
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>New lead</Text>
+        <Pressable disabled={saving} onPress={() => void handleSave()} hitSlop={10}>
+          <Text className={`text-[16px] font-extrabold ${saving ? 'text-[#A59DFF]' : 'text-[#5B4BFF]'}`}>
+            {saving ? 'Saving…' : 'Save'}
           </Text>
         </Pressable>
-
-        {!!selectedPhone && (
-          <Pressable
-            className="mt-2"
-            onPress={() => {
-              setSelectedPhone(null);
-              setBrand('');
-              setModel('');
-              setColor('');
-            }}
-          >
-            <Text className="text-xs text-violet-600 dark:text-violet-400">Clear mobile selection</Text>
-          </Pressable>
-        )}
-
-        <TextInput
-          placeholder="Brand"
-          value={brand}
-          onChangeText={setBrand}
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-4 mb-3 border border-gray-200 dark:border-gray-700"
-          placeholderTextColor="#9CA3AF"
-        />
-        <TextInput
-          placeholder="Model"
-          value={model}
-          onChangeText={setModel}
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-          placeholderTextColor="#9CA3AF"
-        />
-        <TextInput
-          placeholder="Color"
-          value={color}
-          onChangeText={setColor}
-          className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border border-gray-200 dark:border-gray-700"
-          placeholderTextColor="#9CA3AF"
-        />
       </View>
 
-      <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-5">
-        <Text className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Follow-up & Preferences</Text>
-        <TextInput
-          placeholder="Next follow-up (ISO datetime)"
-          value={nextFollowUp}
-          onChangeText={text => {
-            setNextFollowUp(text);
-            if (errors.nextFollowUp) setErrors(prev => ({ ...prev, nextFollowUp: undefined }));
-          }}
-          className={`bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 border ${errors.nextFollowUp ? 'border-rose-500' : 'border-gray-200 dark:border-gray-700'}`}
-          placeholderTextColor="#9CA3AF"
-        />
-        {!!errors.nextFollowUp && <Text className="text-xs text-rose-500 mt-1">{errors.nextFollowUp}</Text>}
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 44, paddingTop: 6 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Mobile number</Text>
+        <View style={C.soft} className={`mb-4 ${inputStyle('phone')}`}>
+          <TextInput
+            value={phone}
+            onChangeText={v => {
+              setPhone(v);
+              const digits = v.replace(/\D/g, '');
+              if (digits.length === 10) void lookupCustomer(digits);
+            }}
+            onFocus={() => setFocused('phone')}
+            onBlur={() => setFocused(null)}
+            keyboardType="phone-pad"
+            placeholder="99251 18118"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`mr-2 flex-1 text-[15px] font-semibold ${C.ink}`}
+          />
+          <Feather name="phone" size={18} color="#5B4BFF" />
+        </View>
 
-        <View className="mt-3">
-          <PickerField
-            label="Preferred Payment Method (Optional)"
-            value={selectedPaymentLabel}
-            onOpen={() => setPaymentPickerVisible(true)}
-            placeholder="Select preferred payment"
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Name</Text>
+        <View style={C.soft} className={`mb-4 ${inputStyle('name')}`}>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onFocus={() => setFocused('name')}
+            onBlur={() => setFocused(null)}
+            placeholder="Priya Patel"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`flex-1 text-[15px] font-semibold ${C.ink}`}
           />
         </View>
-        {needsBankName && (
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>What do they want?</Text>
+        <View style={C.soft} className={`mb-4 ${inputStyle('want')}`}>
           <TextInput
-            value={preferredPaymentBank}
-            onChangeText={setPreferredPaymentBank}
-            placeholder="Preferred bank"
-            placeholderTextColor="#9CA3AF"
-            className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mt-3 border border-gray-200 dark:border-gray-700"
+            value={wantText}
+            onChangeText={setWantText}
+            onFocus={() => setFocused('want')}
+            onBlur={() => setFocused(null)}
+            placeholder="Vivo V30"
+            placeholderTextColor="#9A96AE"
+            style={{ minWidth: 0 }}
+            className={`mr-2 flex-1 text-[15px] font-semibold ${C.ink}`}
           />
-        )}
-      </View>
+          <Pressable onPress={() => void openDevicePicker()} hitSlop={8}>
+            <Feather name="search" size={18} color="#5B4BFF" />
+          </Pressable>
+        </View>
 
-      <Button
-        title={saving ? 'Saving...' : 'Create Lead'}
-        variant="primary"
-        onPress={onSubmit}
-        loading={saving}
-        disabled={saving}
-      />
-
-      <PickerModal
-        title="Preferred Payment Method"
-        visible={paymentPickerVisible}
-        onClose={() => setPaymentPickerVisible(false)}
-        onSelect={value => setPreferredPaymentMethod(value as PreferredPaymentMethod)}
-        items={preferredPaymentItems}
-      />
-      <PickerModal
-        title="Lead Source"
-        visible={sourcePickerVisible}
-        onClose={() => setSourcePickerVisible(false)}
-        onSelect={value => setLeadSource(value as LeadSource)}
-        items={leadSourceItems}
-      />
-      <PickerModal
-        title="Purchase Timeline"
-        visible={timelinePickerVisible}
-        onClose={() => setTimelinePickerVisible(false)}
-        onSelect={value => setPurchaseTimeline(value as PurchaseTimeline)}
-        items={purchaseTimelineItems}
-      />
-
-      <Modal visible={phoneModalVisible} animationType="slide" onRequestClose={() => setPhoneModalVisible(false)}>
-        <View className="flex-1 bg-white dark:bg-gray-900 p-4">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-lg font-semibold text-gray-900 dark:text-white">Select Interested Mobile</Text>
-            <Pressable onPress={() => setPhoneModalVisible(false)}>
-              <Text className="text-violet-600 dark:text-violet-400">Close</Text>
-            </Pressable>
-          </View>
-
-          <TextInput
-            placeholder="Search brand/model"
-            value={phoneSearch}
-            onChangeText={text => {
-              setPhoneSearch(text);
-              loadPhoneOptions(text);
-            }}
-            placeholderTextColor="#9CA3AF"
-            className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg px-4 py-3 mb-3 border border-gray-200 dark:border-gray-700"
-          />
-
-          <FlatList
-            data={phones}
-            keyExtractor={item => String(item.id)}
-            refreshing={phonesLoading}
-            onRefresh={() => loadPhoneOptions(phoneSearch)}
-            renderItem={({ item }) => (
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Budget</Text>
+        <View className="mb-4 flex-row justify-between">
+          {BUDGET_BUCKETS.map((b, idx) => {
+            const active = budgetIdx === idx;
+            return (
               <Pressable
-                onPress={() => {
-                  setSelectedPhone(item);
-                  setBrand(item.brand || '');
-                  setModel(item.model || '');
-                  setColor(item.baseColor || '');
-                  setPhoneModalVisible(false);
-                }}
-                className="px-4 py-3 mb-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
+                key={b.label}
+                onPress={() => setBudgetIdx(idx)}
+                style={active ? undefined : C.soft}
+                className={`h-14 w-[23.5%] items-center justify-center rounded-[18px] bg-white px-1 dark:bg-gray-900 ${
+                  active ? 'border-2 border-[#5B4BFF]' : ''
+                }`}
               >
-                <Text className="text-sm font-semibold text-gray-900 dark:text-white">
-                  {item.brand} {item.model}
+                <Text numberOfLines={1} className={`text-[12px] font-extrabold ${C.ink}`}>
+                  {b.label}
                 </Text>
-                {!!item.baseColor && (
-                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">{item.baseColor}</Text>
+                {active && (
+                  <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#5B4BFF]">
+                    <Feather name="check" size={11} color="#FFFFFF" />
+                  </View>
                 )}
               </Pressable>
-            )}
-            ListEmptyComponent={
-              <Text className="text-center text-gray-500 dark:text-gray-400 mt-8">
-                {phonesLoading ? 'Loading mobiles...' : 'No mobiles found'}
-              </Text>
-            }
-          />
+            );
+          })}
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>When buying?</Text>
+        <View className="mb-4 flex-row justify-between">
+          {BUY_WHEN.map(item => {
+            const active = timeline === item.value;
+            return (
+              <Pressable
+                key={item.value}
+                onPress={() => setTimeline(item.value)}
+                style={active ? undefined : C.soft}
+                className={`h-14 w-[23.5%] items-center justify-center rounded-[18px] bg-white px-1 dark:bg-gray-900 ${
+                  active ? 'border-2 border-[#5B4BFF]' : ''
+                }`}
+              >
+                <Text numberOfLines={2} className={`text-center text-[12px] font-extrabold ${C.ink}`}>
+                  {item.label}
+                </Text>
+                {active && (
+                  <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#5B4BFF]">
+                    <Feather name="check" size={11} color="#FFFFFF" />
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Came from</Text>
+        <View className="mb-4 flex-row flex-wrap">
+          {SOURCES.map(src => {
+            const active = source === src.value;
+            return (
+              <Pressable
+                key={src.value}
+                onPress={() => setSource(src.value)}
+                style={active ? undefined : C.soft}
+                className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>{src.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Call back on</Text>
+        <Pressable
+          onPress={() => setCallbackModal(true)}
+          style={C.soft}
+          className="h-14 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+        >
+          <Text className={`text-[15px] font-semibold ${C.ink}`}>{callbackLabel}</Text>
+          <Feather name="calendar" size={18} color="#5B4BFF" />
+        </Pressable>
+      </ScrollView>
+
+      {/* Phone Stock Picker */}
+      <Modal visible={phoneModal} transparent animationType="slide" onRequestClose={() => setPhoneModal(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <View className="max-h-[70%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Pick phone model</Text>
+              <Pressable onPress={() => setPhoneModal(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={phoneSearch}
+              onChangeText={setPhoneSearch}
+              placeholder="Filter models..."
+              placeholderTextColor="#9A96AE"
+              style={{ minWidth: 0 }}
+              className={`mb-3 h-11 rounded-2xl bg-[#F6F5FA] px-4 text-[14px] dark:bg-gray-800 ${C.ink}`}
+            />
+            <FlatList
+              data={phones.filter(p =>
+                `${p.brand} ${p.model}`.toLowerCase().includes(phoneSearch.trim().toLowerCase()),
+              )}
+              keyExtractor={item => String(item.id)}
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => {
+                    setWantText(`${item.brand} ${item.model}`.trim());
+                    setPhoneModal(false);
+                  }}
+                  className="mb-2 rounded-2xl bg-[#F6F5FA] px-4 py-3 dark:bg-gray-800"
+                >
+                  <Text className={`text-[14px] font-bold ${C.ink}`}>
+                    {item.brand} {item.model}
+                  </Text>
+                </Pressable>
+              )}
+            />
+          </View>
         </View>
       </Modal>
 
-      <AddCustomerModal
-        visible={customerModalVisible}
-        onClose={() => setCustomerModalVisible(false)}
-        onCustomerAdded={id => {
-          onSelectCustomer(id);
-          setCustomerModalVisible(false);
-        }}
-        isDark={isDark}
-      />
-    </View>
+      {/* Callback Date Modal */}
+      <Modal visible={callbackModal} transparent animationType="slide" onRequestClose={() => setCallbackModal(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <View className="rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Call back on</Text>
+              <Pressable onPress={() => setCallbackModal(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            {CALLBACK_OPTIONS.map(opt => (
+              <Pressable
+                key={opt.label}
+                onPress={() => {
+                  setCallbackLabel(opt.label);
+                  setCallbackIso(toIsoForOffset(opt.offsetDays, opt.hoursFromToday));
+                  setCallbackModal(false);
+                }}
+                className="mb-2 rounded-2xl bg-[#F6F5FA] px-4 py-3.5 dark:bg-gray-800"
+              >
+                <Text className={`text-[15px] font-bold ${C.ink}`}>{opt.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() => {
+                setCallbackLabel('No reminder');
+                setCallbackIso('');
+                setCallbackModal(false);
+              }}
+              className="rounded-2xl bg-[#FDECEC] px-4 py-3.5"
+            >
+              <Text className="text-[15px] font-bold text-[#D93025]">Skip reminder</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
+}
+
+export default function LeadAddScreenWrapper() {
+  const router = useRouter();
+  const { baseHref } = useCrmRouteBase();
+  return <AddLeadForm onSuccessNavigate={() => router.replace(`${baseHref}/leads` as any)} />;
 }

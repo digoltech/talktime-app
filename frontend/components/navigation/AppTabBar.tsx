@@ -82,7 +82,21 @@ export function AppTabBar({ badge, role, state }: Props) {
     pathname.startsWith('/settings/audit-logs') ||
     pathname.includes('/oldPhone/AddOldPhone') ||
     pathname.includes('/oldPhone/OldPhoneProfile') ||
-    pathname.includes('/oldPhone/EditOldPhone')
+    pathname.includes('/oldPhone/EditOldPhone') ||
+    pathname.startsWith('/crm/leads') ||
+    pathname.startsWith('/crm/followups') ||
+    pathname.startsWith('/crm/campaigns') ||
+    pathname.startsWith('/crm/templates') ||
+    pathname.startsWith('/crm/activities') ||
+    pathname.startsWith('/crm/dashboard/analysis') ||
+    pathname.startsWith('/crm/dashboard/rules') ||
+    pathname.startsWith('/crm/dashboard/filters') ||
+    pathname.startsWith('/sales/leads') ||
+    pathname.startsWith('/sales/followups') ||
+    pathname.startsWith('/sales/campaigns') ||
+    pathname.startsWith('/sales/templates') ||
+    pathname.startsWith('/sales/activities') ||
+    pathname.startsWith('/sales/analysis')
   ) {
     return null;
   }
@@ -124,15 +138,19 @@ export function AppTabBar({ badge, role, state }: Props) {
           accessibilityLabel="More"
           onPress={() => go('/(tabs)/settings')}
           className={`h-11 flex-row items-center rounded-full ${
-            current === 'settings' || pathname.includes('/Tasks') ? 'shrink px-3 bg-[#5B4BFF]' : 'px-2'
+            current === 'settings' || current === 'crm' || pathname.includes('/Tasks')
+              ? 'shrink px-3 bg-[#5B4BFF]'
+              : 'px-2'
           }`}
         >
           <Feather
             name="more-horizontal"
             size={24}
-            color={current === 'settings' || pathname.includes('/Tasks') ? '#FFFFFF' : inactiveIconColor}
+            color={
+              current === 'settings' || current === 'crm' || pathname.includes('/Tasks') ? '#FFFFFF' : inactiveIconColor
+            }
           />
-          {(current === 'settings' || pathname.includes('/Tasks')) && (
+          {(current === 'settings' || current === 'crm' || pathname.includes('/Tasks')) && (
             <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">
               More
             </Text>

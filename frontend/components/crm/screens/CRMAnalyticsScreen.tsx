@@ -1,386 +1,315 @@
-import { ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
+import leadsService from '@/services/crm/leads.service';
+import { notifyError, notifySuccess } from '@/lib/toast';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 
-type AnalyticsParams = {
-  dateFrom?: string;
-  dateTo?: string;
-  employeeId?: string;
-  leadStage?: string;
-  leadStatus?: string;
-  namespace?: string;
-  paymentPref?: string;
-  source?: string;
-  storeId?: string;
-  target?: string;
-  templateStatus?: string;
-};
+const RANGES = [
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: 90, label: '90 days' },
+] as const;
 
-type CountRow = { count: number; label: string };
-
-function SectionHeader({ title }: { title: string }) {
-  return <Text className="mb-3 mt-2 text-base font-bold text-gray-900 dark:text-white">{title}</Text>;
-}
-
-function StatCard({
-  accent,
-  label,
-  value,
-}: {
-  accent?: 'emerald' | 'indigo' | 'rose' | 'violet';
-  label: string;
-  value: number;
-}) {
-  const styles =
-    accent === 'emerald'
-      ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40'
-      : accent === 'rose'
-        ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900/40'
-        : accent === 'indigo'
-          ? 'bg-indigo-50 border-indigo-200 dark:bg-indigo-950/30 dark:border-indigo-900/40'
-          : 'bg-violet-50 border-violet-200 dark:bg-violet-950/30 dark:border-violet-900/40';
-
-  return (
-    <View className={`mb-3 w-[48%] rounded-2xl border p-4 ${styles}`}>
-      <Text className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</Text>
-      <Text className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">{value}</Text>
-    </View>
-  );
-}
-
-function BarList({ colorClass, emptyText, rows }: { colorClass: string; emptyText: string; rows: CountRow[] }) {
-  const max = Math.max(...rows.map(row => row.count), 1);
-
-  if (!rows.length) {
-    return <Text className="text-xs text-gray-500 dark:text-gray-400">{emptyText}</Text>;
-  }
-
-  return (
-    <View>
-      {rows.map(row => {
-        const pct = Math.max(6, Math.round((row.count / max) * 100));
-        return (
-          <View key={row.label} className="mb-3">
-            <View className="mb-1 flex-row items-center justify-between">
-              <Text className="mr-3 flex-1 text-xs font-semibold text-gray-700 dark:text-gray-300">{row.label}</Text>
-              <Text className="text-xs font-bold text-gray-900 dark:text-white">{row.count}</Text>
-            </View>
-            <View className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-              <View className={`h-2 rounded-full ${colorClass}`} style={{ width: `${pct}%` }} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
+const FUNNEL_ROWS = [
+  { key: 'NEW_LEAD', label: 'New' },
+  { key: 'CONTACTED', label: 'Talked' },
+  { key: 'INTERESTED', label: 'Interested' },
+  { key: 'QUALIFIED', label: 'Ready to buy' },
+  { key: 'PROPOSAL_SENT', label: 'Offer sent' },
+  { key: 'WON', label: 'Won' },
+] as const;
 
 export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }) {
   const router = useRouter();
-  const params = useLocalSearchParams<AnalyticsParams>();
+  const params = useLocalSearchParams<{ storeId?: string }>();
   const { accessToken, role, storeId, userId } = useAuth();
-  const isAdmin = role === 'ADMIN';
-  const isManager = role === 'STORE_MANAGER';
-  const isEmployee = role === 'EMPLOYEE';
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<any>(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
-  const effectiveStoreId = isManager ? storeId || '' : params.storeId || '';
-  const effectiveEmployeeId = isEmployee ? userId || '' : isAdmin ? params.employeeId || '' : '';
-  const resolvedLeadStage = params.leadStage || params.leadStatus || '';
+  const [days, setDays] = useState(30);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [overview, setOverview] = useState<any>(null);
+  const [leads, setLeads] = useState<any[]>([]);
 
-  const query = useMemo(
-    () => ({
-      ...(effectiveStoreId ? { storeId: Number(effectiveStoreId) } : {}),
-      ...(params.dateFrom ? { dateFrom: params.dateFrom } : {}),
-      ...(params.dateTo ? { dateTo: params.dateTo } : {}),
-      ...(effectiveEmployeeId ? { employeeId: Number(effectiveEmployeeId) } : {}),
-      ...(resolvedLeadStage ? { leadStage: resolvedLeadStage } : {}),
-      ...(params.paymentPref ? { paymentPref: params.paymentPref } : {}),
-      ...(params.source ? { source: params.source } : {}),
-      ...(params.templateStatus ? { templateStatus: params.templateStatus } : {}),
-    }),
-    [
-      effectiveStoreId,
-      effectiveEmployeeId,
-      params.dateFrom,
-      params.dateTo,
-      params.paymentPref,
-      params.source,
-      params.templateStatus,
-      resolvedLeadStage,
-    ],
+  const query = useMemo(() => {
+    const now = new Date();
+    const from = new Date();
+    from.setDate(now.getDate() - days);
+    const out: Record<string, unknown> = {
+      dateFrom: from.toISOString(),
+      dateTo: now.toISOString(),
+    };
+    if (role === 'STORE_MANAGER' && storeId) out.storeId = Number(storeId);
+    else if (params.storeId) out.storeId = Number(params.storeId);
+    if (role === 'EMPLOYEE' && userId) out.employeeId = Number(userId);
+    return out;
+  }, [days, params.storeId, role, storeId, userId]);
+
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!accessToken) return;
+      try {
+        if (!quiet) setLoading(true);
+        const [ovRes, ldRes] = await Promise.allSettled([
+          crmIntelligenceService.getOverview<any>(query, { accessToken }),
+          leadsService.list<any>({ limit: 150, page: 1 }, { accessToken }),
+        ]);
+        if (ovRes.status === 'fulfilled') setOverview(ovRes.value.data?.data ?? null);
+        if (ldRes.status === 'fulfilled') setLeads(C.asList(ldRes.value.data, ['leads', 'items']));
+      } catch (error) {
+        notifyError(error, { fallbackMessage: 'Failed to load lead funnel.' });
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [accessToken, query],
   );
 
-  const activeFilters = useMemo(
-    () =>
-      [
-        isManager ? `My Store #${effectiveStoreId}` : effectiveStoreId ? `Store #${effectiveStoreId}` : null,
-        isEmployee ? 'My CRM' : effectiveEmployeeId ? `Employee #${effectiveEmployeeId}` : null,
-        params.dateFrom ? `From: ${params.dateFrom}` : null,
-        params.dateTo ? `To: ${params.dateTo}` : null,
-        params.source ? `Source: ${params.source.replaceAll('_', ' ')}` : null,
-        params.paymentPref ? `Payment: ${params.paymentPref.replaceAll('_', ' ')}` : null,
-        resolvedLeadStage ? `Lead: ${resolvedLeadStage.replaceAll('_', ' ')}` : null,
-        params.templateStatus ? `Template: ${params.templateStatus.replaceAll('_', ' ')}` : null,
-      ].filter(Boolean) as string[],
-    [
-      effectiveStoreId,
-      effectiveEmployeeId,
-      params.dateFrom,
-      params.dateTo,
-      isEmployee,
-      isManager,
-      params.paymentPref,
-      params.source,
-      params.templateStatus,
-      resolvedLeadStage,
-    ],
+  useFocusEffect(
+    useCallback(() => {
+      void load(false);
+    }, [load]),
   );
 
-  const load = useCallback(async () => {
-    if (!accessToken) return;
-    setLoading(true);
-    try {
-      const res = await crmIntelligenceService.getOverview<any>(query, { accessToken });
-      setData(res.data?.data || null);
-      setLastUpdatedAt(new Date());
-    } catch (error) {
-      setData(null);
-      notifyError(error, { title: 'Failed to load CRM analytics' });
-    } finally {
-      setLoading(false);
+  const stageCounts = useMemo(() => {
+    const rows: { count: number; label: string }[] = overview?.stageBreakdown ?? [];
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      map.set(String(r.label || '').toUpperCase(), Number(r.count || 0));
     }
-  }, [accessToken, query]);
+    const newCount = map.get('NEW_LEAD') ?? Number(overview?.funnel?.stageCounts?.PENDING ?? 0);
+    const talkedCount = map.get('CONTACTED') ?? 0;
+    const interestedCount = map.get('INTERESTED') ?? Number(overview?.funnel?.stageCounts?.INTERESTED ?? 0);
+    const qualifiedCount = map.get('QUALIFIED') ?? 0;
+    const proposalCount = map.get('PROPOSAL_SENT') ?? Number(overview?.funnel?.stageCounts?.NEGOTIATION ?? 0);
+    const wonCount = map.get('WON') ?? Number(overview?.overview?.wonLeads ?? overview?.funnel?.stageCounts?.WON ?? 0);
 
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      void load();
-    });
-  }, [load]);
+    // Cumulative top-of-funnel progression so bars reflect every real stage cleanly
+    const won = wonCount;
+    const offer = proposalCount + won;
+    const ready = qualifiedCount + offer;
+    const interested = interestedCount + ready;
+    const talked = talkedCount + interested;
+    const newTotal = Math.max(Number(overview?.overview?.totalLeads ?? 0), newCount + talked, talked);
 
-  const overview = data?.overview;
-  const funnel = data?.funnel;
-  const filterPath = '/(tabs)/crm/dashboard/filters' as const;
-  const homePath = namespace === 'crm' ? '/(tabs)/crm/dashboard' : '/(tabs)/sales';
-  const screenTitle = namespace === 'crm' ? 'CRM Analytics' : 'Sales CRM Analytics';
-  const backLabel = namespace === 'crm' ? 'Dashboard' : 'Sales Home';
-  const exportTitle = isEmployee
-    ? 'Export My CRM Analytics'
-    : isManager
-      ? 'Export Store CRM Analytics'
-      : 'Export CRM Analytics';
-  const exportDescription = isEmployee
-    ? 'Exports only your own CRM analytics with the current active filters.'
-    : isManager
-      ? `Exports store-wide CRM analytics for Store #${effectiveStoreId || 'N/A'} with the current active filters.`
-      : 'Exports the currently visible CRM analytics summary with active filters.';
+    const byKey: Record<string, number> = {
+      CONTACTED: talked,
+      INTERESTED: interested,
+      NEW_LEAD: newTotal,
+      PROPOSAL_SENT: offer,
+      QUALIFIED: ready,
+      WON: won,
+    };
+
+    const top = Math.max(newTotal, 1);
+    return FUNNEL_ROWS.map(step => ({
+      ...step,
+      count: byKey[step.key] ?? 0,
+      pct: newTotal > 0 ? Math.round(((byKey[step.key] ?? 0) / top) * 100) : 0,
+    }));
+  }, [overview]);
+
+  const biggestDropHint = useMemo(() => {
+    if (!stageCounts.length || stageCounts[0].count === 0) {
+      return 'Add and update leads to see where prospects drop off.';
+    }
+    let worstFrom = stageCounts[0];
+    let worstDrop = -1;
+    for (let i = 0; i < stageCounts.length - 1; i++) {
+      const drop = stageCounts[i].count - stageCounts[i + 1].count;
+      if (drop > worstDrop) {
+        worstDrop = drop;
+        worstFrom = stageCounts[i];
+      }
+    }
+    return `Most leads drop after "${worstFrom.label}". Send an offer within 1 day.`;
+  }, [stageCounts]);
+
+  const bestSources = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    const cutoffMs = cutoff.getTime();
+    const inRange = leads.filter(l => !l.createdAt || new Date(l.createdAt).getTime() >= cutoffMs);
+
+    const map = new Map<string, { source: string; total: number; won: number }>();
+    for (const l of inRange) {
+      const src = String(l.leadSource || 'WALK_IN_ENTRY').toUpperCase();
+      const prev = map.get(src) ?? { source: src, total: 0, won: 0 };
+      prev.total += 1;
+      if (String(l.pipelineStage || l.status).toUpperCase() === 'WON') prev.won += 1;
+      map.set(src, prev);
+    }
+
+    if (map.size === 0 && Array.isArray(overview?.sourceBreakdown)) {
+      for (const r of overview.sourceBreakdown) {
+        const src = String(r.label || 'WALK_IN_ENTRY').toUpperCase();
+        map.set(src, { source: src, total: Number(r.count || 0), won: 0 });
+      }
+    }
+
+    return [...map.values()]
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5)
+      .map(item => ({
+        ...item,
+        label: C.sourceShortLabel(item.source),
+        winPct: item.total > 0 ? Math.round((item.won / item.total) * 100) : 0,
+      }));
+  }, [days, leads, overview]);
+
+  const handleExport = async () => {
+    if (!accessToken || exporting) return;
+    try {
+      setExporting(true);
+      await crmIntelligenceService.post('/crm/analytics/export', { format: 'xlsx', ...query }, undefined, {
+        accessToken,
+      });
+      notifySuccess('Export ready', 'Check Downloads to save your report');
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to export funnel report.' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const sourceIcon = (src: string): keyof typeof Feather.glyphMap => {
+    if (src.includes('WHATSAPP')) return 'message-circle';
+    if (src.includes('INSTAGRAM')) return 'image';
+    if (src.includes('CALL')) return 'phone';
+    return 'shopping-bag';
+  };
+
+  const sourceBg = (src: string) => {
+    if (src.includes('WHATSAPP')) return { bg: 'bg-[#E8F8EE]', color: '#15803D' };
+    if (src.includes('INSTAGRAM')) return { bg: 'bg-[#FDF3E3]', color: '#B45309' };
+    return { bg: 'bg-[#EEECFF]', color: '#5B4BFF' };
+  };
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        <View className="mb-4 mt-4 rounded-3xl border border-violet-200 bg-white p-5 dark:border-violet-900/40 dark:bg-gray-900">
-          <View className="flex-row items-start justify-between">
-            <View className="flex-1 pr-3">
-              <Text className="text-2xl font-bold text-gray-900 dark:text-white">{screenTitle}</Text>
-              <Text className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-                Last updated: {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Waiting...'}
-              </Text>
-            </View>
-            <View style={{ width: 112 }}>
-              <Button title="Refresh" variant="outline" size="small" onPress={() => void load()} />
-            </View>
-          </View>
-          <View className="mt-4 flex-row">
-            <View className="mr-2 flex-1">
-              <Button
-                title="Filters"
-                variant="primary"
-                size="small"
-                onPress={() =>
-                  router.push({
-                    params: { ...params, leadStage: resolvedLeadStage, namespace, target: 'analysis' },
-                    pathname: filterPath,
-                  } as any)
-                }
-              />
-            </View>
-            <View className="flex-1">
-              <Button title={backLabel} variant="outline" size="small" onPress={() => router.push(homePath as any)} />
-            </View>
-          </View>
-          {!isAdmin && (
-            <View className="mt-3 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-3 dark:border-violet-800 dark:bg-violet-900/20">
-              <Text className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
-                Fixed Scope
-              </Text>
-              <Text className="mt-1 text-xs text-violet-700 dark:text-violet-300">
-                {isEmployee
-                  ? 'You are viewing only your own CRM analytics.'
-                  : `You are viewing store-wide CRM analytics for Store #${effectiveStoreId || 'N/A'}.`}
-              </Text>
-            </View>
-          )}
-          <View className="mt-3">
-            <AdminExportModal
-              buttonLabel="Export Analytics"
-              endpoint="/crm/analytics/export"
-              filters={query}
-              title={exportTitle}
-              description={exportDescription}
-              fullWidth
-            />
-          </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950" data-namespace={namespace}>
+      <C.MoreHeader
+        isDark={isDark}
+        onBack={() => router.back()}
+        right={
+          <C.MoreCircleButton
+            accessibilityLabel="Export funnel"
+            icon="download"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => void handleExport()}
+          />
+        }
+        title="Lead funnel"
+      />
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 4 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(true);
+            }}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Range pills */}
+        <View className="mb-4 flex-row justify-between">
+          {RANGES.map(r => {
+            const active = days === r.days;
+            return (
+              <Pressable
+                key={r.days}
+                onPress={() => setDays(r.days)}
+                style={active ? undefined : C.soft}
+                className={`h-10 w-[31.5%] items-center justify-center rounded-full ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>{r.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
-        {activeFilters.length > 0 && (
-          <View className="mb-4 flex-row flex-wrap">
-            {activeFilters.map(item => (
-              <View
-                key={item}
-                className="mr-2 mb-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 dark:border-violet-800 dark:bg-violet-900/30"
-              >
-                <Text className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">{item}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {loading ? (
-          <View className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-sm text-gray-500 dark:text-gray-400">Loading CRM analytics...</Text>
-          </View>
-        ) : !data ? (
-          <View className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-sm text-gray-500 dark:text-gray-400">No CRM analytics data available.</Text>
-          </View>
+        {loading && !overview ? (
+          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
         ) : (
           <>
-            <SectionHeader title="Overview" />
-            <View className="mb-2 flex-row flex-wrap justify-between">
-              <StatCard label="Total Leads" value={overview?.totalLeads || 0} accent="violet" />
-              <StatCard label="Open Leads" value={overview?.openLeads || 0} accent="indigo" />
-              <StatCard label="Won Leads" value={overview?.wonLeads || 0} accent="emerald" />
-              <StatCard label="Lost Leads" value={overview?.lostLeads || 0} accent="rose" />
-              <StatCard label="Open Follow-Ups" value={overview?.openFollowUps || 0} />
-              <StatCard label="Overdue Follow-Ups" value={overview?.overdueFollowUps || 0} accent="rose" />
-              <StatCard label="Campaigns" value={overview?.campaigns || 0} />
-              <StatCard label="Active Templates" value={overview?.activeTemplates || 0} />
+            {/* Funnel Card */}
+            <View style={C.soft} className="mb-4 rounded-[26px] bg-white p-5 dark:bg-gray-900">
+              {stageCounts.map((row, idx) => (
+                <View key={row.key} className={idx < stageCounts.length - 1 ? 'mb-4' : ''}>
+                  <View className="mb-1.5 flex-row items-center justify-between">
+                    <Text className={`text-[14px] font-bold ${C.ink}`}>{row.label}</Text>
+                    <View className="flex-row items-baseline">
+                      <Text className={`text-[14px] font-extrabold ${C.ink}`}>{row.count}</Text>
+                      <Text className={`ml-1.5 text-[12px] font-semibold ${C.muted}`}>{row.pct}%</Text>
+                    </View>
+                  </View>
+                  <View className="h-4 overflow-hidden rounded-full bg-[#F1EFF8] dark:bg-gray-800">
+                    <View
+                      className="h-4 rounded-full bg-[#5B4BFF]"
+                      style={{ width: `${Math.max(row.count > 0 ? 8 : 0, row.pct)}%` }}
+                    />
+                  </View>
+                </View>
+              ))}
             </View>
 
-            <SectionHeader title="Lead Funnel" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList
-                colorClass="bg-violet-600"
-                emptyText="No funnel data available."
-                rows={Object.entries(funnel?.stageCounts || {}).map(([label, count]) => ({
-                  count: Number(count || 0),
-                  label: label.replaceAll('_', ' '),
-                }))}
-              />
-              <View className="mt-3 border-t border-gray-100 pt-3 dark:border-gray-800">
-                <Text className="text-xs text-gray-500 dark:text-gray-400">
-                  Win rate:{' '}
-                  <Text className="font-bold text-gray-900 dark:text-white">
-                    {funnel?.stagePercentages?.WON_FROM_TOTAL || 0}%
-                  </Text>
-                </Text>
+            {/* Drop-off Insight Callout */}
+            <View style={C.soft} className="mb-5 flex-row items-center rounded-[22px] bg-white p-4 dark:bg-gray-900">
+              <View className="mr-3.5 h-10 w-10 items-center justify-center rounded-full bg-[#FDF3E3]">
+                <Feather name="alert-triangle" size={18} color="#B45309" />
               </View>
+              <Text className={`flex-1 text-[13px] font-semibold leading-5 ${C.ink}`}>{biggestDropHint}</Text>
             </View>
 
-            <SectionHeader title="Lead Sources" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList colorClass="bg-emerald-500" emptyText="No lead source data." rows={data.sourceBreakdown || []} />
-            </View>
-
-            <SectionHeader title="Pipeline Stages" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList colorClass="bg-amber-500" emptyText="No stage data." rows={data.stageBreakdown || []} />
-            </View>
-
-            <SectionHeader title="Owner Performance" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList colorClass="bg-sky-500" emptyText="No owner data." rows={data.ownerBreakdown || []} />
-            </View>
-
-            <SectionHeader title="Follow-Up Statuses" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList
-                colorClass="bg-indigo-500"
-                emptyText="No follow-up data."
-                rows={data.followUpBreakdown?.statuses || []}
-              />
-              <View className="mt-3 rounded-xl bg-rose-50 px-3 py-2 dark:bg-rose-950/30">
-                <Text className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                  Overdue: {data.followUpBreakdown?.overdue || 0}
-                </Text>
-              </View>
-            </View>
-
-            <SectionHeader title="Campaign Performance" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList
-                colorClass="bg-fuchsia-500"
-                emptyText="No campaign data."
-                rows={data.campaignBreakdown?.statuses || []}
-              />
-              <View className="mt-3 flex-row flex-wrap justify-between">
-                <Text className="mb-1 text-xs text-gray-600 dark:text-gray-300">
-                  Recipients: {data.campaignBreakdown?.totals?.recipients || 0}
-                </Text>
-                <Text className="mb-1 text-xs text-gray-600 dark:text-gray-300">
-                  Delivered: {data.campaignBreakdown?.totals?.delivered || 0}
-                </Text>
-                <Text className="mb-1 text-xs text-gray-600 dark:text-gray-300">
-                  Read: {data.campaignBreakdown?.totals?.read || 0}
-                </Text>
-                <Text className="mb-1 text-xs text-gray-600 dark:text-gray-300">
-                  Failed: {data.campaignBreakdown?.totals?.failed || 0}
-                </Text>
-              </View>
-            </View>
-
-            <SectionHeader title="Template Statuses" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList colorClass="bg-cyan-500" emptyText="No template data." rows={data.templateBreakdown || []} />
-            </View>
-
-            <SectionHeader title="Win / Loss Reasons" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                Top Win Reasons
-              </Text>
-              <BarList
-                colorClass="bg-emerald-500"
-                emptyText="No win reasons captured yet."
-                rows={data.reasonBreakdown?.wins || []}
-              />
-              <View className="my-4 h-px bg-gray-100 dark:bg-gray-800" />
-              <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-                Top Loss Reasons
-              </Text>
-              <BarList
-                colorClass="bg-rose-500"
-                emptyText="No loss reasons captured yet."
-                rows={data.reasonBreakdown?.losses || []}
-              />
-            </View>
-
-            <SectionHeader title="Activity Types" />
-            <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-              <BarList colorClass="bg-gray-700" emptyText="No activity data." rows={data.activityBreakdown || []} />
+            {/* Best Sources */}
+            <Text className={`mb-2.5 text-[18px] font-extrabold ${C.ink}`}>Best sources</Text>
+            <View style={C.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+              {bestSources.length === 0 ? (
+                <Text className={`p-5 text-center text-[13px] ${C.muted}`}>No lead source data in this period.</Text>
+              ) : (
+                bestSources.map((src, idx) => {
+                  const tone = sourceBg(src.source);
+                  return (
+                    <View
+                      key={src.source}
+                      className={`flex-row items-center px-4 py-3.5 ${
+                        idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                      }`}
+                    >
+                      <View className={`mr-3.5 h-10 w-10 items-center justify-center rounded-full ${tone.bg}`}>
+                        <Feather name={sourceIcon(src.source)} size={18} color={tone.color} />
+                      </View>
+                      <View className="mr-2 min-w-0 flex-1">
+                        <Text numberOfLines={1} className={`text-[15px] font-extrabold ${C.ink}`}>
+                          {src.label}
+                        </Text>
+                        <Text className={`mt-0.5 text-[12px] ${C.muted}`}>{src.total} leads</Text>
+                      </View>
+                      <Text className={`text-[14px] font-extrabold ${C.ink}`}>{src.winPct}% won</Text>
+                    </View>
+                  );
+                })
+              )}
             </View>
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }

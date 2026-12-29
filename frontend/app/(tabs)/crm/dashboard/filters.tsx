@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import { LEAD_SOURCE_VALUES } from '@/constants/crm/leadSources';
 import { StoreSelector } from '@/components/common/StoreSelector';
@@ -23,26 +25,20 @@ type FilterParams = {
   templateStatus?: string;
 };
 
-const leadStatuses = ['', 'PENDING', 'INTERESTED', 'NEGOTIATION', 'WON', 'LOST'];
-const templateStatuses = ['', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
+const leadStatuses = ['', 'NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'];
 const leadSources = ['', ...LEAD_SOURCE_VALUES];
-const paymentPrefs = ['', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'];
+const paymentPrefs = ['', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI'];
 
 export default function CRMDashboardFiltersPage() {
   const router = useRouter();
   const params = useLocalSearchParams<FilterParams>();
   const { role, storeId } = useAuth();
   const isAdmin = role === 'ADMIN';
-  const isManager = role === 'STORE_MANAGER';
-  const isEmployee = role === 'EMPLOYEE';
 
   const [storeFilter, setStoreFilter] = useState<string>(params.storeId || storeId || '');
   const [dateFrom, setDateFrom] = useState(params.dateFrom || '');
   const [dateTo, setDateTo] = useState(params.dateTo || '');
-  const [brand, setBrand] = useState(params.brand || '');
-  const [search, setSearch] = useState(params.search || '');
   const [leadStatus, setLeadStatus] = useState(params.leadStage || params.leadStatus || '');
-  const [templateStatus, setTemplateStatus] = useState(params.templateStatus || '');
   const [source, setSource] = useState(params.source || '');
   const [paymentPref, setPaymentPref] = useState(params.paymentPref || '');
   const [employeeId, setEmployeeId] = useState<string | undefined>(params.employeeId || undefined);
@@ -58,12 +54,9 @@ export default function CRMDashboardFiltersPage() {
         : '/(tabs)/crm/dashboard';
 
     if (effectiveStore) nextParams.storeId = effectiveStore;
-    if (dateFrom) nextParams.dateFrom = dateFrom;
-    if (dateTo) nextParams.dateTo = dateTo;
-    if (brand) nextParams.brand = brand;
-    if (search) nextParams.search = search;
+    if (dateFrom.trim()) nextParams.dateFrom = dateFrom.trim();
+    if (dateTo.trim()) nextParams.dateTo = dateTo.trim();
     if (leadStatus) nextParams.leadStatus = leadStatus;
-    if (templateStatus) nextParams.templateStatus = templateStatus;
     if (source) nextParams.source = source;
     if (paymentPref) nextParams.paymentPref = paymentPref;
     if (employeeId && isAdmin) nextParams.employeeId = employeeId;
@@ -75,164 +68,144 @@ export default function CRMDashboardFiltersPage() {
   const clear = () => {
     setDateFrom('');
     setDateTo('');
-    setBrand('');
-    setSearch('');
     setLeadStatus('');
-    setTemplateStatus('');
     setSource('');
     setPaymentPref('');
-    if (isAdmin) setEmployeeId(undefined);
-    if (isAdmin) setStoreFilter('');
+    if (isAdmin) {
+      setEmployeeId(undefined);
+      setStoreFilter('');
+    }
   };
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>Filter CRM</Text>
+        <Pressable onPress={clear} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Reset</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 110, paddingTop: 6 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         {isAdmin && (
-          <View className="mb-4">
-            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Store</Text>
+          <View style={C.soft} className="mb-4 rounded-[22px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Store</Text>
             <StoreSelector selectedStoreId={storeFilter} onSelectStore={setStoreFilter} />
           </View>
         )}
 
-        {isManager && (
-          <View className="mb-4 px-3 py-3 rounded-lg bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-            <Text className="text-xs text-gray-500 dark:text-gray-400">Store scope</Text>
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mt-1">
-              Fixed to your store-wide CRM analytics ({storeId || 'N/A'})
-            </Text>
+        <View className="mb-4 flex-row justify-between">
+          <View className="w-[48.5%]">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>From date</Text>
+            <View style={C.soft} className="h-13 justify-center rounded-[18px] bg-white px-4 py-3 dark:bg-gray-900">
+              <TextInput
+                value={dateFrom}
+                onChangeText={setDateFrom}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor="#9A96AE"
+                style={{ minWidth: 0 }}
+                className={`text-[14px] font-semibold ${C.ink}`}
+              />
+            </View>
           </View>
-        )}
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Date From</Text>
-        <TextInput
-          value={dateFrom}
-          onChangeText={setDateFrom}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#9CA3AF"
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 mb-3 text-gray-900 dark:text-white"
-        />
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Date To</Text>
-        <TextInput
-          value={dateTo}
-          onChangeText={setDateTo}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#9CA3AF"
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 mb-3 text-gray-900 dark:text-white"
-        />
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Brand</Text>
-        <TextInput
-          value={brand}
-          onChangeText={setBrand}
-          placeholder="e.g. Apple"
-          placeholderTextColor="#9CA3AF"
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 mb-3 text-gray-900 dark:text-white"
-        />
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Search</Text>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="name / phone / model"
-          placeholderTextColor="#9CA3AF"
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 mb-3 text-gray-900 dark:text-white"
-        />
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Lead Source</Text>
-        <View className="flex-row flex-wrap mb-3">
-          {leadSources.map(s => (
-            <Pressable
-              key={s || 'ALL_SOURCE'}
-              onPress={() => setSource(s)}
-              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${source === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-            >
-              <Text
-                className={`${source === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-              >
-                {s ? s.replaceAll('_', ' ') : 'ALL'}
-              </Text>
-            </Pressable>
-          ))}
+          <View className="w-[48.5%]">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>To date</Text>
+            <View style={C.soft} className="h-13 justify-center rounded-[18px] bg-white px-4 py-3 dark:bg-gray-900">
+              <TextInput
+                value={dateTo}
+                onChangeText={setDateTo}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor="#9A96AE"
+                style={{ minWidth: 0 }}
+                className={`text-[14px] font-semibold ${C.ink}`}
+              />
+            </View>
+          </View>
         </View>
 
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Payment Preference</Text>
-        <View className="flex-row flex-wrap mb-3">
-          {paymentPrefs.map(s => (
-            <Pressable
-              key={s || 'ALL_PAYMENT'}
-              onPress={() => setPaymentPref(s)}
-              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${paymentPref === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-            >
-              <Text
-                className={`${paymentPref === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Lead stage</Text>
+        <View className="mb-4 flex-row flex-wrap">
+          {leadStatuses.map(s => {
+            const active = leadStatus === s;
+            return (
+              <Pressable
+                key={s || 'ALL'}
+                onPress={() => setLeadStatus(s)}
+                style={active ? undefined : C.soft}
+                className={`mb-2 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
               >
-                {s ? s.replaceAll('_', ' ') : 'ALL'}
-              </Text>
-            </Pressable>
-          ))}
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>
+                  {s ? C.stageShortLabel(s) : 'All'}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Lead Status</Text>
-        <View className="flex-row flex-wrap mb-3">
-          {leadStatuses.map(s => (
-            <Pressable
-              key={s || 'ALL'}
-              onPress={() => setLeadStatus(s)}
-              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${leadStatus === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-            >
-              <Text
-                className={`${leadStatus === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Lead source</Text>
+        <View className="mb-4 flex-row flex-wrap">
+          {leadSources.map(s => {
+            const active = source === s;
+            return (
+              <Pressable
+                key={s || 'ALL_SRC'}
+                onPress={() => setSource(s)}
+                style={active ? undefined : C.soft}
+                className={`mb-2 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
               >
-                {s || 'ALL'}
-              </Text>
-            </Pressable>
-          ))}
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>
+                  {s ? C.sourceShortLabel(s) : 'All'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Payment preference</Text>
+        <View className="mb-4 flex-row flex-wrap">
+          {paymentPrefs.map(s => {
+            const active = paymentPref === s;
+            return (
+              <Pressable
+                key={s || 'ALL_PAY'}
+                onPress={() => setPaymentPref(s)}
+                style={active ? undefined : C.soft}
+                className={`mb-2 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>
+                  {s ? s.replaceAll('_', ' ') : 'All'}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {isAdmin && (
-          <View className="mb-4">
-            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Employee</Text>
+          <View style={C.soft} className="mb-4 rounded-[22px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Staff owner</Text>
             <EmployeeSelector selectedEmployee={employeeId} onSelectEmployee={id => setEmployeeId(id)} />
           </View>
         )}
-
-        {!isAdmin && (
-          <View className="mb-4 px-3 py-3 rounded-lg bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-            <Text className="text-xs text-gray-500 dark:text-gray-400">{isEmployee ? 'Employee scope' : 'Scope'}</Text>
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white mt-1">
-              {isEmployee ? 'Fixed to your own CRM activity' : 'Employee drill-down is available only for admins'}
-            </Text>
-          </View>
-        )}
-
-        <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Template Status</Text>
-        <View className="flex-row flex-wrap mb-4">
-          {templateStatuses.map(s => (
-            <Pressable
-              key={s || 'ALL'}
-              onPress={() => setTemplateStatus(s)}
-              className={`mr-2 mb-2 px-3 py-2 rounded-lg ${templateStatus === s ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-            >
-              <Text
-                className={`${templateStatus === s ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-              >
-                {s || 'ALL'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View className="flex-row">
-          <Pressable onPress={clear} className="flex-1 bg-gray-300 dark:bg-gray-700 rounded-lg py-3 mr-2">
-            <Text className="text-center text-gray-800 dark:text-gray-100 font-semibold">Clear</Text>
-          </Pressable>
-          <Pressable onPress={apply} className="flex-1 bg-violet-600 rounded-lg py-3">
-            <Text className="text-center text-white font-semibold">Apply</Text>
-          </Pressable>
-        </View>
       </ScrollView>
-    </View>
+
+      <View className="absolute bottom-0 left-0 right-0 bg-[#F3F2F8] px-5 pb-5 pt-3 dark:bg-gray-950">
+        <Pressable onPress={apply} className="h-14 items-center justify-center rounded-full bg-[#5B4BFF]">
+          <Text className="text-[16px] font-extrabold text-white">Apply filters</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
   );
 }
