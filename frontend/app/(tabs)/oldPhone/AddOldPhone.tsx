@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -135,6 +136,7 @@ export default function AddOldPhone() {
       });
       if (res.canceled || !res.assets.length) return;
       const asset = res.assets[0];
+      const detectedMime = asset.mimeType || asset.uri.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg';
       setUploadingSlot(slot);
       setUploadProgress(0);
       const [url] = await uploadFilesToSupabaseStorage(
@@ -143,7 +145,7 @@ export default function AddOldPhone() {
             fileName: asset.fileName,
             fileSize: asset.fileSize,
             localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
+            mimeType: detectedMime,
           },
         ],
         {
@@ -182,6 +184,7 @@ export default function AddOldPhone() {
       });
       if (res.canceled || !res.assets.length) return;
       const asset = res.assets[0];
+      const detectedMime = asset.mimeType || asset.uri.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg';
       setUploadingShot(true);
       const [url] = await uploadFilesToSupabaseStorage(
         [
@@ -189,7 +192,7 @@ export default function AddOldPhone() {
             fileName: asset.fileName,
             fileSize: asset.fileSize,
             localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
+            mimeType: detectedMime,
           },
         ],
         {
@@ -530,10 +533,19 @@ export default function AddOldPhone() {
                           </Text>
                         </>
                       ) : uploaded ? (
-                        <>
-                          <Feather name="check" size={20} color="#15803D" />
-                          <Text className="mt-1.5 text-[13px] font-bold text-[#15803D]">{slot}</Text>
-                        </>
+                        <View className="h-full w-full overflow-hidden rounded-[18px]">
+                          <Image
+                            source={{ uri: slotPhotos[slot] }}
+                            style={{ height: '100%', width: '100%' }}
+                            resizeMode="cover"
+                          />
+                          <View className="absolute inset-0 items-center justify-center bg-black/30">
+                            <View className="h-6 w-6 items-center justify-center rounded-full bg-[#22C55E]">
+                              <Feather name="check" size={14} color="#FFFFFF" />
+                            </View>
+                            <Text className="mt-1 text-[12px] font-bold text-white">{slot}</Text>
+                          </View>
+                        </View>
                       ) : (
                         <>
                           <Feather name="camera" size={20} color="#8A869E" />

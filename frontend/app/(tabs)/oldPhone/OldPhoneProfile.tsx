@@ -187,6 +187,7 @@ export default function OldPhoneProfile() {
       });
       if (res.canceled || !res.assets.length) return;
       const asset = res.assets[0];
+      const detectedMime = asset.mimeType || asset.uri.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg';
       setUploadingDoc(docType);
       const [url] = await uploadFilesToSupabaseStorage(
         [
@@ -194,7 +195,7 @@ export default function OldPhoneProfile() {
             fileName: asset.fileName,
             fileSize: asset.fileSize,
             localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
+            mimeType: detectedMime,
           },
         ],
         {

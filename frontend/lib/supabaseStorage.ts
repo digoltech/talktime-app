@@ -84,15 +84,22 @@ const sanitizePathSegment = (value: string, fallback: string, maxLength: number)
 const isFolderAllowed = (folder: string, allowedPrefixes: readonly string[]) =>
   allowedPrefixes.some(prefix => folder === prefix || folder.startsWith(`${prefix}/`));
 
+const inferMimeFromDataUri = (uri: string) => {
+  const match = uri.match(/^data:([^;]+);/i);
+  return match?.[1]?.trim().toLowerCase() || '';
+};
+
 const inferExtension = (localUri: string, mimeType?: string, fileName?: string | null) => {
   const source = fileName || localUri;
   const cleanedSource = source.split('?')[0].split('#')[0];
-  const match = cleanedSource.match(/\.([a-zA-Z0-9]+)$/);
-  if (match?.[1]) {
-    return match[1].toLowerCase().slice(0, 10);
+  if (!cleanedSource.startsWith('data:')) {
+    const match = cleanedSource.match(/\.([a-zA-Z0-9]+)$/);
+    if (match?.[1]) {
+      return match[1].toLowerCase().slice(0, 10);
+    }
   }
 
-  const normalizedMime = (mimeType || '').split(';')[0].trim().toLowerCase();
+  const normalizedMime = (mimeType || inferMimeFromDataUri(localUri) || '').split(';')[0].trim().toLowerCase();
   return MIME_TO_EXTENSION[normalizedMime] || 'jpg';
 };
 
@@ -226,11 +233,12 @@ const uploadBinaryOnWeb = async ({
 
   const blob = await fileResponse.blob();
   validateFileSize(bucket, fileSize ?? blob.size);
+  const contentType = blob.type || mimeType;
 
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', uploadUrl);
-    xhr.setRequestHeader('Content-Type', mimeType);
+    xhr.setRequestHeader('Content-Type', contentType);
     xhr.setRequestHeader('x-upsert', 'false');
 
     const onAbort = () => {
@@ -367,7 +375,7 @@ export async function uploadFileToSupabaseStorage({
   }
 
   const uploadUrl = buildSignedUploadUrl(signedData);
-  const resolvedMimeType = mimeType.trim() || 'image/jpeg';
+  const resolvedMimeType = (mimeType || inferMimeFromDataUri(localUri) || 'image/jpeg').trim();
 
   if (Platform.OS === 'web') {
     await uploadBinaryOnWeb({
