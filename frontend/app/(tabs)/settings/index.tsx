@@ -1,273 +1,272 @@
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { StatusBar } from 'expo-status-bar';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Platform, Text, View, ScrollView, Pressable } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { FormModal } from '@/components/common/FormModal';
-const SettingsItem = ({
-  icon,
-  iconColor = '#6B7280',
-  isLast = false,
-  onPress,
-  subtitle,
-  title,
-}: {
-  icon: any;
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-  isLast?: boolean;
-  iconColor?: string;
-}) => (
-  <Pressable
-    className={`px-4 py-6 flex-row items-center justify-between ${
-      !isLast ? 'border-b border-gray-100 dark:border-gray-800' : ''
-    }`}
-    onPress={onPress}
-  >
-    <View className="flex-row items-center flex-1">
-      <View className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center mr-3">
-        <FontAwesome name={icon as any} size={18} color={iconColor} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-base font-medium text-gray-900 dark:text-white">{title}</Text>
-        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{subtitle}</Text>
-      </View>
-    </View>
-    <FontAwesome name="chevron-right" size={12} color="#9CA3AF" />
-  </Pressable>
-);
+import opsService from '@/services/ops.service';
+import usersService from '@/services/users.service';
+import oldPhoneService from '@/services/oldPhone.service';
+import discountRequestService from '@/services/discountRequest.service';
 
-const Settings = () => {
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const { colorScheme, setColorScheme } = useColorScheme();
-
-  const { logout } = useAuth();
+export default function MoreScreen() {
   const router = useRouter();
+  const { accessToken, logout, role } = useAuth();
+  const { colorScheme, setColorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
+  const [user, setUser] = useState<any>(null);
+  const [counts, setCounts] = useState({ action: 0, discounts: 0, oldPhones: 0 });
+  const [confirmLogout, setConfirmLogout] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!accessToken) return;
+      let active = true;
+      Promise.allSettled([
+        usersService.get<any>('/users/me', undefined, { accessToken }),
+        oldPhoneService.list<any>({ limit: 1, page: 1, purchaseStatus: 'PENDING' }, { accessToken }),
+        discountRequestService.get<any>(
+          '/discountRequests',
+          { params: { limit: 1, status: 'PENDING' } },
+          { accessToken },
+        ),
+        opsService.getActionCenter<any>({ accessToken }),
+      ]).then(([uRes, oldRes, discRes, actRes]) => {
+        if (!active) return;
+        if (uRes.status === 'fulfilled') {
+          const u = uRes.value.data?.data?.user ?? uRes.value.data?.user ?? uRes.value.data?.data ?? uRes.value.data;
+          setUser(u);
+        }
+        const oldCount = oldRes.status === 'fulfilled' ? Number(oldRes.value.data?.total ?? 0) : 0;
+        const discCount = discRes.status === 'fulfilled' ? Number(discRes.value.data?.total ?? 0) : 0;
+        const actItems = actRes.status === 'fulfilled' ? (actRes.value.data?.data?.items ?? []) : [];
+        setCounts({
+          action: Array.isArray(actItems) ? actItems.length : 0,
+          discounts: discCount,
+          oldPhones: oldCount,
+        });
+      });
+      return () => {
+        active = false;
+      };
+    }, [accessToken]),
+  );
+
+  const isManagerOrAdmin = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const roleText = role === 'ADMIN' ? 'Owner' : role === 'STORE_MANAGER' ? 'Manager' : 'Staff';
+  const reportsRoute = role === 'ADMIN' ? '/(tabs)/admin-home/Analytics' : '/(tabs)/manager-home/Analytics';
+  const tasksRoute = role === 'ADMIN' ? '/(tabs)/admin-home/Tasks' : '/(tabs)/manager-home/Tasks';
 
   const handleLogout = async () => {
+    if (!confirmLogout) {
+      setConfirmLogout(true);
+      return;
+    }
     await logout();
     router.replace('/auth/login');
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView
-        className="flex-1"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
-      >
-        {/* Preferences Section */}
-        <View className="mx-4 mb-6">
-          <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3 px-1 tracking-wide uppercase">
-            Preferences
-          </Text>
-          <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
-            {/* UPDATED ROUTES HERE */}
-            <SettingsItem
-              icon="user"
-              title="Profile"
-              subtitle="View and edit your profile information"
-              iconColor="#3B82F6"
-              onPress={() => router.push('/(tabs)/settings/profile')}
-            />
-            <SettingsItem
-              icon="tasks"
-              title="Action Center"
-              subtitle="See urgent work, approvals, and follow-up escalations"
-              iconColor="#7C3AED"
-              onPress={() => router.push('/settings/action-center' as any)}
-            />
-            <SettingsItem
-              icon="download"
-              title="Download Center"
-              subtitle="Track exports, retry failed jobs, open files"
-              iconColor="#059669"
-              onPress={() => router.push('/(tabs)/settings/export-jobs')}
-            />
-            <SettingsItem
-              icon="bell"
-              title="Notifications"
-              subtitle="Manage alerts and sounds"
-              iconColor="#F59E0B"
-              onPress={() => router.push('/(tabs)/settings/notifications')}
-            />
-            <SettingsItem
-              icon="shield"
-              title="Privacy & Security"
-              subtitle="Data protection settings"
-              iconColor="#10B981"
-              onPress={() => router.push('/(tabs)/settings/privacy')}
-            />
-            <SettingsItem
-              icon="database"
-              title="Storage"
-              subtitle="Manage app data usage"
-              iconColor="#6366F1"
-              onPress={() => router.push('/(tabs)/settings/storage')}
-              isLast
-            />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+        <Text className={`mb-4 text-[28px] font-extrabold ${M.ink}`}>More</Text>
+
+        {/* Profile card */}
+        <Pressable
+          onPress={() => router.push('/(tabs)/settings/profile')}
+          style={M.soft}
+          className="mb-5 flex-row items-center rounded-[24px] bg-white p-4 dark:bg-gray-900"
+        >
+          <View className="mr-3.5 h-12 w-12 items-center justify-center rounded-full bg-[#EEECFF]">
+            <Text className="text-[16px] font-extrabold text-[#5B4BFF]">{M.initials(user?.name || 'User')}</Text>
           </View>
-        </View>
-
-        {/* Theme Settings (Kept Inline as requested) */}
-        <View className="mx-4 mb-6">
-          <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3 px-1 tracking-wide uppercase">
-            Appearance
-          </Text>
-          <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 px-5 py-5">
-            <View className="flex-row items-center mb-4">
-              <View className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900 items-center justify-center mr-3">
-                <FontAwesome name="paint-brush" size={14} color="#3B82F6" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-base font-semibold text-gray-900 dark:text-white">Theme</Text>
-                <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                  Choose your preferred appearance
-                </Text>
-              </View>
-            </View>
-            <View className="flex-row justify-between mt-2">
-              <Pressable
-                onPress={() => setColorScheme('light')}
-                className={`flex-1 py-2 mr-2 rounded-xl items-center border ${
-                  colorScheme === 'light'
-                    ? 'bg-purple-500 border-purple-600'
-                    : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700'
-                }`}
-              >
-                <Text
-                  className={`font-medium ${colorScheme === 'light' ? 'text-white' : 'text-gray-800 dark:text-white'}`}
-                >
-                  Light
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setColorScheme('dark')}
-                className={`flex-1 py-2 ml-2 rounded-xl items-center border ${
-                  colorScheme === 'dark'
-                    ? 'bg-purple-500 border-purple-600'
-                    : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700'
-                }`}
-              >
-                <Text
-                  className={`font-medium ${colorScheme === 'dark' ? 'text-white' : 'text-gray-800 dark:text-white'}`}
-                >
-                  Dark
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        {/* Support Section */}
-        <View className="mx-4 mb-6">
-          <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3 px-1 tracking-wide uppercase">
-            Support
-          </Text>
-          <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
-            {/* UPDATED ROUTES HERE */}
-            <SettingsItem
-              icon="question-circle"
-              title="Help Center"
-              subtitle="Get support and tutorials"
-              iconColor="#8B5CF6"
-              onPress={() => router.push('/(tabs)/settings/help')}
-            />
-            <SettingsItem
-              icon="file-text-o"
-              title="Privacy Policy"
-              subtitle="How we collect and use your data"
-              iconColor="#0EA5E9"
-              onPress={() => router.push('/(tabs)/settings/privacy-policy')}
-            />
-            <SettingsItem
-              icon="gavel"
-              title="Terms & Conditions"
-              subtitle="Rules and guidelines for using TalkTime"
-              iconColor="#F97316"
-              onPress={() => router.push('/(tabs)/settings/terms')}
-            />
-            <SettingsItem
-              icon="info-circle"
-              title="About"
-              subtitle="Version and app information"
-              iconColor="#6B7280"
-              onPress={() => router.push('/(tabs)/settings/about')}
-              isLast
-            />
-          </View>
-        </View>
-
-        {/* Logout Button */}
-        <View className="mx-4 mb-8">
-          <Pressable
-            className="bg-red-500 dark:bg-red-600 rounded-2xl shadow-sm"
-            onPress={() => setShowLogoutModal(true)}
-          >
-            <View className="px-5 py-4 flex-row items-center justify-between">
-              <View className="flex-row items-center flex-1">
-                <View className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900 items-center justify-center mr-3">
-                  <FontAwesome name="sign-out" size={14} color="#EF4444" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-base font-semibold text-white">Log Out</Text>
-                  <Text className="text-sm text-red-100 mt-0.5">End your current session</Text>
-                </View>
-              </View>
-              <FontAwesome name="chevron-right" size={12} color="#FFFFFF" />
-            </View>
-          </Pressable>
-        </View>
-
-        {/* Footer */}
-        <View className="mx-4 mt-6 mb-4">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800">
-            <Text className="text-center text-sm font-medium text-gray-600 dark:text-gray-300 mb-1">Version 1.0.0</Text>
-            <Text className="text-center text-xs text-gray-500 dark:text-gray-400">
-              Developed and Managed by The One Branding
+          <View className="mr-2 min-w-0 flex-1">
+            <Text numberOfLines={1} className={`text-[17px] font-extrabold ${M.ink}`}>
+              {user?.name || 'My Profile'}
+            </Text>
+            <Text numberOfLines={1} className={`mt-0.5 text-[13px] ${M.muted}`}>
+              {roleText}
+              {user?.store?.name ? ` · ${user.store.name}` : ''}
             </Text>
           </View>
-        </View>
-      </ScrollView>
+          <Feather name="chevron-right" size={18} color="#C3C0D0" />
+        </Pressable>
 
-      <StatusBar style={Platform.OS === 'ios' ? 'light' : 'auto'} />
-
-      <FormModal
-        visible={showLogoutModal}
-        title="Log Out"
-        description="Are you sure you want to log out of your account?"
-        onClose={() => setShowLogoutModal(false)}
-      >
-        <View className="items-center mb-5">
-          <View className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900 items-center justify-center mb-1">
-            <FontAwesome name="sign-out" size={24} color="#EF4444" />
-          </View>
+        {/* Work */}
+        <Text className={`mb-2.5 text-[17px] font-extrabold ${M.ink}`}>Work</Text>
+        <View style={M.soft} className="mb-5 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          <M.MoreMenuRow
+            isFirst
+            icon="file-text"
+            title="Bills"
+            subtitle="All sales"
+            onPress={() => router.push('/(tabs)/sales')}
+          />
+          <M.MoreMenuRow
+            icon="repeat"
+            iconBg="bg-[#FDF3E3] dark:bg-amber-950/50"
+            iconColor="#B45309"
+            title="Old phones"
+            subtitle="Buy and price"
+            badge={counts.oldPhones}
+            badgeTone="amber"
+            onPress={() => router.push('/(tabs)/oldPhone')}
+          />
+          <M.MoreMenuRow
+            icon="tag"
+            title="Discounts"
+            subtitle="Ask and approve"
+            badge={counts.discounts}
+            onPress={() => router.push('/(tabs)/sales/discountRequest')}
+          />
+          <M.MoreMenuRow
+            icon="trending-up"
+            iconBg="bg-[#FDECEC] dark:bg-rose-950/50"
+            iconColor="#D93025"
+            title="CRM"
+            subtitle="Leads, follow-ups, offers"
+            onPress={() => router.push('/(tabs)/crm')}
+          />
+          <M.MoreMenuRow
+            icon="check-square"
+            iconBg="bg-[#E8F8EE] dark:bg-emerald-950/50"
+            iconColor="#15803D"
+            title="Action center"
+            subtitle="Things waiting for you"
+            badge={counts.action}
+            badgeTone="red"
+            onPress={() => router.push('/(tabs)/settings/action-center' as any)}
+          />
         </View>
-        <View className="flex-row gap-3">
-          <View className="flex-1">
-            <Button title="Cancel" variant="outline" size="small" onPress={() => setShowLogoutModal(false)} />
-          </View>
-          <View className="flex-1">
-            <Button
-              title="Log Out"
-              variant="danger"
-              size="small"
-              onPress={async () => {
-                setShowLogoutModal(false);
-                await handleLogout();
-              }}
+
+        {/* Manage */}
+        <Text className={`mb-2.5 text-[17px] font-extrabold ${M.ink}`}>Manage</Text>
+        <View style={M.soft} className="mb-5 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          {isManagerOrAdmin && (
+            <>
+              <M.MoreMenuRow
+                isFirst
+                icon="bar-chart-2"
+                iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+                iconColor={isDark ? '#FFFFFF' : '#15121F'}
+                title="Reports"
+                subtitle="Sales and stock"
+                onPress={() => router.push(reportsRoute as any)}
+              />
+              <M.MoreMenuRow
+                icon="shopping-bag"
+                iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+                iconColor={isDark ? '#FFFFFF' : '#15121F'}
+                title="Stores"
+                subtitle="Branches and WhatsApp"
+                onPress={() => router.push('/(tabs)/stores')}
+              />
+              <M.MoreMenuRow
+                icon="users"
+                iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+                iconColor={isDark ? '#FFFFFF' : '#15121F'}
+                title="Staff"
+                subtitle="Team and roles"
+                onPress={() => router.push('/(tabs)/users')}
+              />
+              <M.MoreMenuRow
+                icon="clipboard"
+                iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+                iconColor={isDark ? '#FFFFFF' : '#15121F'}
+                title="Tasks"
+                subtitle="Assign and track work"
+                onPress={() => router.push(tasksRoute as any)}
+              />
+            </>
+          )}
+          <M.MoreMenuRow
+            isFirst={!isManagerOrAdmin}
+            icon="download"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Downloads"
+            subtitle="Excel exports"
+            onPress={() => router.push('/(tabs)/settings/export-jobs')}
+          />
+          {isManagerOrAdmin && (
+            <M.MoreMenuRow
+              icon="clock"
+              iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+              iconColor={isDark ? '#FFFFFF' : '#15121F'}
+              title="Change history"
+              subtitle="Audit trail"
+              onPress={() => router.push('/(tabs)/settings/audit-logs' as any)}
             />
-          </View>
+          )}
         </View>
-      </FormModal>
+
+        {/* Settings */}
+        <Text className={`mb-2.5 text-[17px] font-extrabold ${M.ink}`}>Settings</Text>
+        <View style={M.soft} className="mb-5 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          <M.MoreMenuRow
+            isFirst
+            icon="bell"
+            iconBg="bg-[#FDF3E3] dark:bg-amber-950/50"
+            iconColor="#B45309"
+            title="Notifications"
+            subtitle="Alerts and quiet time"
+            onPress={() => router.push('/(tabs)/settings/notifications')}
+          />
+          <M.MoreMenuRow
+            icon="shield"
+            title="Privacy"
+            subtitle="Lock, password, devices"
+            onPress={() => router.push('/(tabs)/settings/privacy')}
+          />
+          <M.MoreMenuRow
+            icon="hard-drive"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Storage"
+            subtitle="Cache and offline files"
+            onPress={() => router.push('/(tabs)/settings/storage')}
+          />
+          <M.MoreMenuRow
+            icon="help-circle"
+            iconBg="bg-[#E8F8EE] dark:bg-emerald-950/50"
+            iconColor="#15803D"
+            title="Help"
+            subtitle="Support and guides"
+            onPress={() => router.push('/(tabs)/settings/help')}
+          />
+          <M.MoreMenuRow
+            icon="info"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="About"
+            subtitle="Version 2.0.0"
+            onPress={() => router.push('/(tabs)/settings/about')}
+          />
+          <M.MoreSwitchRow
+            icon="moon"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Dark mode"
+            value={isDark}
+            onValueChange={val => setColorScheme(val ? 'dark' : 'light')}
+          />
+        </View>
+
+        <Pressable
+          onPress={() => void handleLogout()}
+          style={M.soft}
+          className="h-13 flex-row items-center justify-center rounded-full bg-[#FDECEC] py-3.5"
+        >
+          <Feather name="log-out" size={17} color="#D93025" />
+          <Text className="ml-2 text-[15px] font-bold text-[#D93025]">
+            {confirmLogout ? 'Tap again to log out' : 'Log out'}
+          </Text>
+        </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
-};
-
-export default Settings;
+}
