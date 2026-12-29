@@ -165,40 +165,46 @@ export default function Stock() {
                   )
                 }
                 style={soft}
-                className="w-[48.5%] p-3 mb-3 rounded-3xl bg-white dark:bg-gray-900"
+                className="w-[48.5%] mb-3 rounded-3xl overflow-hidden bg-white dark:bg-gray-900"
               >
-                <Image
-                  source={photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')}
-                  resizeMode="contain"
-                  style={{ height: 112, width: '100%' }}
-                />
-                <Text numberOfLines={1} className={`mt-2 text-[15px] font-bold ${ink}`}>
-                  {p.brand}
-                </Text>
-                <Text numberOfLines={2} className={`h-10 text-[13px] leading-5 ${muted}`}>
-                  {[p.model, [p.baseRam ?? p.ram, p.baseStorage ?? p.storage].filter(Boolean).join('/')]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-                <View className="h-4 flex-row mt-1">
-                  {colors.slice(0, 5).map(c => (
-                    <View
-                      key={c}
-                      className="w-3.5 h-3.5 mr-1.5 rounded-full border border-gray-200"
-                      style={{ backgroundColor: dot(c) }}
-                    />
-                  ))}
+                <View className="w-full h-36 bg-[#F6F5FA] dark:bg-gray-800 overflow-hidden items-center justify-center">
+                  <Image
+                    source={
+                      photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')
+                    }
+                    resizeMode={photo.startsWith('http') ? 'cover' : 'contain'}
+                    style={photo.startsWith('http') ? { height: '100%', width: '100%' } : { height: 108, width: 108 }}
+                  />
                 </View>
-                <Text className={`mt-1 text-[15px] font-extrabold ${ink}`}>
-                  {rupees(isNew ? p.basePrice : p.finalPurchasePrice)}
-                </Text>
-                <Text className={`text-xs ${muted}`}>
-                  {isNew
-                    ? `${p.totalStock ?? 0} left`
-                    : [p.condition, p.purchaseStatus, p.imei && `IMEI …${String(p.imei).slice(-4)}`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                </Text>
+                <View className="p-3">
+                  <Text numberOfLines={1} className={`text-[15px] font-bold ${ink}`}>
+                    {p.brand}
+                  </Text>
+                  <Text numberOfLines={2} className={`h-10 text-[13px] leading-5 ${muted}`}>
+                    {[p.model, [p.baseRam ?? p.ram, p.baseStorage ?? p.storage].filter(Boolean).join('/')]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                  <View className="h-4 flex-row mt-1">
+                    {colors.slice(0, 5).map(c => (
+                      <View
+                        key={c}
+                        className="w-3.5 h-3.5 mr-1.5 rounded-full border border-gray-200"
+                        style={{ backgroundColor: dot(c) }}
+                      />
+                    ))}
+                  </View>
+                  <Text className={`mt-1 text-[15px] font-extrabold ${ink}`}>
+                    {rupees(isNew ? p.basePrice : p.finalPurchasePrice)}
+                  </Text>
+                  <Text className={`text-xs ${muted}`}>
+                    {isNew
+                      ? `${p.totalStock ?? 0} left`
+                      : [p.condition, p.purchaseStatus, p.imei && `IMEI …${String(p.imei).slice(-4)}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </Text>
+                </View>
               </Pressable>
             );
           })}

@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { Feather } from '@expo/vector-icons';
-import { ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notifyInfo } from '@/lib/toast';
@@ -11,6 +10,7 @@ export default function AboutScreen() {
   const router = useRouter();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
+  const logo = isDark ? require('@/assets/images/dark-logo.png') : require('@/assets/images/light-logo.png');
 
   return (
     <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
@@ -18,9 +18,12 @@ export default function AboutScreen() {
 
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 24 }}>
         <View className="mb-7 items-center">
-          <View style={M.soft} className="mb-4 h-20 w-20 items-center justify-center rounded-[24px] bg-[#5B4BFF]">
-            <Feather name="smartphone" size={34} color="#FFFFFF" />
-          </View>
+          <Image
+            source={logo}
+            accessibilityLabel="Talk Time Mobile"
+            resizeMode="contain"
+            style={{ height: 84, marginBottom: 12, width: 180 }}
+          />
           <Text className={`text-[26px] font-extrabold ${M.ink}`}>TalkTime Mobile</Text>
           <Text className={`mt-1 text-[13px] ${M.muted}`}>Badhu shakya chhe · Version 2.0.0</Text>
         </View>
