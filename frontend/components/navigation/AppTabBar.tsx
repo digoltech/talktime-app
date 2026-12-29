@@ -136,7 +136,7 @@ export function AppTabBar({ badge, role, state }: Props) {
           )}
           {badge > 0 && (
             <View className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center bg-[#E5383B]">
-              <Text className="text-[10px] font-bold text-white">{badge}</Text>
+              <Text className="text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</Text>
             </View>
           )}
         </Pressable>
