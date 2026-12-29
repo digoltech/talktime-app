@@ -1,321 +1,220 @@
-import { useFocusEffect } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
+import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
+import usersService from '@/services/users.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { FormModal } from '@/components/common/FormModal';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { SkeletonBlock } from '@/components/feedback/SkeletonBlock';
 import exportJobsService, { type ExportJob } from '@/services/exportJobs.service';
 
-const STATUS_UI: Record<
-  ExportJob['status'],
-  { badgeClass: string; icon: keyof typeof FontAwesome.glyphMap; label: string }
-> = {
-  COMPLETED: {
-    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
-    icon: 'check-circle',
-    label: 'Completed',
-  },
-  FAILED: {
-    badgeClass: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-    icon: 'times-circle',
-    label: 'Failed',
-  },
-  PROCESSING: {
-    badgeClass: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    icon: 'spinner',
-    label: 'Processing',
-  },
-  QUEUED: {
-    badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-    icon: 'clock-o',
-    label: 'Queued',
-  },
-};
+const QUICK_EXPORTS = [
+  { exportType: 'sales', icon: 'file-text' as const, label: 'Bills' },
+  { exportType: 'newPhones', icon: 'box' as const, label: 'Stock' },
+  { exportType: 'oldPhones', icon: 'repeat' as const, label: 'Old phones' },
+  { exportType: 'customers', icon: 'users' as const, label: 'Customers' },
+];
 
-const formatDateTime = (dateString?: string | null) => {
-  if (!dateString) return 'N/A';
-  return new Date(dateString).toLocaleString('en-US', {
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    month: 'short',
-  });
-};
-
-const formatJobType = (type: string) => type.replaceAll('/', ' / ').replaceAll('-', ' ').replaceAll('_', ' ').trim();
-
-export default function ExportJobsScreen() {
+export default function DownloadsScreen() {
+  const router = useRouter();
   const { accessToken } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
   const [jobs, setJobs] = useState<ExportJob[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [busyJobId, setBusyJobId] = useState<number | null>(null);
-  const [deleteJobId, setDeleteJobId] = useState<number | null>(null);
+  const [busyType, setBusyType] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
-  const loadJobs = useCallback(
-    async (showSkeleton: boolean) => {
-      if (!accessToken) {
-        setJobs([]);
-        setLoading(false);
-        return;
-      }
-      if (showSkeleton) setLoading(true);
-      try {
-        const response = await exportJobsService.list<any>(undefined, { accessToken });
-        setJobs((response?.data?.data || []) as ExportJob[]);
-      } catch (error) {
-        notifyError(error, { title: 'Failed to load downloads' });
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [accessToken],
-  );
-
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      void loadJobs(true);
-    });
-  }, [loadJobs]);
+  const load = useCallback(async () => {
+    if (!accessToken) return;
+    try {
+      setLoading(true);
+      const res = await exportJobsService.list<any>({ limit: 20, page: 1 }, { accessToken });
+      const rows = res.data?.data?.jobs ?? res.data?.jobs ?? res.data?.data ?? [];
+      setJobs(Array.isArray(rows) ? rows : []);
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to load downloads.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken]);
 
   useFocusEffect(
     useCallback(() => {
-      void loadJobs(false);
-      const interval = setInterval(() => {
-        void loadJobs(false);
-      }, 10000);
-      return () => clearInterval(interval);
-    }, [loadJobs]),
+      void load();
+    }, [load]),
   );
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadJobs(false);
+  const triggerExport = async (exportType: string, label: string) => {
+    if (!accessToken) return;
+    try {
+      setBusyType(exportType);
+      await usersService.post('/exports/jobs', { exportType, format: 'xlsx' }, undefined, { accessToken });
+      notifySuccess(`${label} export queued`);
+      await load();
+    } catch (error) {
+      notifyError(error, { fallbackMessage: `Could not start ${label} export.` });
+    } finally {
+      setBusyType(null);
+    }
   };
 
-  const summary = useMemo(
-    () => ({
-      completed: jobs.filter(job => job.status === 'COMPLETED').length,
-      failed: jobs.filter(job => job.status === 'FAILED').length,
-      queued: jobs.filter(job => job.status === 'QUEUED' || job.status === 'PROCESSING').length,
-    }),
-    [jobs],
-  );
-
-  const handleOpen = async (jobId: number) => {
+  const handleDownload = async (job: ExportJob) => {
     if (!accessToken) return;
-    setBusyJobId(jobId);
     try {
-      const response = await exportJobsService.getById<any>(jobId, { accessToken });
-      const fileUrl = response?.data?.data?.file?.url as string | undefined;
-      if (!fileUrl) {
-        notifyError('Download link expired or not ready yet');
-        return;
+      setDownloadingId(job.id);
+      const res = await exportJobsService.getById<any>(job.id, { accessToken });
+      const file = res.data?.data?.file ?? res.data?.file;
+      const url = file?.signedUrl ?? file?.downloadUrl ?? file?.url ?? res.data?.data?.signedUrl;
+      if (!url) {
+        return notifyError('Download link is not available yet.', { title: 'Not Ready' });
       }
-      await Linking.openURL(fileUrl);
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = job.fileName || `${job.type || 'export'}.xlsx`;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        await Linking.openURL(url);
+      }
+      notifySuccess('Download started');
     } catch (error) {
-      notifyError(error, { title: 'Failed to open download' });
+      notifyError(error, { fallbackMessage: 'Failed to download file.' });
     } finally {
-      setBusyJobId(null);
+      setDownloadingId(null);
     }
   };
 
   const handleRetry = async (jobId: number) => {
-    if (!accessToken) return;
-    setBusyJobId(jobId);
     try {
       await exportJobsService.retry(jobId, { accessToken });
-      notifySuccess('Retry queued', 'Your export will appear once processed.');
-      await loadJobs(false);
+      notifySuccess('Export retried');
+      await load();
     } catch (error) {
-      notifyError(error, { title: 'Failed to retry export' });
-    } finally {
-      setBusyJobId(null);
-    }
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!accessToken || !deleteJobId) return;
-    setBusyJobId(deleteJobId);
-    try {
-      await exportJobsService.delete(deleteJobId, { accessToken });
-      setJobs(prev => prev.filter(job => job.id !== deleteJobId));
-      notifySuccess('Deleted', 'Export job removed');
-      setDeleteJobId(null);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to delete export job' });
-    } finally {
-      setBusyJobId(null);
+      notifyError(error, { fallbackMessage: 'Could not retry export.' });
     }
   };
 
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-    >
-      <View className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-        <Text className="text-base font-semibold text-gray-900 dark:text-white">Download Center</Text>
-        <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Only your export jobs are shown here. Completed and failed jobs also appear in notifications.
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <M.MoreHeader
+        isDark={isDark}
+        onBack={() => router.back()}
+        right={
+          <M.MoreCircleButton
+            accessibilityLabel="New Bills export"
+            icon="plus"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => void triggerExport('sales', 'Bills')}
+          />
+        }
+        title="Downloads"
+      />
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 4 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text className={`mb-4 text-[13px] leading-5 ${M.muted}`}>
+          Excel files you asked for. Big files are made in the background, we will notify you.
         </Text>
-        <View className="mt-3 flex-row gap-2">
-          <View className="rounded-full bg-blue-50 px-3 py-1 dark:bg-blue-950/40">
-            <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-              In progress: {summary.queued}
-            </Text>
-          </View>
-          <View className="rounded-full bg-emerald-50 px-3 py-1 dark:bg-emerald-950/40">
-            <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              Completed: {summary.completed}
-            </Text>
-          </View>
-          <View className="rounded-full bg-red-50 px-3 py-1 dark:bg-red-950/40">
-            <Text className="text-xs font-semibold text-red-700 dark:text-red-300">Failed: {summary.failed}</Text>
-          </View>
-        </View>
-      </View>
 
-      {loading ? (
-        <View className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-          <SkeletonBlock height={56} rounded="lg" className="mb-3" />
-          <SkeletonBlock height={56} rounded="lg" className="mb-3" />
-          <SkeletonBlock height={56} rounded="lg" />
-        </View>
-      ) : jobs.length === 0 ? (
-        <View className="items-center rounded-2xl border border-gray-200 bg-white p-10 dark:border-gray-800 dark:bg-gray-900">
-          <FontAwesome name="download" size={22} color="#9CA3AF" />
-          <Text className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">No exports yet</Text>
-          <Text className="mt-1 text-center text-xs text-gray-500 dark:text-gray-400">
-            Start any export from dashboards, lists, or analytics and it will show here.
-          </Text>
-        </View>
-      ) : (
-        <View className="gap-3">
-          {jobs.map(job => {
-            const ui = STATUS_UI[job.status];
-            const showRetry = job.status === 'FAILED';
-            const showOpen = job.status === 'COMPLETED';
-            return (
-              <View
-                key={job.id}
-                className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
-              >
-                <View className="flex-row items-start justify-between">
-                  <View className="mr-2 flex-1">
-                    <Text className="text-sm font-semibold text-gray-900 dark:text-white" numberOfLines={1}>
-                      {formatJobType(job.type)}
+        {/* Jobs list */}
+        <View style={M.soft} className="mb-6 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          {loading ? (
+            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
+          ) : jobs.length === 0 ? (
+            <Text className={`p-6 text-center text-[13px] ${M.muted}`}>No export files yet.</Text>
+          ) : (
+            jobs.map((job, idx) => {
+              const isDone = job.status === 'COMPLETED';
+              const isFailed = job.status === 'FAILED';
+              const iconBg = isDone ? 'bg-[#E8F8EE]' : isFailed ? 'bg-[#FDECEC]' : 'bg-[#EEECFF]';
+              const iconColor = isDone ? '#15803D' : isFailed ? '#D93025' : '#5B4BFF';
+              const iconName = isDone ? 'check' : isFailed ? 'alert-triangle' : 'clock';
+              const sub = isDone
+                ? `${job.format || 'Excel'} · ready`
+                : isFailed
+                  ? 'Failed · tap to retry'
+                  : `${job.format || 'Excel'} · making…`;
+
+              return (
+                <View
+                  key={job.id}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className={`mr-3 h-10 w-10 items-center justify-center rounded-full ${iconBg}`}>
+                    <Feather name={iconName} size={17} color={iconColor} />
+                  </View>
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-bold ${M.ink}`}>
+                      {job.fileName || job.type}
                     </Text>
-                    <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      Job #{job.id} • {job.format}
+                    <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${M.muted}`}>
+                      {sub}
                     </Text>
                   </View>
-                  <View className={`rounded-full px-2 py-1 ${ui.badgeClass}`}>
-                    <Text className="text-[11px] font-semibold">
-                      <FontAwesome name={ui.icon} size={11} /> {ui.label}
-                    </Text>
-                  </View>
+                  {isDone ? (
+                    <Pressable
+                      disabled={downloadingId === job.id}
+                      onPress={() => void handleDownload(job)}
+                      className="rounded-full bg-[#EEECFF] px-3.5 py-1.5"
+                    >
+                      <Text className="text-[12px] font-bold text-[#5B4BFF]">
+                        {downloadingId === job.id ? 'Opening…' : 'Download'}
+                      </Text>
+                    </Pressable>
+                  ) : isFailed ? (
+                    <Pressable
+                      onPress={() => void handleRetry(job.id)}
+                      className="rounded-full bg-[#FDECEC] px-3.5 py-1.5"
+                    >
+                      <Text className="text-[12px] font-bold text-[#D93025]">Retry</Text>
+                    </Pressable>
+                  ) : (
+                    <View className="rounded-full bg-[#F3F2F8] px-3 py-1.5 dark:bg-gray-800">
+                      <Text className={`text-[12px] font-bold ${M.muted}`}>{job.progress || 0}%</Text>
+                    </View>
+                  )}
                 </View>
+              );
+            })
+          )}
+        </View>
 
-                <View className="mt-3 flex-row justify-between">
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">
-                    Created: {formatDateTime(job.createdAt)}
-                  </Text>
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">Progress: {job.progress || 0}%</Text>
-                </View>
-
-                {job.error ? (
-                  <Text className="mt-2 text-xs text-red-600 dark:text-red-400" numberOfLines={2}>
-                    {job.error}
-                  </Text>
-                ) : null}
-
-                {!!job.fileName && (
-                  <Text className="mt-2 text-xs text-gray-600 dark:text-gray-300" numberOfLines={1}>
-                    File: {job.fileName}
-                  </Text>
+        <Text className={`mb-3 text-[18px] font-extrabold ${M.ink}`}>Make a new file</Text>
+        <View className="flex-row flex-wrap justify-between">
+          {QUICK_EXPORTS.map(item => (
+            <Pressable
+              key={item.exportType}
+              disabled={busyType === item.exportType}
+              onPress={() => void triggerExport(item.exportType, item.label)}
+              style={M.soft}
+              className="mb-3 h-[74px] w-[48.5%] flex-row items-center rounded-[22px] bg-white px-4 dark:bg-gray-900"
+            >
+              <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-[#EEECFF]">
+                {busyType === item.exportType ? (
+                  <ActivityIndicator size="small" color="#5B4BFF" />
+                ) : (
+                  <Feather name={item.icon} size={18} color="#5B4BFF" />
                 )}
-
-                <View className="mt-3 flex-row gap-2">
-                  {showRetry ? (
-                    <View className="flex-1">
-                      <Button
-                        title={busyJobId === job.id ? 'Retrying...' : 'Retry'}
-                        variant="outline"
-                        size="small"
-                        onPress={() => {
-                          void handleRetry(job.id);
-                        }}
-                        disabled={busyJobId === job.id}
-                      />
-                    </View>
-                  ) : null}
-                  {showOpen ? (
-                    <View className="flex-1">
-                      <Button
-                        title={busyJobId === job.id ? 'Opening...' : 'Open Download'}
-                        variant="success"
-                        size="small"
-                        onPress={() => {
-                          void handleOpen(job.id);
-                        }}
-                        disabled={busyJobId === job.id}
-                      />
-                    </View>
-                  ) : null}
-                  <View className="flex-1">
-                    <Button
-                      title={busyJobId === job.id ? 'Deleting...' : 'Delete'}
-                      variant="danger"
-                      size="small"
-                      onPress={() => setDeleteJobId(job.id)}
-                      disabled={busyJobId === job.id}
-                    />
-                  </View>
-                </View>
               </View>
-            );
-          })}
+              <Text className={`text-[15px] font-bold ${M.ink}`}>{item.label}</Text>
+            </Pressable>
+          ))}
         </View>
-      )}
-
-      <Pressable
-        onPress={() => void loadJobs(false)}
-        className="mt-4 items-center rounded-xl border border-gray-200 bg-white py-3 dark:border-gray-700 dark:bg-gray-900"
-      >
-        <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">Refresh jobs</Text>
-      </Pressable>
-
-      <FormModal
-        visible={deleteJobId !== null}
-        title="Delete Export Job"
-        description="This removes the job from Download Center. If file exists, it will be deleted from storage too."
-        onClose={() => setDeleteJobId(null)}
-      >
-        <View className="flex-row gap-2">
-          <View className="flex-1">
-            <Button title="Cancel" variant="outline" size="small" onPress={() => setDeleteJobId(null)} />
-          </View>
-          <View className="flex-1">
-            <Button
-              title={busyJobId === deleteJobId ? 'Deleting...' : 'Delete'}
-              variant="danger"
-              size="small"
-              onPress={() => {
-                void handleDeleteConfirm();
-              }}
-              disabled={busyJobId === deleteJobId}
-            />
-          </View>
-        </View>
-      </FormModal>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

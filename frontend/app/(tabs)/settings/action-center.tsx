@@ -1,182 +1,158 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
-import type { ActionCenterItem, OpsRules } from '@/types/ops.types';
-
+import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
 import opsService from '@/services/ops.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { CommonHeader } from '@/components/common/CommonHeader';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
 import notificationsService from '@/services/crm/notifications.service';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
+type FilterTab = 'all' | 'approvals' | 'customers' | 'stock';
 
-const priorityStyle = {
-  HIGH: 'bg-rose-100 text-rose-700',
-  LOW: 'bg-slate-100 text-slate-700',
-  MEDIUM: 'bg-amber-100 text-amber-700',
-} as const;
+const ACTION_LABEL = (item: any) => {
+  const t = String(item.type || '').toUpperCase();
+  const ent = String(item.entityType || '');
+  if (t.includes('DISCOUNT') || t.includes('APPROV')) return 'Decide';
+  if (ent === 'FollowUp' || t.includes('FOLLOW')) return 'Call';
+  if (t.includes('RESERV') || t.includes('HOLD')) return 'Bill';
+  if (ent === 'InventoryWaitlist' || t.includes('WAITLIST')) return 'Tell';
+  if (t.includes('EXPORT')) return 'Retry';
+  return 'Open';
+};
+
+const ICON_FOR = (item: any): { bg: string; color: string; icon: keyof typeof Feather.glyphMap } => {
+  const t = String(item.type || '').toUpperCase();
+  const ent = String(item.entityType || '');
+  if (t.includes('DISCOUNT') || t.includes('APPROV')) return { bg: 'bg-[#EEECFF]', color: '#5B4BFF', icon: 'tag' };
+  if (ent === 'FollowUp' || t.includes('FOLLOW')) return { bg: 'bg-[#FDF3E3]', color: '#B45309', icon: 'phone' };
+  if (t.includes('RESERV') || t.includes('HOLD')) return { bg: 'bg-[#FDECEC]', color: '#D93025', icon: 'lock' };
+  if (ent === 'InventoryWaitlist') return { bg: 'bg-[#E8F8EE]', color: '#15803D', icon: 'bell' };
+  if (t.includes('EXPORT')) return { bg: 'bg-[#FDECEC]', color: '#D93025', icon: 'download' };
+  return { bg: 'bg-[#FDF3E3]', color: '#B45309', icon: 'zap' };
+};
 
 export default function ActionCenterScreen() {
-  const { accessToken, role } = useAuth();
   const router = useRouter();
-  const [items, setItems] = useState<ActionCenterItem[]>([]);
-  const [rules, setRules] = useState<OpsRules | null>(null);
+  const { accessToken, role } = useAuth();
+  const [tab, setTab] = useState<FilterTab>('all');
+  const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!accessToken) return;
     try {
-      const [actionRes, rulesRes] = await Promise.all([
-        opsService.getActionCenter<any>({ accessToken }),
-        opsService.getRules<any>(undefined, { accessToken }),
-      ]);
-      setItems((actionRes.data?.data?.items || []) as ActionCenterItem[]);
-      setRules((rulesRes.data?.data?.rules || null) as OpsRules | null);
+      setLoading(true);
+      const res = await opsService.getActionCenter<any>({ accessToken });
+      const rows = res.data?.data?.items ?? [];
+      setItems(Array.isArray(rows) ? rows : []);
     } catch (error) {
-      notifyError(error, { title: 'Failed to load action center' });
+      notifyError(error, { fallbackMessage: 'Failed to load action center.' });
       setItems([]);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
-  };
+  }, [accessToken]);
 
-  const loadEvent = useEventCallback((...args: Parameters<typeof load>) => load(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      loadEvent();
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  const filtered = useMemo(() => {
+    if (tab === 'all') return items;
+    return items.filter(it => {
+      const text = `${it.type || ''} ${it.entityType || ''} ${it.title || ''}`.toUpperCase();
+      if (tab === 'approvals')
+        return text.includes('DISCOUNT') || text.includes('APPROV') || text.includes('OLD_PHONE');
+      if (tab === 'customers') return text.includes('LEAD') || text.includes('FOLLOW') || text.includes('CUSTOMER');
+      return text.includes('STOCK') || text.includes('INVENTORY') || text.includes('EXPORT');
     });
-  }, [accessToken, loadEvent]);
+  }, [items, tab]);
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await load();
-  };
-
-  const runAutomation = async () => {
+  const openItem = async (item: any) => {
     if (!accessToken) return;
-    setBusyId('automation');
-    try {
-      await opsService.runAutomation({ accessToken });
-      notifySuccess('Automation run completed');
-      await load();
-    } catch (error) {
-      notifyError(error, { title: 'Failed to run automation' });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const openItem = async (item: ActionCenterItem) => {
-    if (!accessToken) return;
-    setBusyId(item.id);
     try {
       if (item.type === 'NOTIFICATION' && item.entityId) {
         await notificationsService.markRead(item.entityId, { accessToken });
-      } else if (item.type === 'EXPORT_RETRY' && item.entityId) {
-        router.push('/settings/export-jobs' as any);
-      } else if (item.type === 'DISCOUNT_APPROVAL') {
+        notifySuccess('Marked read');
+      } else if (item.type === 'EXPORT_RETRY') {
+        router.push('/(tabs)/settings/export-jobs');
+      } else if (item.type === 'DISCOUNT_APPROVAL' && item.entityId) {
         router.push(`/(tabs)/sales/discountRequest/DiscountRequestProfile?id=${item.entityId}` as any);
       } else if (item.entityType === 'Lead' && item.entityId) {
         router.push(`/(tabs)/crm/leads/LeadProfile?id=${item.entityId}` as any);
-      } else if (item.entityType === 'FollowUp' && item.meta?.leadId) {
-        router.push(`/(tabs)/crm/leads/LeadProfile?id=${item.meta.leadId}` as any);
-      } else if (item.entityType === 'Campaign' && item.entityId) {
-        router.push(`/(tabs)/crm/campaigns/CampaignProfile?id=${item.entityId}` as any);
-      } else if (item.entityType === 'InventoryWaitlist' && item.meta?.leadId) {
+      } else if ((item.entityType === 'FollowUp' || item.entityType === 'InventoryWaitlist') && item.meta?.leadId) {
         router.push(`/(tabs)/crm/leads/LeadProfile?id=${item.meta.leadId}` as any);
       } else if (item.entityType === 'CustomerJourney' && item.meta?.customerId) {
         router.push(`/(tabs)/customers/CustomerProfile?id=${item.meta.customerId}` as any);
       } else if (item.type === 'TASK') {
-        router.push(
-          (role === 'STORE_MANAGER'
-            ? '/(tabs)/manager-home/Tasks'
-            : role === 'ADMIN'
-              ? '/(tabs)/admin-home/Tasks'
-              : '/(tabs)/settings/action-center') as any,
-        );
+        router.push((role === 'ADMIN' ? '/(tabs)/admin-home/Tasks' : '/(tabs)/manager-home/Tasks') as any);
       }
-
       await load();
     } catch (error) {
-      notifyError(error, { title: 'Failed to open item' });
-    } finally {
-      setBusyId(null);
+      notifyError(error, { fallbackMessage: 'Failed to open item.' });
     }
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerStyle={{ paddingBottom: 120 }}
-      >
-        <CommonHeader title="Action Center" description="Urgent work, approvals, retries, and due journeys." />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+        <Text className={`text-[13px] font-semibold ${M.muted}`}>{items.length} things need you</Text>
+        <Text className={`mb-4 text-[28px] font-extrabold ${M.ink}`}>Action center</Text>
 
-        <View className="px-4">
-          <View className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-4">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Ops Rules</Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Lead SLA {rules?.leadResponseHours ?? '-'}h • Follow-up escalation{' '}
-              {rules?.followUpEscalationMinutes ?? '-'}m
-            </Text>
-            <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Reservation warning {rules?.reservationExpiringHours ?? '-'}h • Retention due window{' '}
-              {rules?.retentionDueHours ?? '-'}h
-            </Text>
-            <View className="mt-3">
-              <Button
-                title={busyId === 'automation' ? 'Running...' : 'Run Automation Sweep'}
-                variant="secondary"
-                size="small"
-                onPress={runAutomation}
-                loading={busyId === 'automation'}
-              />
-            </View>
-          </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
+          {(
+            [
+              ['all', `All ${items.length}`],
+              ['approvals', 'Approvals'],
+              ['customers', 'Customers'],
+              ['stock', 'Stock'],
+            ] as const
+          ).map(([key, label]) => (
+            <M.MorePill key={key} active={tab === key} label={label} onPress={() => setTab(key)} />
+          ))}
+        </ScrollView>
 
+        <View style={M.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
           {loading ? (
-            <Text className="text-sm text-gray-500 dark:text-gray-400">Loading action center...</Text>
-          ) : items.length === 0 ? (
-            <View className="bg-white dark:bg-gray-900 rounded-2xl p-6 border border-gray-200 dark:border-gray-800">
-              <Text className="text-sm font-semibold text-gray-900 dark:text-white">No urgent work</Text>
-              <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2">Your inbox is clear for now.</Text>
-            </View>
+            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
+          ) : filtered.length === 0 ? (
+            <Text className={`p-6 text-center text-[13px] ${M.muted}`}>All caught up! Nothing pending here.</Text>
           ) : (
-            items.map(item => (
-              <Pressable
-                key={item.id}
-                onPress={() => openItem(item)}
-                className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-200 dark:border-gray-800 mb-3"
-              >
-                <View className="flex-row items-start justify-between">
-                  <View className="flex-1 pr-3">
-                    <Text className="text-sm font-semibold text-gray-900 dark:text-white">{item.title}</Text>
-                    <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">{item.message}</Text>
+            filtered.map((item, idx) => {
+              const badge = ICON_FOR(item);
+              const cta = ACTION_LABEL(item);
+              return (
+                <Pressable
+                  key={item.id ?? `${item.type}-${idx}`}
+                  onPress={() => void openItem(item)}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className={`mr-3 h-10 w-10 items-center justify-center rounded-full ${badge.bg}`}>
+                    <Feather name={badge.icon} size={18} color={badge.color} />
                   </View>
-                  <Text
-                    className={`text-[10px] px-2 py-1 rounded-full ${priorityStyle[item.priority] || priorityStyle.MEDIUM}`}
-                  >
-                    {item.priority}
-                  </Text>
-                </View>
-                <View className="flex-row items-center justify-between mt-3">
-                  <Text className="text-[11px] text-gray-500 dark:text-gray-400">
-                    {item.dueAt ? new Date(item.dueAt).toLocaleString() : item.type.replaceAll('_', ' ')}
-                  </Text>
-                  <Text className="text-[11px] font-semibold text-violet-600 dark:text-violet-400">
-                    {busyId === item.id ? 'Opening...' : item.cta.replaceAll('_', ' ')}
-                  </Text>
-                </View>
-              </Pressable>
-            ))
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-bold ${M.ink}`}>
+                      {item.title}
+                    </Text>
+                    {!!item.subtitle && (
+                      <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${M.muted}`}>
+                        {item.subtitle}
+                      </Text>
+                    )}
+                  </View>
+                  <View className="rounded-full bg-[#EEECFF] px-3.5 py-1.5">
+                    <Text className="text-[12px] font-bold text-[#5B4BFF]">{cta}</Text>
+                  </View>
+                </Pressable>
+              );
+            })
           )}
         </View>
       </ScrollView>

@@ -2,10 +2,11 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
+import { AppSwitch } from '@/components/ui/AppSwitch';
 import { useSaleForm } from '@/context/SaleFormContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { PaymentMethod, InventoryType } from '@/types/sale.types';
@@ -407,13 +408,7 @@ export default function PaymentSelectionStep() {
             <Feather name="message-circle" size={18} color="#1E8E4A" />
           </View>
           <Text className={`flex-1 text-[15px] font-bold ${ink}`}>Send bill on WhatsApp</Text>
-          <Switch
-            value={whatsapp}
-            onValueChange={setWhatsapp}
-            trackColor={{ false: '#D9D7E3', true: '#34C759' }}
-            thumbColor="#FFFFFF"
-            {...({ activeThumbColor: '#FFFFFF' } as object)}
-          />
+          <AppSwitch accessibilityLabel="Send bill on WhatsApp" value={whatsapp} onValueChange={setWhatsapp} />
         </View>
       </ScrollView>
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColorScheme } from 'nativewind';
 import { usePathname, useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
@@ -24,21 +25,16 @@ const quick: Item[] = [
   ['call-outline', 'Add follow-up', 'Remind me to call', '#B86E00', '/(tabs)/sales/followups'],
 ];
 
-const more: Item[] = [
-  ['receipt-outline', 'Sales', 'Bills and reports', '#5B4BFF', '/(tabs)/sales'],
-  ['swap-horizontal', 'Old phones', 'Bought phones', '#B86E00', '/(tabs)/oldPhone'],
-  ['analytics-outline', 'CRM', 'Leads and follow-ups', '#1E8E4A', '/(tabs)/crm'],
-  ['settings-outline', 'Settings', 'Profile and app', '#5B4BFF', '/(tabs)/settings'],
-];
-const stores: Item = ['business-outline', 'Stores', 'Manage stores', '#C62828', '/(tabs)/stores'];
-
 type Props = { state: { index: number; routes: { name: string }[] }; role: string | null; badge: number };
 
 export function AppTabBar({ badge, role, state }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const inactiveIconColor = isDark ? '#E5E7EB' : '#15121F';
   const { bottom } = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'quick' | 'more' | null>(null);
+  const [sheet, setSheet] = useState<'quick' | null>(null);
   const current = state.routes[state.index]?.name;
   const home = role === 'ADMIN' ? 'admin-home' : role === 'STORE_MANAGER' ? 'manager-home' : 'employee-home';
   const tabs = [
@@ -46,7 +42,7 @@ export function AppTabBar({ badge, role, state }: Props) {
     { icon: 'box', label: 'Stock', name: 'newPhone' },
     { icon: 'users', label: 'Customers', name: 'customers' },
   ];
-  const items = sheet === 'quick' ? quick : role === 'EMPLOYEE' ? more : [...more, stores];
+  const items = quick;
   const go = (route: string) => {
     setSheet(null);
     router.push(route as any);
@@ -72,6 +68,18 @@ export function AppTabBar({ badge, role, state }: Props) {
     pathname.includes('/discountRequest/AddDiscountRequest') ||
     pathname.includes('/discountRequest/DiscountRequestProfile') ||
     pathname.includes('/discountRequest/EditDiscountRequest') ||
+    pathname.includes('/Analytics') ||
+    pathname.startsWith('/settings/profile') ||
+    pathname.startsWith('/settings/edit-profile') ||
+    pathname.startsWith('/settings/notifications') ||
+    pathname.startsWith('/settings/privacy') ||
+    pathname.startsWith('/settings/storage') ||
+    pathname.startsWith('/settings/export-jobs') ||
+    pathname.startsWith('/settings/help') ||
+    pathname.startsWith('/settings/about') ||
+    pathname.startsWith('/settings/privacy-policy') ||
+    pathname.startsWith('/settings/terms') ||
+    pathname.startsWith('/settings/audit-logs') ||
     pathname.includes('/oldPhone/AddOldPhone') ||
     pathname.includes('/oldPhone/OldPhoneProfile') ||
     pathname.includes('/oldPhone/EditOldPhone')
@@ -89,8 +97,9 @@ export function AppTabBar({ badge, role, state }: Props) {
         className="flex-1 h-[60px] flex-row items-center justify-between px-1.5 rounded-full bg-white dark:bg-gray-900"
       >
         {tabs.map(t => {
-          // The Bills list belongs to Home
-          const active = current === t.name || (t.name === home && pathname === '/sales');
+          // The Bills list belongs to Home; Tasks belongs to More
+          const active =
+            (current === t.name || (t.name === home && pathname === '/sales')) && !pathname.includes('/Tasks');
           return (
             <Pressable
               key={t.name}
@@ -99,9 +108,9 @@ export function AppTabBar({ badge, role, state }: Props) {
               className={`h-11 flex-row items-center rounded-full ${active ? 'shrink px-3 bg-[#5B4BFF]' : 'px-2'}`}
             >
               {t.icon === 'home' ? (
-                <Ionicons name="home" size={21} color={active ? '#FFFFFF' : '#15121F'} />
+                <Ionicons name="home" size={21} color={active ? '#FFFFFF' : inactiveIconColor} />
               ) : (
-                <Feather name={t.icon as any} size={22} color={active ? '#FFFFFF' : '#15121F'} />
+                <Feather name={t.icon as any} size={22} color={active ? '#FFFFFF' : inactiveIconColor} />
               )}
               {active && (
                 <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">
@@ -111,11 +120,26 @@ export function AppTabBar({ badge, role, state }: Props) {
             </Pressable>
           );
         })}
-        <Pressable accessibilityLabel="More" onPress={() => setSheet('more')} className="h-11 px-2 justify-center">
-          <Feather name="more-horizontal" size={26} color="#15121F" />
+        <Pressable
+          accessibilityLabel="More"
+          onPress={() => go('/(tabs)/settings')}
+          className={`h-11 flex-row items-center rounded-full ${
+            current === 'settings' || pathname.includes('/Tasks') ? 'shrink px-3 bg-[#5B4BFF]' : 'px-2'
+          }`}
+        >
+          <Feather
+            name="more-horizontal"
+            size={24}
+            color={current === 'settings' || pathname.includes('/Tasks') ? '#FFFFFF' : inactiveIconColor}
+          />
+          {(current === 'settings' || pathname.includes('/Tasks')) && (
+            <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">
+              More
+            </Text>
+          )}
           {badge > 0 && (
-            <View className="absolute top-0 right-1 min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center bg-[#E5383B]">
-              <Text className="text-[10px] font-bold text-white">{badge}</Text>
+            <View className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center bg-[#E5383B]">
+              <Text className="text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</Text>
             </View>
           )}
         </Pressable>
@@ -138,9 +162,7 @@ export function AppTabBar({ badge, role, state }: Props) {
             >
               <View className="self-center w-9 h-1 rounded-full bg-gray-300 mb-3" />
               <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-xl font-extrabold text-[#15121F] dark:text-white">
-                  {sheet === 'quick' ? 'What do you want to do?' : 'More'}
-                </Text>
+                <Text className="text-xl font-extrabold text-[#15121F] dark:text-white">What do you want to do?</Text>
                 <Pressable
                   accessibilityLabel="Close"
                   onPress={() => setSheet(null)}

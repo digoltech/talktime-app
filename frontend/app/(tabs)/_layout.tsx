@@ -5,6 +5,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { View, Animated, Text, type ColorValue } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import opsService from '@/services/ops.service';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { AppTabBar } from '@/components/navigation/AppTabBar';
 import adminTasksService from '@/services/adminTasks.service';
@@ -90,6 +91,7 @@ function TabLayout() {
   const { accessToken, isAuthenticated, loading, role } = useAuth();
   const [, setUnreadCount] = useState(0);
   const [pendingTaskCount, setPendingTaskCount] = useState(0);
+  const [actionCenterCount, setActionCenterCount] = useState(0);
   const [registeredPushToken, setRegisteredPushToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -118,6 +120,28 @@ function TabLayout() {
 
     loadUnread();
     const timer = setInterval(loadUnread, 60000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+
+    let mounted = true;
+    const loadActionCenterCount = async () => {
+      try {
+        const res = await opsService.getActionCenter<any>({ accessToken });
+        const items = res.data?.data?.items;
+        if (mounted) setActionCenterCount(Array.isArray(items) ? items.length : 0);
+      } catch {
+        if (mounted) setActionCenterCount(0);
+      }
+    };
+
+    loadActionCenterCount();
+    const timer = setInterval(loadActionCenterCount, 60000);
     return () => {
       mounted = false;
       clearInterval(timer);
@@ -214,7 +238,7 @@ function TabLayout() {
     <ProtectedRoute>
       <Tabs
         screenOptions={commonOpts}
-        tabBar={({ state }) => <AppTabBar state={state} role={role} badge={pendingTaskCount} />}
+        tabBar={({ state }) => <AppTabBar state={state} role={role} badge={accessToken ? actionCenterCount : 0} />}
       >
         <Tabs.Screen
           name="admin-home"

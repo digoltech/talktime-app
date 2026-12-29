@@ -1,368 +1,385 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import type { AdminTask, AdminTaskBoardResponse, TaskStatus } from '@/types/task.types';
-
+import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
+import usersService from '@/services/users.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
-import { getTaskTargetRoute } from '@/lib/taskNavigation';
 import adminTasksService from '@/services/adminTasks.service';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ActionSelectionModal } from '@/components/common/ActionSelectionModal';
-import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
 
-import { useEventCallback } from '../../hooks/useEventCallback';
+type TabKey = 'doing' | 'done' | 'todo';
 
-type AllTasksScreenProps = {
-  title: string;
+const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+const PRIORITY_LABEL: Record<string, string> = { HIGH: 'High', LOW: 'Low', MEDIUM: 'Medium', URGENT: 'Urgent' };
+const PRIORITY_TONE: Record<string, { bg: string; text: string }> = {
+  HIGH: { bg: 'bg-[#FDF3E3]', text: 'text-[#B45309]' },
+  LOW: { bg: 'bg-[#F3F2F8]', text: 'text-[#6B6780]' },
+  MEDIUM: { bg: 'bg-[#EEECFF]', text: 'text-[#5B4BFF]' },
+  URGENT: { bg: 'bg-[#FDECEC]', text: 'text-[#D93025]' },
 };
+const DUE_OPTIONS = [
+  { days: 0, label: 'Today' },
+  { days: 1, label: 'Tomorrow' },
+  { days: 3, label: 'In 3 days' },
+  { days: 7, label: 'Next week' },
+];
 
-const statusStyleMap = {
-  IN_PROGRESS: 'bg-blue-100 text-blue-700',
-  PENDING: 'bg-amber-100 text-amber-700',
-  REJECTED: 'bg-rose-100 text-rose-700',
-  RESOLVED: 'bg-emerald-100 text-emerald-700',
-} as const;
+export function AllTasksScreen(_props: { title?: string }) {
+  const { accessToken, storeId } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
-const statusLabelMap = {
-  IN_PROGRESS: 'In Progress',
-  PENDING: 'Pending',
-  REJECTED: 'Rejected',
-  RESOLVED: 'Resolved',
-} as const;
-
-export function AllTasksScreen(_props: AllTasksScreenProps) {
-  const router = useRouter();
-  const { accessToken } = useAuth();
-  const [tasks, setTasks] = useState<AdminTask[]>([]);
+  const [tab, setTab] = useState<TabKey>('todo');
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
-  const [selectedView, setSelectedView] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
-  const [deleteTaskId, setDeleteTaskId] = useState<number | null>(null);
-  const [statusTask, setStatusTask] = useState<AdminTask | null>(null);
-  const [board, setBoard] = useState<AdminTaskBoardResponse | null>(null);
-  const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadTasks = async () => {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskDetails, setTaskDetails] = useState('');
+  const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>('URGENT');
+  const [assigneeId, setAssigneeId] = useState<number | null>(null);
+  const [dueDays, setDueDays] = useState(0);
+  const [picker, setPicker] = useState<'due' | 'staff' | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
     if (!accessToken) return;
-    if (!refreshing) setLoading(true);
     try {
-      const [res, boardRes] = await Promise.all([
+      setLoading(true);
+      setNowMs(Date.now());
+      const [taskRes, staffRes] = await Promise.allSettled([
         adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
-        adminTasksService.board<any>(undefined, { accessToken }),
+        usersService.list<any>({ limit: 50, page: 1 }, { accessToken }),
       ]);
-      setTasks((res.data?.data || []) as AdminTask[]);
-      setBoard((boardRes.data?.data || null) as AdminTaskBoardResponse | null);
+      if (taskRes.status === 'fulfilled') {
+        const rows = taskRes.value.data?.tasks ?? taskRes.value.data?.data ?? [];
+        setTasks(Array.isArray(rows) ? rows : []);
+      }
+      if (staffRes.status === 'fulfilled') {
+        const rows = staffRes.value.data?.users ?? staffRes.value.data?.data ?? [];
+        setStaff(Array.isArray(rows) ? rows : []);
+      }
     } catch (error) {
-      notifyError(error, { title: 'Failed to load tasks' });
-      setTasks([]);
-      setBoard(null);
+      notifyError(error, { fallbackMessage: 'Failed to load tasks.' });
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
-  };
+  }, [accessToken]);
 
-  const loadTasksEvent = useEventCallback((...args: Parameters<typeof loadTasks>) => loadTasks(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      loadTasksEvent();
-    });
-  }, [accessToken, loadTasksEvent]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadTasks();
-  };
+  const grouped = useMemo(() => {
+    const todo = tasks.filter(t => ['OPEN', 'PENDING', 'TODO'].includes(String(t.status).toUpperCase()));
+    const doing = tasks.filter(t => ['IN_PROGRESS', 'DOING'].includes(String(t.status).toUpperCase()));
+    const done = tasks.filter(t => ['COMPLETED', 'DONE', 'RESOLVED'].includes(String(t.status).toUpperCase()));
+    return { doing, done, todo };
+  }, [tasks]);
 
-  const onUpdateStatus = (task: AdminTask) => {
-    setStatusTask(task);
-  };
+  const openCount = grouped.todo.length + grouped.doing.length;
+  const lateCount = useMemo(
+    () =>
+      [...grouped.todo, ...grouped.doing].filter(t => {
+        if (!t.dueDate) return false;
+        return new Date(t.dueDate).getTime() < nowMs;
+      }).length,
+    [grouped.doing, grouped.todo, nowMs],
+  );
 
-  const updateTaskStatus = async (taskId: number, status: TaskStatus) => {
-    if (!accessToken) return;
-    setBusyTaskId(taskId);
+  const advanceStatus = async (task: any) => {
+    const st = String(task.status).toUpperCase();
+    const next = ['OPEN', 'PENDING', 'TODO'].includes(st) ? 'IN_PROGRESS' : 'COMPLETED';
     try {
-      await adminTasksService.update(taskId, { status }, { accessToken });
-      notifySuccess('Task updated');
-      await loadTasks();
+      await adminTasksService.update(task.id, { status: next as any }, { accessToken });
+      notifySuccess(next === 'COMPLETED' ? 'Task completed' : 'Moved to Doing');
+      await load();
     } catch (error) {
-      notifyError(error, { title: 'Failed to update task' });
-    } finally {
-      setBusyTaskId(null);
+      notifyError(error, { fallbackMessage: 'Could not update task.' });
     }
   };
 
-  const onDeleteTask = (taskId: number) => {
-    setDeleteTaskId(taskId);
-  };
-
-  const confirmDeleteTask = async () => {
-    if (!accessToken || !deleteTaskId) return;
-    setBusyTaskId(deleteTaskId);
+  const handleCreate = async () => {
+    if (!taskTitle.trim()) {
+      return notifyError('Enter what needs to be done.', { title: 'Title Required' });
+    }
+    const due = new Date();
+    due.setDate(due.getDate() + dueDays);
     try {
-      await adminTasksService.remove(deleteTaskId, { accessToken });
-      notifySuccess('Task deleted');
-      setDeleteTaskId(null);
-      await loadTasks();
-    } catch (error) {
-      notifyError(error, { title: 'Failed to delete task' });
-    } finally {
-      setBusyTaskId(null);
-    }
-  };
-
-  const openTaskEntity = (task: AdminTask) => {
-    const route = getTaskTargetRoute(task);
-    if (!route) {
-      notifyError('No target screen linked for this task', { title: 'Go To unavailable' });
-      return;
-    }
-    router.push(route as any);
-  };
-
-  const toggleSelectedTask = (taskId: number) => {
-    setSelectedTaskIds(prev => (prev.includes(taskId) ? prev.filter(id => id !== taskId) : [...prev, taskId]));
-  };
-
-  const bulkResolve = async () => {
-    if (!accessToken || !selectedTaskIds.length) return;
-    setBusyTaskId(selectedTaskIds[0]);
-    try {
-      await adminTasksService.bulkUpdate(
+      setSaving(true);
+      await usersService.post(
+        '/admin-tasks',
         {
-          adminComment: 'Bulk resolved from board',
-          ids: selectedTaskIds,
-          status: 'RESOLVED',
+          assignedToId: assigneeId ?? undefined,
+          description: taskDetails.trim() || undefined,
+          dueDate: due.toISOString(),
+          priority,
+          storeId: storeId ?? undefined,
+          title: taskTitle.trim(),
         },
+        undefined,
         { accessToken },
       );
-      notifySuccess('Selected tasks resolved');
-      setSelectedTaskIds([]);
-      await loadTasks();
+      notifySuccess('Task created');
+      setCreateOpen(false);
+      setTaskTitle('');
+      setTaskDetails('');
+      await load();
     } catch (error) {
-      notifyError(error, { title: 'Failed to resolve selected tasks' });
+      notifyError(error, { fallbackMessage: 'Could not create task.' });
     } finally {
-      setBusyTaskId(null);
+      setSaving(false);
     }
   };
 
-  const filteredTasks =
-    selectedView === 'ACTIVE'
-      ? tasks.filter(task => task.status === 'PENDING' || task.status === 'IN_PROGRESS')
-      : selectedView === 'RESOLVED'
-        ? tasks.filter(task => task.status === 'RESOLVED')
-        : tasks;
+  const visible = grouped[tab];
+  const selectedStaff = staff.find(s => Number(s.id) === Number(assigneeId));
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView
-        className="px-4"
-        contentContainerStyle={{ paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {!!board && (
-          <>
-            <View className="flex-row flex-wrap gap-2 mb-3">
-              {[
-                ['Total', board.metrics.total],
-                ['Due Today', board.metrics.dueToday],
-                ['Overdue', board.metrics.overdue],
-                ['In Progress', board.metrics.inProgress],
-                ['Resolved', board.metrics.resolved],
-              ].map(([label, value]) => (
-                <View
-                  key={label}
-                  className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2"
-                >
-                  <Text className="text-[10px] text-gray-500 dark:text-gray-400">{label}</Text>
-                  <Text className="text-sm font-semibold text-gray-900 dark:text-white">{value}</Text>
-                </View>
-              ))}
-            </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+        <View className="mb-4 flex-row items-center justify-between">
+          <View>
+            <Text className={`text-[13px] font-semibold ${M.muted}`}>
+              {openCount} open · {lateCount} late
+            </Text>
+            <Text className={`text-[28px] font-extrabold ${M.ink}`}>Tasks</Text>
+          </View>
+          <M.MoreCircleButton
+            accessibilityLabel="New task"
+            icon="plus"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => setCreateOpen(true)}
+          />
+        </View>
 
-            {!!selectedTaskIds.length && (
-              <View className="mb-3">
-                <Button
-                  title={`Resolve Selected (${selectedTaskIds.length})`}
-                  variant="success"
-                  size="small"
-                  onPress={bulkResolve}
-                />
-              </View>
-            )}
-          </>
-        )}
-
-        <View className="flex-row gap-2 mb-3">
-          <Pressable
-            onPress={() => setSelectedView('ALL')}
-            className={`px-3 py-2 rounded-lg border ${selectedView === 'ALL' ? 'bg-violet-600 border-violet-600' : 'bg-white border-gray-200'}`}
-          >
-            <Text className={`text-xs font-semibold ${selectedView === 'ALL' ? 'text-white' : 'text-gray-700'}`}>
-              All ({tasks.length})
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setSelectedView('ACTIVE')}
-            className={`px-3 py-2 rounded-lg border ${selectedView === 'ACTIVE' ? 'bg-amber-600 border-amber-600' : 'bg-white border-gray-200'}`}
-          >
-            <Text className={`text-xs font-semibold ${selectedView === 'ACTIVE' ? 'text-white' : 'text-gray-700'}`}>
-              Active ({tasks.filter(task => task.status === 'PENDING' || task.status === 'IN_PROGRESS').length})
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setSelectedView('RESOLVED')}
-            className={`px-3 py-2 rounded-lg border ${selectedView === 'RESOLVED' ? 'bg-emerald-600 border-emerald-600' : 'bg-white border-gray-200'}`}
-          >
-            <Text className={`text-xs font-semibold ${selectedView === 'RESOLVED' ? 'text-white' : 'text-gray-700'}`}>
-              Resolved ({tasks.filter(task => task.status === 'RESOLVED').length})
-            </Text>
-          </Pressable>
+        <View className="mb-4 flex-row justify-between">
+          {(
+            [
+              ['todo', 'To do', grouped.todo.length],
+              ['doing', 'Doing', grouped.doing.length],
+              ['done', 'Done', undefined],
+            ] as const
+          ).map(([key, label, count]) => {
+            const active = tab === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => setTab(key)}
+                style={active ? undefined : M.soft}
+                className={`h-10 w-[31.8%] flex-row items-center justify-center rounded-full px-3 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[14px] font-bold ${active ? 'text-white' : M.ink}`}>{label}</Text>
+                {count !== undefined && (
+                  <Text className={`ml-1.5 text-[12px] font-bold ${active ? 'text-white/90' : 'text-[#5B4BFF]'}`}>
+                    {count}
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
 
         {loading ? (
-          <Text className="text-gray-600 dark:text-gray-300">Loading tasks...</Text>
-        ) : filteredTasks.length === 0 ? (
-          <Text className="text-gray-600 dark:text-gray-300">No tasks found.</Text>
+          <ActivityIndicator size="small" color="#5B4BFF" className="my-10" />
+        ) : visible.length === 0 ? (
+          <Text className={`py-8 text-center text-[13px] ${M.muted}`}>No tasks in this list.</Text>
         ) : (
-          <View className="gap-3">
-            {!!board && (
-              <View className="mb-2">
-                {(['overdue', 'dueToday', 'inProgress'] as const).map(lane => {
-                  const laneTasks = board.lanes[lane] || [];
-                  if (!laneTasks.length) return null;
-                  return (
-                    <View key={lane} className="mb-3">
-                      <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
-                        {lane.replace(/[A-Z]/g, match => ` ${match}`).trim()} ({laneTasks.length})
-                      </Text>
-                      {laneTasks.slice(0, 3).map(task => (
-                        <Pressable
-                          key={`${lane}-${task.id}`}
-                          onPress={() => toggleSelectedTask(task.id)}
-                          className={`rounded-xl border p-3 mb-2 ${selectedTaskIds.includes(task.id) ? 'border-violet-500 bg-violet-50 dark:bg-violet-950/30' : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900'}`}
-                        >
-                          <Text className="text-xs font-semibold text-gray-900 dark:text-white">{task.title}</Text>
-                          <Text className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-                            {task.dueDate ? new Date(task.dueDate).toLocaleString() : task.status}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-            {filteredTasks.map(task => (
-              <View
-                key={task.id}
-                className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-4"
+          visible.map(t => {
+            const pKey = String(t.priority || 'MEDIUM').toUpperCase();
+            const tone = PRIORITY_TONE[pKey] ?? PRIORITY_TONE.MEDIUM;
+            const assignee = t.assignedTo?.name || 'Unassigned';
+            return (
+              <Pressable
+                key={t.id}
+                onPress={() => (tab !== 'done' ? void advanceStatus(t) : undefined)}
+                style={M.soft}
+                className="mb-3 rounded-[24px] bg-white p-4 dark:bg-gray-900"
               >
-                <View className="flex-row justify-between items-start">
-                  <Text className="text-sm font-semibold text-gray-900 dark:text-white flex-1 pr-2" numberOfLines={2}>
-                    {task.title}
+                <View className="flex-row items-start justify-between">
+                  <Text numberOfLines={2} className={`mr-2 flex-1 text-[16px] font-bold ${M.ink}`}>
+                    {t.title}
                   </Text>
-                  <Text
-                    className={`text-[10px] px-2 py-1 rounded-full ${statusStyleMap[task.status] || 'bg-gray-100 text-gray-700'}`}
-                  >
-                    {statusLabelMap[task.status] || task.status}
-                  </Text>
+                  <View className={`rounded-full px-3 py-1 ${tone.bg}`}>
+                    <Text className={`text-[12px] font-bold ${tone.text}`}>{PRIORITY_LABEL[pKey] || pKey}</Text>
+                  </View>
                 </View>
-                {!!task.description && (
-                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-2" numberOfLines={2}>
-                    {task.description}
+                {!!t.description && (
+                  <Text numberOfLines={2} className={`mt-1.5 text-[13px] ${M.muted}`}>
+                    {t.description}
                   </Text>
                 )}
-                <View className="flex-row items-center justify-between mt-3">
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">Priority: {task.priority}</Text>
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">#{task.id}</Text>
-                </View>
-                {!!task.dueDate && (
-                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Due {new Date(task.dueDate).toLocaleString()}
+                <View className="mt-3 flex-row items-center">
+                  <View className="mr-2 h-6 w-6 items-center justify-center rounded-full bg-[#EEECFF]">
+                    <Text className="text-[10px] font-extrabold text-[#5B4BFF]">{M.initials(assignee)}</Text>
+                  </View>
+                  <Feather name="clock" size={13} color="#8A869E" />
+                  <Text className={`ml-1.5 text-[12px] font-medium ${M.muted}`}>
+                    {t.dueDate
+                      ? new Date(t.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                      : 'Due today'}
                   </Text>
-                )}
-
-                <View className="flex-row gap-2 mt-3">
-                  <Pressable
-                    onPress={() => openTaskEntity(task)}
-                    className="flex-1 rounded-lg border border-indigo-300 bg-indigo-50 py-2"
-                  >
-                    <Text className="text-xs font-semibold text-center text-indigo-700">Go To</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => onUpdateStatus(task)}
-                    disabled={busyTaskId === task.id}
-                    className="flex-1 rounded-lg border border-violet-300 bg-violet-50 py-2"
-                  >
-                    <Text className="text-xs font-semibold text-center text-violet-700">
-                      {busyTaskId === task.id ? 'Updating...' : 'Update'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => onDeleteTask(task.id)}
-                    disabled={busyTaskId === task.id}
-                    className="flex-1 rounded-lg border border-rose-300 bg-rose-50 py-2"
-                  >
-                    <Text className="text-xs font-semibold text-center text-rose-700">Delete</Text>
-                  </Pressable>
                 </View>
-              </View>
-            ))}
-          </View>
+              </Pressable>
+            );
+          })
         )}
       </ScrollView>
-      <DeleteConfirmationModal
-        visible={deleteTaskId !== null}
-        title="Confirm Task Deletion"
-        message="Are you sure you want to delete this task? This action is irreversible."
-        loading={deleteTaskId !== null && busyTaskId === deleteTaskId}
-        onCancel={() => setDeleteTaskId(null)}
-        onConfirm={confirmDeleteTask}
-      />
-      <ActionSelectionModal
-        visible={statusTask !== null}
-        title="Update Task Status"
-        description="Choose the next status for this task."
-        onClose={() => setStatusTask(null)}
-        options={[
-          {
-            disabled: busyTaskId === statusTask?.id,
-            label: 'Mark In Progress',
-            onPress: () => {
-              if (!statusTask) return;
-              setStatusTask(null);
-              updateTaskStatus(statusTask.id, 'IN_PROGRESS');
-            },
-            variant: 'primary',
-          },
-          {
-            disabled: busyTaskId === statusTask?.id,
-            label: 'Mark Resolved',
-            onPress: () => {
-              if (!statusTask) return;
-              setStatusTask(null);
-              updateTaskStatus(statusTask.id, 'RESOLVED');
-            },
-            variant: 'success',
-          },
-          {
-            disabled: busyTaskId === statusTask?.id,
-            label: 'Mark Rejected',
-            onPress: () => {
-              if (!statusTask) return;
-              setStatusTask(null);
-              updateTaskStatus(statusTask.id, 'REJECTED');
-            },
-            variant: 'danger',
-          },
-        ]}
-      />
+
+      {/* New Task Modal (Mockup #4) */}
+      <Modal visible={createOpen} animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+          <View className="flex-row items-center justify-between px-5 pt-3 pb-4">
+            <Text onPress={() => setCreateOpen(false)} className="text-[15px] font-bold text-[#5B4BFF]">
+              Cancel
+            </Text>
+            <Text className={`text-[17px] font-extrabold ${M.ink}`}>New task</Text>
+            <Text
+              onPress={saving ? undefined : () => void handleCreate()}
+              className="text-[15px] font-bold text-[#5B4BFF]"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Text>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: 20 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text className={`mb-1.5 text-[13px] font-semibold ${M.muted}`}>What to do?</Text>
+            <TextInput
+              value={taskTitle}
+              onChangeText={setTaskTitle}
+              placeholder="Restock Galaxy A35 Lilac"
+              placeholderTextColor="#9CA3AF"
+              style={[M.soft, { minWidth: 0 }]}
+              className={`mb-4 h-12 rounded-[18px] border-2 border-[#5B4BFF] bg-white px-4 text-[15px] font-medium dark:bg-gray-900 ${M.ink}`}
+            />
+
+            <Text className={`mb-1.5 text-[13px] font-semibold ${M.muted}`}>Details</Text>
+            <View
+              style={M.soft}
+              className="mb-4 min-h-[100px] overflow-hidden rounded-[20px] bg-white p-4 dark:bg-gray-900"
+            >
+              <TextInput
+                value={taskDetails}
+                onChangeText={setTaskDetails}
+                placeholder="Order 10 pcs from distributor"
+                placeholderTextColor="#9CA3AF"
+                multiline
+                textAlignVertical="top"
+                style={{ minWidth: 0, width: '100%' }}
+                className={`min-h-[68px] text-[15px] ${M.ink}`}
+              />
+            </View>
+
+            <Text className={`mb-2 text-[13px] font-semibold ${M.muted}`}>How urgent?</Text>
+            <View className="mb-4 flex-row justify-between">
+              {PRIORITIES.map(p => {
+                const active = priority === p;
+                return (
+                  <Pressable
+                    key={p}
+                    onPress={() => setPriority(p)}
+                    style={M.soft}
+                    className={`h-12 w-[23.5%] items-center justify-center rounded-[16px] border-2 bg-white dark:bg-gray-900 ${
+                      active ? 'border-[#5B4BFF]' : 'border-transparent'
+                    }`}
+                  >
+                    <Text className={`text-[13px] font-bold ${M.ink}`}>{PRIORITY_LABEL[p]}</Text>
+                    {active && (
+                      <View className="absolute -right-1 -top-2 h-[18px] w-[18px] items-center justify-center rounded-full bg-[#5B4BFF]">
+                        <Feather name="check" size={11} color="#FFFFFF" />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View className="flex-row justify-between">
+              <View className="w-[48.5%]">
+                <Text className={`mb-1.5 text-[13px] font-semibold ${M.muted}`}>Give to</Text>
+                <Pressable
+                  onPress={() => setPicker('staff')}
+                  style={M.soft}
+                  className="h-12 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+                >
+                  <Text numberOfLines={1} className={`flex-1 text-[15px] font-medium ${M.ink}`}>
+                    {selectedStaff?.name?.split(' ')[0] || 'Anyone'}
+                  </Text>
+                  <Feather name="chevron-down" size={17} color="#5B4BFF" />
+                </Pressable>
+              </View>
+              <View className="w-[48.5%]">
+                <Text className={`mb-1.5 text-[13px] font-semibold ${M.muted}`}>By</Text>
+                <Pressable
+                  onPress={() => setPicker('due')}
+                  style={M.soft}
+                  className="h-12 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+                >
+                  <Text numberOfLines={1} className={`flex-1 text-[15px] font-medium ${M.ink}`}>
+                    {DUE_OPTIONS.find(d => d.days === dueDays)?.label || 'Today'}
+                  </Text>
+                  <Feather name="calendar" size={17} color="#5B4BFF" />
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+
+          <Modal visible={Boolean(picker)} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
+            <View className="flex-1 justify-end bg-black/30">
+              <Pressable className="flex-1" onPress={() => setPicker(null)} />
+              <View className="rounded-t-[28px] bg-[#F3F2F8] p-5 dark:bg-gray-950">
+                <View className="mb-3 flex-row items-center justify-between">
+                  <Text className={`text-[18px] font-extrabold ${M.ink}`}>
+                    {picker === 'staff' ? 'Assign to staff' : 'Due date'}
+                  </Text>
+                  <Text onPress={() => setPicker(null)} className="text-[14px] font-bold text-[#5B4BFF]">
+                    Close
+                  </Text>
+                </View>
+                <View className="flex-row flex-wrap gap-2.5">
+                  {picker === 'staff'
+                    ? staff.map(s => (
+                        <M.MorePill
+                          key={s.id}
+                          active={Number(assigneeId) === Number(s.id)}
+                          label={s.name}
+                          onPress={() => {
+                            setAssigneeId(Number(s.id));
+                            setPicker(null);
+                          }}
+                        />
+                      ))
+                    : DUE_OPTIONS.map(d => (
+                        <M.MorePill
+                          key={d.days}
+                          active={dueDays === d.days}
+                          label={d.label}
+                          onPress={() => {
+                            setDueDays(d.days);
+                            setPicker(null);
+                          }}
+                        />
+                      ))}
+                </View>
+              </View>
+            </View>
+          </Modal>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
