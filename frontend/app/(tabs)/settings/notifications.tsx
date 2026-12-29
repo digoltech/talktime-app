@@ -1,107 +1,106 @@
-import Constants from 'expo-constants';
-import { useState, useEffect, useRef } from 'react';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { View, Text, Switch, ScrollView, AppState, Linking, Alert } from 'react-native';
+import { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useColorScheme } from 'nativewind';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-const ToggleItem = ({ color, desc, icon, onValueChange, title, value }: any) => (
-  <View className="flex-row items-center justify-between py-4 border-b border-gray-100 dark:border-gray-800 last:border-0">
-    <View className="flex-row items-center flex-1 pr-4">
-      <View
-        className={`w-10 h-10 rounded-full bg-${color}-100 dark:bg-${color}-900/20 items-center justify-center mr-3`}
-      >
-        <FontAwesome name={icon} size={18} color={value ? '#10B981' : '#9CA3AF'} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-gray-900 dark:text-white">{title}</Text>
-        <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-4">{desc}</Text>
-      </View>
-    </View>
-    <Switch
-      trackColor={{ false: '#767577', true: '#8B5CF6' }}
-      thumbColor={'#fff'}
-      onValueChange={onValueChange}
-      value={value}
-    />
-  </View>
-);
+import { notifySuccess } from '@/lib/toast';
+import * as M from '@/components/more/moreKit';
 
-export default function NotificationsScreen() {
-  const [systemPermission, setSystemPermission] = useState(false);
-  const [appPromo, setAppPromo] = useState(true);
-  const [appEmail, setAppEmail] = useState(false);
-  const appState = useRef(AppState.currentState);
+export default function NotificationSettingsScreen() {
+  const router = useRouter();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
-  // Check real system permissions
-  const checkPermissions = async () => {
-    if (Constants.appOwnership === 'expo') {
-      setSystemPermission(false);
-      return;
-    }
+  const [prefs, setPrefs] = useState({
+    campaigns: false,
+    discounts: true,
+    followUps: true,
+    lowStock: true,
+    muteNight: true,
+    oldPhone: true,
+    sound: true,
+  });
 
-    const Notifications = await import('expo-notifications');
-    const { status } = await Notifications.getPermissionsAsync();
-    setSystemPermission(status === 'granted');
-  };
-
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      checkPermissions();
-
-      // Re-check when user comes back from Settings app
-      const subscription = AppState.addEventListener('change', nextAppState => {
-        if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
-          checkPermissions();
-        }
-        appState.current = nextAppState;
-      });
-
-      return () => {
-        subscription.remove();
-      };
+  const toggle = (key: keyof typeof prefs, label: string) => {
+    setPrefs(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      notifySuccess(`${label} ${next[key] ? 'enabled' : 'muted'}`);
+      return next;
     });
-  }, []);
-
-  const handleSystemToggle = () => {
-    Alert.alert('System Settings', 'To change notification permissions, you must go to your device settings.', [
-      { style: 'cancel', text: 'Cancel' },
-      { onPress: () => Linking.openSettings(), text: 'Open Settings' },
-    ]);
   };
 
   return (
-    <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6">
-      {/* <CommonHeader title="Notifications" description="Manage alerts and sounds" showBackButton /> */}
-      <View className="bg-white dark:bg-gray-900 rounded-2xl px-5 py-2 shadow-sm border border-gray-100 dark:border-gray-800 mb-6">
-        <ToggleItem
-          title="Allow Notifications"
-          desc="System-wide permission"
-          value={systemPermission}
-          onValueChange={handleSystemToggle} // Cannot toggle programmatically, must open settings
-          icon="bell"
-          color="purple"
-        />
-      </View>
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <M.MoreHeader isDark={isDark} onBack={() => router.back()} title="Notifications" />
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 4 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={M.soft} className="mb-6 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          <M.MoreSwitchRow
+            isFirst
+            icon="check"
+            iconBg="bg-[#E8F8EE]"
+            iconColor="#15803D"
+            title="Discount answers"
+            subtitle="When manager decides"
+            value={prefs.discounts}
+            onValueChange={() => toggle('discounts', 'Discount answers')}
+          />
+          <M.MoreSwitchRow
+            icon="phone"
+            iconBg="bg-[#FDF3E3]"
+            iconColor="#B45309"
+            title="Follow-up reminders"
+            subtitle="15 min before"
+            value={prefs.followUps}
+            onValueChange={() => toggle('followUps', 'Follow-up reminders')}
+          />
+          <M.MoreSwitchRow
+            icon="repeat"
+            title="Old phone price ready"
+            value={prefs.oldPhone}
+            onValueChange={() => toggle('oldPhone', 'Old phone price ready')}
+          />
+          <M.MoreSwitchRow
+            icon="box"
+            iconBg="bg-[#FDF3E3]"
+            iconColor="#B45309"
+            title="Low stock"
+            value={prefs.lowStock}
+            onValueChange={() => toggle('lowStock', 'Low stock')}
+          />
+          <M.MoreSwitchRow
+            icon="send"
+            title="Campaign results"
+            value={prefs.campaigns}
+            onValueChange={() => toggle('campaigns', 'Campaign results')}
+          />
+        </View>
 
-      <Text className="text-sm font-bold text-gray-500 dark:text-gray-400 mb-3 px-1 uppercase">App Preferences</Text>
-      <View className="bg-white dark:bg-gray-900 rounded-2xl px-5 py-2 shadow-sm border border-gray-100 dark:border-gray-800">
-        <ToggleItem
-          title="Promotional Emails"
-          desc="Receive updates about new inventory"
-          value={appPromo}
-          onValueChange={setAppPromo}
-          icon="tag"
-          color="blue"
-        />
-        <ToggleItem
-          title="Order Updates"
-          desc="Get notified when order status changes"
-          value={appEmail}
-          onValueChange={setAppEmail}
-          icon="shopping-cart"
-          color="green"
-        />
-      </View>
-    </ScrollView>
+        <Text className={`mb-2.5 text-[18px] font-extrabold ${M.ink}`}>Quiet time</Text>
+        <View style={M.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          <M.MoreSwitchRow
+            isFirst
+            icon="clock"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Mute at night"
+            subtitle="10 PM – 8 AM"
+            value={prefs.muteNight}
+            onValueChange={() => toggle('muteNight', 'Mute at night')}
+          />
+          <M.MoreSwitchRow
+            icon="zap"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Sound"
+            value={prefs.sound}
+            onValueChange={() => toggle('sound', 'Sound')}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

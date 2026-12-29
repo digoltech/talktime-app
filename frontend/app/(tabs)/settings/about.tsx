@@ -1,76 +1,55 @@
-import * as Application from 'expo-application';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { View, Text, Pressable, ScrollView, Linking, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { notifyError, notifyInfo } from '@/lib/toast';
-const InfoRow = ({ label, value }: { label: string; value: string }) => (
-  <View className="flex-row justify-between py-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
-    <Text className="text-gray-500 dark:text-gray-400">{label}</Text>
-    <Text className="font-medium text-gray-900 dark:text-white">{value}</Text>
-  </View>
-);
+import { notifyInfo } from '@/lib/toast';
+import * as M from '@/components/more/moreKit';
+
 export default function AboutScreen() {
-  const appVersion = Application.nativeApplicationVersion || '1.0.0';
-  const buildNumber = Application.nativeBuildVersion || '100';
-
-  const handleLink = (url: string) => {
-    Linking.openURL(url).catch(() => notifyError('Could not open link', { title: 'Error' }));
-  };
-
-  const checkForUpdates = () => {
-    notifyInfo('Checking...', 'You are on the latest version.');
-  };
+  const router = useRouter();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
   return (
-    <ScrollView className="flex-1 bg-gray-50 dark:bg-gray-950 px-6" showsVerticalScrollIndicator={false}>
-      {/* <CommonHeader title="About" description="Version and app information" showBackButton /> */}
-      {/* Brand Header */}
-      <View className="items-center mb-10">
-        <View className="w-24 h-24 bg-white dark:bg-gray-900 rounded-3xl items-center justify-center shadow-sm border border-gray-200 dark:border-gray-800 mb-6">
-          {/* Replace Icon with your actual logo image if available */}
-          <FontAwesome name="cube" size={48} color="#8B5CF6" />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <M.MoreHeader isDark={isDark} onBack={() => router.back()} title="About" />
+
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, paddingTop: 24 }}>
+        <View className="mb-7 items-center">
+          <View style={M.soft} className="mb-4 h-20 w-20 items-center justify-center rounded-[24px] bg-[#5B4BFF]">
+            <Feather name="smartphone" size={34} color="#FFFFFF" />
+          </View>
+          <Text className={`text-[26px] font-extrabold ${M.ink}`}>TalkTime Mobile</Text>
+          <Text className={`mt-1 text-[13px] ${M.muted}`}>Badhu shakya chhe · Version 2.0.0</Text>
         </View>
-        <Text className="text-3xl font-bold text-gray-900 dark:text-white mb-1">Talktime App</Text>
-        <Text className="text-gray-500 dark:text-gray-400">Shop Management Solution</Text>
-      </View>
 
-      {/* App Details */}
-      <View className="bg-white dark:bg-gray-900 rounded-2xl px-5 py-2 shadow-sm border border-gray-100 dark:border-gray-800 mb-6">
-        <InfoRow label="Version" value={appVersion} />
-        <InfoRow label="Build Number" value={buildNumber} />
-        <InfoRow label="Environment" value="Production" />
-      </View>
-
-      {/* Actions */}
-      <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 mb-8 overflow-hidden">
-        <Pressable
-          onPress={checkForUpdates}
-          className="p-4 flex-row justify-between items-center active:bg-gray-50 dark:active:bg-gray-800 border-b border-gray-100 dark:border-gray-800"
-        >
-          <Text className="text-blue-600 font-medium">Check for Updates</Text>
-          <FontAwesome name="refresh" size={14} color="#2563EB" />
-        </Pressable>
-        <Pressable
-          onPress={() => Alert.alert("What's New", '• Improved performance\n• Dark mode support\n• Enhanced settings')}
-          className="p-4 flex-row justify-between items-center active:bg-gray-50 dark:active:bg-gray-800"
-        >
-          <Text className="text-gray-900 dark:text-white">What's New</Text>
-          <FontAwesome name="chevron-right" size={12} color="#9CA3AF" />
-        </Pressable>
-      </View>
-
-      {/* Footer / Legal */}
-      <View className="items-center pb-10">
-        <View className="flex-row space-x-6 mb-4">
-          <Pressable onPress={() => handleLink('https://example.com/terms')}>
-            <Text className="text-gray-500 text-xs px-2">Terms of Service</Text>
-          </Pressable>
-          <Pressable onPress={() => handleLink('https://example.com/privacy')}>
-            <Text className="text-gray-500 text-xs px-2">Privacy Policy</Text>
-          </Pressable>
+        <View style={M.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+          <M.MoreMenuRow
+            isFirst
+            icon="file-text"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Terms of use"
+            onPress={() => router.push('/(tabs)/settings/terms')}
+          />
+          <M.MoreMenuRow
+            icon="lock"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Privacy policy"
+            onPress={() => router.push('/(tabs)/settings/privacy-policy')}
+          />
+          <M.MoreMenuRow
+            icon="star"
+            iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+            iconColor={isDark ? '#FFFFFF' : '#15121F'}
+            title="Rate the app"
+            onPress={() => notifyInfo('Thank you for using TalkTime Mobile!')}
+          />
         </View>
-        <Text className="text-gray-400 text-xs">© 2025 The One Branding. All rights reserved.</Text>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
