@@ -29,6 +29,12 @@ const isManagerOrOwner = (role: AppRole) => role === 'ADMIN' || role === 'STORE_
 
 const roleLabel = (role: AppRole) => (role === 'ADMIN' ? 'Owner' : role === 'STORE_MANAGER' ? 'Manager' : 'Staff');
 
+const humanizeMessage = (text: string) =>
+  text.replace(/\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b/g, token => {
+    const words = token.toLowerCase().split('_');
+    return words.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
+  });
+
 export const isNotificationUnread = (n: RawNotification) => !(n.read || n.isRead || n.readAt);
 
 export const isApprovalNotification = (n: RawNotification) =>
@@ -40,7 +46,7 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
   const entityId = n.entityId ? Number(n.entityId) : null;
   const manager = isManagerOrOwner(role);
   const rawTitle = String(n.title || 'Notification').trim();
-  const rawMsg = String(n.message || '').trim();
+  const rawMsg = humanizeMessage(String(n.message || '').trim());
   const discountBase = role === 'ADMIN' ? '/(tabs)/admin-home/discountRequest' : '/(tabs)/sales/discountRequest';
 
   // 1. Discount Requests
@@ -54,7 +60,7 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
         route,
         subtitle:
           rawMsg || (manager ? 'Staff requested a price discount for a customer.' : 'Sent to manager for review.'),
-        title: manager ? 'Discount approval needed' : 'Discount request sent',
+        title: manager ? 'Discount needed to approve' : 'Discount request sent',
       };
     }
     if (type === 'DISCOUNT_APPROVED') {
@@ -107,7 +113,7 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
         reasonTag: manager ? `${roleLabel(role)} pricing` : 'Trade-in',
         route,
         subtitle: rawMsg || (manager ? 'Review photos and set buying price range.' : 'Submitted for manager pricing.'),
-        title: manager ? 'Old phone needs pricing' : 'Old phone sent for pricing',
+        title: manager ? 'Old phone needed to approve' : 'Old phone sent for pricing',
       };
     }
     if (type === 'OLD_PHONE_PRICE_ASSIGNED') {
@@ -236,6 +242,17 @@ export function presentNotification(n: RawNotification, role: AppRole): Presente
       route: taskRoute,
       subtitle: rawMsg || 'Tap to view assigned task.',
       title: rawTitle,
+    };
+  }
+
+  if (entity === 'CustomerJourney' || /retention|journey|feedback_request/i.test(`${rawTitle} ${rawMsg}`)) {
+    return {
+      category: 'followup',
+      icon: 'chatbubble-ellipses-outline',
+      reasonTag: 'Retention',
+      route: '/(tabs)/customers',
+      subtitle: rawMsg || 'Customer follow-up is due.',
+      title: 'Customer feedback due',
     };
   }
 
