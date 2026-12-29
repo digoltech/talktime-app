@@ -71,7 +71,10 @@ export function AppTabBar({ badge, role, state }: Props) {
     pathname === '/sales/customers/EditCustomer' ||
     pathname.includes('/discountRequest/AddDiscountRequest') ||
     pathname.includes('/discountRequest/DiscountRequestProfile') ||
-    pathname.includes('/discountRequest/EditDiscountRequest')
+    pathname.includes('/discountRequest/EditDiscountRequest') ||
+    pathname.includes('/oldPhone/AddOldPhone') ||
+    pathname.includes('/oldPhone/OldPhoneProfile') ||
+    pathname.includes('/oldPhone/EditOldPhone')
   ) {
     return null;
   }
