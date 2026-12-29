@@ -279,26 +279,14 @@ export function CampaignProfileScreen() {
         </View>
       </Modal>
 
-      {/* Filter Recipients Modal */}
-      <Modal
-        visible={audienceModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAudienceModalOpen(false)}
-      >
-        <View className="flex-1 justify-end bg-black/40">
-          <View className="max-h-[82%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Target recipients</Text>
-              <Pressable onPress={() => setAudienceModalOpen(false)}>
-                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <FilterBuilder onApply={(f: CampaignFilter) => void handleApplyFilterRecipients(f)} />
-            </ScrollView>
-          </View>
-        </View>
+      {/* Filter Recipients Modal ("Choose people") */}
+      <Modal visible={audienceModalOpen} animationType="slide" onRequestClose={() => setAudienceModalOpen(false)}>
+        <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+          <FilterBuilder
+            onApply={(f: CampaignFilter) => void handleApplyFilterRecipients(f)}
+            onCancel={() => setAudienceModalOpen(false)}
+          />
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );

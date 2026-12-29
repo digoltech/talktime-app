@@ -412,21 +412,14 @@ export default function CampaignAddScreen() {
         </View>
       </Modal>
 
-      {/* Audience Filter Modal */}
-      <Modal visible={audienceModal} transparent animationType="slide" onRequestClose={() => setAudienceModal(false)}>
-        <View className="flex-1 justify-end bg-black/45">
-          <View className="max-h-[82%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Who gets it</Text>
-              <Pressable onPress={() => setAudienceModal(false)}>
-                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <FilterBuilder onApply={(f: CampaignFilter) => void handleApplyFilter(f)} />
-            </ScrollView>
-          </View>
-        </View>
+      {/* Audience Filter Modal ("Choose people") */}
+      <Modal visible={audienceModal} animationType="slide" onRequestClose={() => setAudienceModal(false)}>
+        <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+          <FilterBuilder
+            onApply={(f: CampaignFilter) => void handleApplyFilter(f)}
+            onCancel={() => setAudienceModal(false)}
+          />
+        </SafeAreaView>
       </Modal>
 
       {/* Preview Modal */}
