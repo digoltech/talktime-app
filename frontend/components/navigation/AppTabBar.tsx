@@ -82,7 +82,9 @@ export function AppTabBar({ badge, role, state }: Props) {
     pathname.startsWith('/settings/audit-logs') ||
     pathname.includes('/oldPhone/AddOldPhone') ||
     pathname.includes('/oldPhone/OldPhoneProfile') ||
-    pathname.includes('/oldPhone/EditOldPhone')
+    pathname.includes('/oldPhone/EditOldPhone') ||
+    pathname.startsWith('/stores') ||
+    pathname.startsWith('/users')
   ) {
     return null;
   }
