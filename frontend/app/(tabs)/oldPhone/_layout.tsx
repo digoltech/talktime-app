@@ -13,9 +13,9 @@ export default function OldPhoneLayout() {
     <Stack
       screenOptions={{
         contentStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+          backgroundColor: colorScheme === 'dark' ? '#030712' : '#F3F2F8',
         },
-        headerShown: true,
+        headerShown: false,
         headerStyle: {
           backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
         },
@@ -26,8 +26,8 @@ export default function OldPhoneLayout() {
         },
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Active Old Phones' }} />
-      <Stack.Screen name="AddOldPhone" options={{ title: 'Add Old Phone' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Old phones' }} />
+      <Stack.Screen name="AddOldPhone" options={{ headerShown: false, title: 'Buy old phone' }} />
       <Stack.Screen name="EditOldPhone" options={{ headerShown: false, title: 'Edit Old Phone' }} />
       <Stack.Screen name="OldPhoneProfile" options={{ headerShown: false, title: 'Old Phone Profile' }} />
     </Stack>

@@ -1,324 +1,252 @@
-import { useRouter } from 'expo-router';
-import { View, Text } from 'react-native';
 import { useColorScheme } from 'nativewind';
-import { useState, useEffect } from 'react';
-import { FontAwesome } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import { notifyError } from '@/lib/toast';
-import api from '@/services/oldPhone.service';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { OldPhone } from '@/types/oldPhone.types';
-import { ItemList } from '@/components/common/ItemList';
-import { SearchBar } from '@/components/common/SearchBar';
-import { FilterModal } from '@/components/common/FilterModal';
-import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ActiveFilters } from '@/components/common/ActiveFilters';
-import { IndexActionBar } from '@/components/common/IndexActionBar';
-import { PaginationControls } from '@/components/common/PaginationControls';
+import { notifyError, notifyInfo } from '@/lib/toast';
+import * as OP from '@/components/oldPhone/oldPhoneKit';
+import oldPhoneService from '@/services/oldPhone.service';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
+type FilterTab = 'bought' | 'ready' | 'waiting';
 
-interface FilterState {
-  ram: string;
-  brand: string;
-  model: string;
-  color: string;
-  search: string;
-  storeId: string;
-  storage: string;
-  isActive: string;
-  condition: string;
-  isPurchased: string;
-  pricingStatus: string;
-  [key: string]: string;
-  purchaseStatus: string;
-}
-
-const filterConfig = [
-  { key: 'brand', label: 'Brand', type: 'text' as const },
-  { key: 'model', label: 'Model', type: 'text' as const },
-  { key: 'color', label: 'Color', type: 'text' as const },
-  { key: 'storeId', label: 'Store', type: 'store' as const },
-  {
-    key: 'purchaseStatus',
-    label: 'Purchase Status',
-    options: [
-      { label: 'Pending', value: 'PENDING' },
-      { label: 'Approved', value: 'APPROVED' },
-      { label: 'Rejected', value: 'REJECTED' },
-    ],
-    type: 'select' as const,
-  },
-  {
-    key: 'pricingStatus',
-    label: 'Pricing',
-    options: [
-      { label: 'Price Pending', value: 'PENDING' },
-      { label: 'Priced', value: 'PRICED' },
-    ],
-    type: 'select' as const,
-  },
-  {
-    key: 'isPurchased',
-    label: 'Purchased',
-    options: [
-      { label: 'Yes', value: 'true' },
-      { label: 'No', value: 'false' },
-    ],
-    type: 'select' as const,
-  },
-  { key: 'ram', label: 'RAM', type: 'text' as const },
-  { key: 'storage', label: 'Storage', type: 'text' as const },
-  { key: 'condition', label: 'Condition', type: 'text' as const },
-  {
-    key: 'isActive',
-    label: 'Active Status',
-    options: [
-      { label: 'Active', value: 'true' },
-      { label: 'Inactive', value: 'false' },
-    ],
-    type: 'select' as const,
-  },
-];
-
-export default function OldPhoneIndex() {
-  const [phones, setPhones] = useState<OldPhone[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [filters, setFilters] = useState<FilterState>({
-    brand: '',
-    color: '',
-    condition: '',
-    isActive: '',
-    isPurchased: '',
-    model: '',
-    pricingStatus: '',
-    purchaseStatus: '',
-    ram: '',
-    search: '',
-    storage: '',
-    storeId: '',
-  });
-  const [filterModalVisible, setFilterModalVisible] = useState(false);
+export default function OldPhonesIndex() {
+  const router = useRouter();
+  const { accessToken, role, storeId } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const router = useRouter();
-  const { accessToken } = useAuth();
-  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
-    onDebouncedChange: value => {
-      setFilters(prev => ({ ...prev, search: value }));
-      setPage(1);
-    },
-  });
 
-  const fetchPhones = async (resetPage: boolean = false) => {
-    try {
-      setLoading(true);
-      const currentPage = resetPage ? 1 : page;
-      const queryParams = new URLSearchParams({
-        limit: '15',
-        page: currentPage.toString(),
-        ...(filters.search && { search: filters.search }),
-        ...(filters.brand && { brand: filters.brand }),
-        ...(filters.model && { model: filters.model }),
-        ...(filters.color && { color: filters.color }),
-        ...(filters.storeId && { storeId: filters.storeId }),
-        ...(filters.purchaseStatus && { purchaseStatus: filters.purchaseStatus }),
-        ...(filters.pricingStatus && { pricingStatus: filters.pricingStatus }),
-        ...(filters.isPurchased && { isPurchased: filters.isPurchased }),
-        ...(filters.ram && { ram: filters.ram }),
-        ...(filters.storage && { storage: filters.storage }),
-        ...(filters.condition && { condition: filters.condition }),
-        ...(filters.isActive && { isActive: filters.isActive }),
-      });
+  const [tab, setTab] = useState<FilterTab>('waiting');
+  const [search, setSearch] = useState('');
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-      const response = await api.get(`/oldPhones?${queryParams}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const load = async () => {
+        if (!accessToken) return;
+        try {
+          setLoading(true);
+          const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
+          const res = await oldPhoneService.list<any>({ limit: 100, page: 1, storeId: store }, { accessToken });
+          if (!active) return;
+          const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
+          const list = await Promise.all(
+            rawList.map(async p => {
+              if (
+                String(p.purchaseStatus || '').toUpperCase() !== 'PENDING' ||
+                p.pricingMin !== undefined ||
+                p.pricingMax !== undefined
+              ) {
+                return p;
+              }
+              const detail = await oldPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
+              const full = detail?.data?.oldPhone ?? detail?.data?.data ?? detail?.data;
+              return full ? { ...p, ...full } : p;
+            }),
+          );
+          if (!active) return;
+          setItems(Array.isArray(list) ? list : []);
+        } catch (error) {
+          if (active) {
+            notifyError(error, { fallbackMessage: 'Failed to load old phones.' });
+            setItems([]);
+          }
+        } finally {
+          if (active) setLoading(false);
+        }
+      };
+      void load();
+      return () => {
+        active = false;
+      };
+    }, [accessToken, role, storeId]),
+  );
 
-      setPhones(response.data.oldPhones);
-      setTotalPages(response.data.totalPages);
-      if (resetPage) setPage(1);
-    } catch (error: any) {
-      notifyError(error, { fallbackMessage: 'Failed to load old phone inventory.', title: 'Error' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPhonesEvent = useEventCallback((...args: Parameters<typeof fetchPhones>) => fetchPhones(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      fetchPhonesEvent();
-    });
-  }, [page, filters, fetchPhonesEvent]);
-
-  const handleFilterChange = (key: keyof FilterState, value: string) => {
-    if (key === 'search') {
-      if (!value) {
-        resetSearch();
-        return;
-      }
-      handleSearchInput(value);
-      return;
-    }
-
-    setFilters(prev => ({ ...prev, [key]: value }));
-    setPage(1);
-  };
-
-  const clearFilters = () => {
-    setFilters({
-      brand: '',
-      color: '',
-      condition: '',
-      isActive: '',
-      isPurchased: '',
-      model: '',
-      pricingStatus: '',
-      purchaseStatus: '',
-      ram: '',
-      search: '',
-      storage: '',
-      storeId: '',
-    });
-    resetSearch();
-    setPage(1);
-    setFilterModalVisible(false);
-  };
-
-  const handleViewPhone = (item: OldPhone) => {
-    router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${item.id}`);
-  };
-
-  const renderPhoneItemContent = (item: OldPhone) => {
-    const isPending =
-      item.finalPurchasePrice === null ||
-      Number(item.finalPurchasePrice) === 0 ||
-      Number.isNaN(Number(item.finalPurchasePrice));
-
-    const priceText = isPending
-      ? 'Price Pending'
-      : `₹ ${Number(item.finalPurchasePrice).toLocaleString('en-IN', {
-          maximumFractionDigits: 2,
-          minimumFractionDigits: 0,
-        })}`;
-
-    const badgeCls = isPending ? 'bg-yellow-100 dark:bg-yellow-900/30' : 'bg-emerald-100 dark:bg-emerald-900/30';
-
-    const badgeTextCls = isPending ? 'text-yellow-800 dark:text-yellow-200' : 'text-emerald-800 dark:text-emerald-200';
-
-    return (
-      <View className="flex-row items-center">
-        <View className="w-20 h-20 rounded-lg bg-blue-100 dark:bg-blue-900 items-center justify-center ml-4">
-          <FontAwesome name="mobile" size={24} color="#8b5cf6" />
-        </View>
-
-        <View className="flex-1 ml-6">
-          {/* Title */}
-          <Text className="text-lg font-extrabold text-gray-900 dark:text-white mb-1">
-            {item.brand} {item.model}
-          </Text>
-
-          {/* Highlighted Price/Pending Badge */}
-          <View className={`self-start px-3 py-1 rounded-full ${badgeCls} mb-1`}>
-            <Text className={`text-sm font-bold ${badgeTextCls}`}>{priceText}</Text>
-          </View>
-
-          {/* Specs */}
-          <Text className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-            {item.ram} RAM, {item.storage} Storage
-          </Text>
-        </View>
-      </View>
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(p =>
+      [p.brand, p.model, p.imei, p.storage, p.color, p.customer?.name, p.addedBy?.name]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
     );
-  };
+  }, [items, search]);
+
+  const counts = useMemo(() => {
+    let waiting = 0;
+    let ready = 0;
+    let bought = 0;
+    for (const p of searched) {
+      const s = OP.getOldPhoneStatus(p).key;
+      if (s === 'waiting') waiting += 1;
+      else if (s === 'ready') ready += 1;
+      else if (s === 'bought') bought += 1;
+    }
+    return { bought, ready, waiting };
+  }, [searched]);
+
+  const filtered = useMemo(() => searched.filter(p => OP.getOldPhoneStatus(p).key === tab), [searched, tab]);
+
+  const monthStats = useMemo(() => {
+    const now = new Date();
+    const boughtItems = items.filter(p => OP.getOldPhoneStatus(p).key === 'bought');
+    const thisMonth = boughtItems.filter(p => {
+      const d = new Date(p.purchasedAt || p.updatedAt || p.createdAt);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    });
+    const monthTotal = thisMonth.reduce((sum, p) => sum + Number(p.finalPurchasePrice || 0), 0);
+    const allBoughtTotal = boughtItems.reduce((sum, p) => sum + Number(p.finalPurchasePrice || 0), 0);
+    const avg = boughtItems.length > 0 ? Math.round(allBoughtTotal / boughtItems.length) : 0;
+    return { avg, monthCount: thisMonth.length, monthTotal };
+  }, [items]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ItemList
-        data={phones}
-        renderItemContent={renderPhoneItemContent}
-        keyExtractor={item => item.id.toString()}
-        emptyMessage="No old phones found matching the criteria."
-        isDark={isDark}
-        onItemPress={handleViewPhone}
-        refreshing={loading}
-        onRefresh={() => fetchPhones(true)}
-        header={
-          <>
-            <IndexActionBar
-              addAction={{
-                icon: 'plus',
-                onPress: () => router.push('/(tabs)/oldPhone/AddOldPhone'),
-                title: 'Add',
-              }}
-              exportAction={{
-                buttonLabel: 'Export',
-                endpoint: '/oldPhones/export',
-                filters: {
-                  ...(filters.brand ? { brand: filters.brand } : {}),
-                  ...(filters.color ? { color: filters.color } : {}),
-                  ...(filters.condition ? { condition: filters.condition } : {}),
-                  ...(filters.isPurchased ? { isPurchased: filters.isPurchased } : {}),
-                  ...(filters.model ? { model: filters.model } : {}),
-                  ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
-                  ...(filters.pricingStatus ? { pricingStatus: filters.pricingStatus } : {}),
-                  ...(filters.ram ? { ram: filters.ram } : {}),
-                  ...(filters.search ? { search: filters.search } : {}),
-                  ...(filters.storage ? { storage: filters.storage } : {}),
-                  ...(filters.storeId ? { storeId: Number(filters.storeId) } : {}),
-                },
-                title: 'Export Old Phones',
-              }}
-            />
-            <SearchBar
-              search={searchInput}
-              onSearchChange={handleFilterChange.bind(null, 'search')}
-              placeholder="Search by brand, model, color, RAM, or storage"
-              isDark={isDark}
-            />
-            <View className="mx-6 mb-6">
-              <Button
-                title="Filters"
-                icon="filter"
-                variant="secondary"
-                size="small"
-                onPress={() => setFilterModalVisible(true)}
-                accessibilityLabel="Open filter options"
-              />
-            </View>
-            <ActiveFilters
-              filters={filters}
-              clearFilters={clearFilters}
-              isDark={isDark}
-              filterDisplay={{
-                isActive: value => (value === 'true' ? 'Active' : 'Inactive'),
-                isPurchased: value => (value === 'true' ? 'Purchased' : 'Not Purchased'),
-                pricingStatus: value => (value === 'PENDING' ? 'Price Pending' : 'Priced'),
-                purchaseStatus: value => value,
-                ram: value => `${value} RAM`,
-                storage: value => `${value} Storage`,
-              }}
-              onFilterRemove={key => handleFilterChange(key, '')}
-            />
-          </>
-        }
-        footer={<PaginationControls page={page} totalPages={totalPages} setPage={setPage} isDark={isDark} />}
-      />
-      <FilterModal
-        visible={filterModalVisible}
-        filters={filters}
-        filterConfig={filterConfig}
-        handleFilterChange={handleFilterChange}
-        clearFilters={clearFilters}
-        setFilterModalVisible={setFilterModalVisible}
-        isDark={isDark}
-      />
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} keyboardShouldPersistTaps="handled">
+        {/* Header */}
+        <View className="mb-3 flex-row items-center justify-between">
+          <View>
+            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Buy from customers</Text>
+            <Text className={`text-[28px] font-extrabold ${OP.ink}`}>Old phones</Text>
+          </View>
+          <OP.OldPhoneCircleButton
+            accessibilityLabel="Buy old phone"
+            icon="plus"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => router.push('/(tabs)/oldPhone/AddOldPhone')}
+          />
+        </View>
+
+        {/* Search bar */}
+        <View
+          style={OP.soft}
+          className="mb-3 h-12 flex-row items-center rounded-full bg-white pl-4 pr-1.5 dark:bg-gray-900"
+        >
+          <Feather name="search" size={18} color="#6B6780" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search IMEI or model"
+            placeholderTextColor="#8A869E"
+            style={{ minWidth: 0 }}
+            className={`ml-3 flex-1 text-[15px] ${OP.ink}`}
+          />
+          <Pressable
+            accessibilityLabel="Scan IMEI"
+            onPress={() => notifyInfo('IMEI scanner coming soon.')}
+            className="h-9 w-9 items-center justify-center rounded-full bg-[#5B4BFF]"
+          >
+            <Feather name="maximize" size={17} color="#FFFFFF" />
+          </Pressable>
+        </View>
+
+        {/* Filter pills */}
+        <View className="mb-4 flex-row justify-between">
+          {(
+            [
+              ['waiting', 'Waiting', counts.waiting],
+              ['ready', 'Ready', counts.ready],
+              ['bought', 'Bought', undefined],
+            ] as const
+          ).map(([key, label, count]) => {
+            const active = tab === key;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setTab(key)}
+                style={active ? undefined : OP.soft}
+                className={`h-10 w-[31.8%] flex-row items-center justify-center rounded-full px-3 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text numberOfLines={1} className={`text-[14px] font-bold ${active ? 'text-white' : OP.ink}`}>
+                  {label}
+                </Text>
+                {count !== undefined && (
+                  <Text
+                    numberOfLines={1}
+                    className={`ml-1.5 text-[12px] font-bold ${active ? 'text-white/90' : 'text-[#5B4BFF]'}`}
+                  >
+                    {count}
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Top 2 KPI cards */}
+        <View className="mb-4 flex-row justify-between">
+          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Bought this month</Text>
+            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{monthStats.monthCount}</Text>
+            <Text className="mt-0.5 text-[12px] font-bold text-[#15803D]">
+              {OP.formatLakhs(monthStats.monthTotal)} paid
+            </Text>
+          </View>
+          <View style={OP.soft} className="w-[48.5%] rounded-[24px] bg-white p-4 dark:bg-gray-900">
+            <Text className={`text-[13px] font-semibold ${OP.muted}`}>Avg. buy price</Text>
+            <Text className={`mt-1 text-[24px] font-extrabold ${OP.ink}`}>{OP.rupees(monthStats.avg)}</Text>
+          </View>
+        </View>
+
+        {/* List card */}
+        <View style={OP.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
+          {loading ? (
+            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
+          ) : filtered.length === 0 ? (
+            <Text className={`p-6 text-center text-[13px] ${OP.muted}`}>
+              No {tab === 'waiting' ? 'waiting' : tab === 'ready' ? 'price ready' : 'bought'} old phones.
+            </Text>
+          ) : (
+            filtered.map((p, idx) => {
+              const st = OP.getOldPhoneStatus(p);
+              const title = [p.model || p.brand, p.storage].filter(Boolean).join(' · ');
+              const staffName = p.addedBy?.name?.split(' ')[0] || 'Staff';
+              const customerName = p.customer?.name?.split(' ')[0];
+              const sub =
+                st.key === 'bought'
+                  ? `${customerName || staffName} · ${OP.rupees(p.finalPurchasePrice)} paid`
+                  : st.key === 'ready'
+                    ? `${staffName} · ${OP.rupees(p.pricingMin)} – ${OP.rupees(p.pricingMax)}`
+                    : `${staffName} · ${customerName ? `from ${customerName}` : p.condition || 'Pending'}`;
+
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => router.push(`/(tabs)/oldPhone/OldPhoneProfile?id=${p.id}`)}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-[#F3F2F8] dark:bg-gray-800">
+                    <Feather name="repeat" size={17} color="#5B4BFF" />
+                  </View>
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-bold ${OP.ink}`}>
+                      {title}
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${OP.muted}`}>
+                      {sub}
+                    </Text>
+                  </View>
+                  <OP.OldPhoneStatusPill label={st.label} showDot={st.showDot} tone={st.tone} />
+                  <Feather name="chevron-right" size={16} color="#C3C0D0" style={{ marginLeft: 6 }} />
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
