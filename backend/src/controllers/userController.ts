@@ -10,12 +10,15 @@ import {
   resolveMediaReference,
   resolveMediaReferenceArray,
 } from '../services/supabaseMediaService';
+import { parsePagination } from '../utils/accessScope';
 import { NotificationType } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 import { notify } from '../workers/notifications/notificationFactory';
 
-const canStoreManagerAccessUser = (requestUser: Request['user'], targetStoreId: number | null | undefined) =>
-  requestUser?.role !== 'STORE_MANAGER' || requestUser.storeId === targetStoreId;
+const canStoreManagerAccessUser = (
+  requestUser: Request['user'],
+  targetStoreId: number | null | undefined
+) => requestUser?.role !== 'STORE_MANAGER' || requestUser.storeId === targetStoreId;
 
 export const addUser = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -135,7 +138,9 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
     }
 
     if (!canStoreManagerAccessUser(req.user, user.storeId)) {
-      res.status(403).json({ message: 'Store managers can only manage users in their assigned store' });
+      res
+        .status(403)
+        .json({ message: 'Store managers can only manage users in their assigned store' });
       return;
     }
 
@@ -170,7 +175,11 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
         phoneNumber: phoneNumber || undefined,
         role: req.user?.role === 'STORE_MANAGER' ? undefined : role || undefined,
         storeId:
-          req.user?.role === 'STORE_MANAGER' ? undefined : storeId !== undefined ? storeId : undefined,
+          req.user?.role === 'STORE_MANAGER'
+            ? undefined
+            : storeId !== undefined
+              ? storeId
+              : undefined,
         address: address || undefined,
         city: city || undefined,
         state: state || undefined,
@@ -226,7 +235,9 @@ export const deleteUser = async (req: Request, res: Response): Promise<void> => 
     }
 
     if (!canStoreManagerAccessUser(req.user, user.storeId)) {
-      res.status(403).json({ message: 'Store managers can only deactivate users in their assigned store' });
+      res
+        .status(403)
+        .json({ message: 'Store managers can only deactivate users in their assigned store' });
       return;
     }
 
@@ -431,10 +442,7 @@ export const getAllUsers = async (req: Request, res: Response): Promise<void> =>
       storeName?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 10, 100);
 
     const userWhere: Prisma.UserWhereInput = {
       isActive: true,
@@ -561,13 +569,19 @@ export const getUserById = async (req: Request, res: Response): Promise<void> =>
     }
 
     if (!canStoreManagerAccessUser(req.user, user.storeId)) {
-      res.status(403).json({ message: 'Store managers can only view users in their assigned store' });
+      res
+        .status(403)
+        .json({ message: 'Store managers can only view users in their assigned store' });
       return;
     }
 
     const signedUser = {
       ...user,
-      aadharImage: await resolveMediaReferenceArray(user.aadharImage, 'user-identity-documents', 3600),
+      aadharImage: await resolveMediaReferenceArray(
+        user.aadharImage,
+        'user-identity-documents',
+        3600
+      ),
       panCardImage: await resolveMediaReference(user.panCardImage, 'user-identity-documents', 3600),
     };
 
@@ -618,15 +632,16 @@ export const getUserByStore = async (req: Request, res: Response): Promise<void>
 
 export const getAllDeactivatedUsers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { page = 1, limit = 10, search } = req.query as {
+    const {
+      page = 1,
+      limit = 10,
+      search,
+    } = req.query as {
       page?: number;
       limit?: number;
       search?: string;
     };
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 10, 100);
 
     const where: Prisma.UserWhereInput = {
       isActive: false,
@@ -686,7 +701,7 @@ export const exportUsers = async (req: Request, res: Response): Promise<void> =>
       search?: string;
       storeId?: number;
     };
-    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : (req.user?.storeId ?? null);
 
     if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
       res.status(403).json({ message: 'A store assignment is required to export users' });
@@ -761,7 +776,11 @@ export const exportUsers = async (req: Request, res: Response): Promise<void> =>
 export const getUsersByStoreId = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { page = 1, limit = 10, search } = req.query as {
+    const {
+      page = 1,
+      limit = 10,
+      search,
+    } = req.query as {
       page?: number;
       limit?: number;
       search?: string;
@@ -776,7 +795,9 @@ export const getUsersByStoreId = async (req: Request, res: Response): Promise<vo
       req.user.storeId !== null &&
       req.user.storeId !== requestedStoreId
     ) {
-      res.status(403).json({ message: 'Store managers can only view users in their assigned store' });
+      res
+        .status(403)
+        .json({ message: 'Store managers can only view users in their assigned store' });
       return;
     }
 

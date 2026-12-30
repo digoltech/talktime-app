@@ -36,6 +36,7 @@
     "prisma:lint": "prisma validate",
     "prisma:seed": "bun prisma/seed.ts",
     "test": "jest",
+    "test:backup-restore": "bun scripts/verify-backup-restore.ts",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "typecheck": "tsc --noEmit"

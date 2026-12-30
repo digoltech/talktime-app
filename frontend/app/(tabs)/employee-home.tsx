@@ -44,16 +44,9 @@ export default function EmployeeHome() {
       get('/notifications/unread-count'),
       get('/followUps/today'),
       get('/discountRequests', { employeeId: userId, limit: 2, status: 'APPROVED' }),
-      get('/oldPhones', { limit: 10, page: 1, purchaseStatus: 'PENDING' }).then(async res => {
+      get('/oldPhones', { limit: 10, page: 1, purchaseStatus: 'PENDING' }).then(res => {
         const rows: any[] = res?.oldPhones ?? [];
-        const fullRows = await Promise.all(
-          rows.map(p =>
-            get(`/oldPhones/${p.id}`)
-              .then(d => d?.oldPhone ?? p)
-              .catch(() => p),
-          ),
-        );
-        return fullRows.filter((p: any) => Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0);
+        return rows.filter((p: any) => Number(p.pricingMin || 0) > 0 || Number(p.pricingMax || 0) > 0);
       }),
     ]);
     const value = (r: PromiseSettledResult<any>) => (r.status === 'fulfilled' ? r.value : undefined);

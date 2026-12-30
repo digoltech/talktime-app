@@ -24,44 +24,41 @@ export default function OldPhonesIndex() {
   const [tab, setTab] = useState<FilterTab>('waiting');
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!accessToken) return;
-    try {
-      setLoading(true);
-      setErrorMessage(null);
-      const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
-      const res = await oldPhoneService.list<any>({ limit: 100, page: 1, storeId: store }, { accessToken });
-      const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
-      const list = await Promise.all(
-        rawList.map(async p => {
-          if (
-            String(p.purchaseStatus || '').toUpperCase() !== 'PENDING' ||
-            p.pricingMin !== undefined ||
-            p.pricingMax !== undefined
-          ) {
-            return p;
-          }
-          const detail = await oldPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
-          const full = detail?.data?.oldPhone ?? detail?.data?.data ?? detail?.data;
-          return full ? { ...p, ...full } : p;
-        }),
-      );
-      setItems(Array.isArray(list) ? list : []);
-    } catch (error) {
-      setErrorMessage(mapApiError(error, { action: 'Load old phones' }).message);
-      notifyError(error, { fallbackMessage: 'Failed to load old phones.' });
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, role, storeId]);
+  const load = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (!accessToken) return;
+      try {
+        if (append) setLoadingMore(true);
+        else setLoading(true);
+        setErrorMessage(null);
+        const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
+        const res = await oldPhoneService.list<any>({ limit: 25, page: targetPage, storeId: store }, { accessToken });
+        const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
+        const nextTotalPages = Math.max(1, Number(res.data?.totalPages ?? 1));
+        setPage(targetPage);
+        setTotalPages(nextTotalPages);
+        setItems(prev => (append ? [...prev, ...rawList] : Array.isArray(rawList) ? rawList : []));
+      } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load old phones' }).message);
+        notifyError(error, { fallbackMessage: 'Failed to load old phones.' });
+        if (!append) setItems([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [accessToken, role, storeId],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      void load(1, false);
     }, [load]),
   );
 
@@ -261,6 +258,17 @@ export default function OldPhonesIndex() {
                 </Pressable>
               );
             })}
+            {page < totalPages && (
+              <Pressable
+                disabled={loadingMore}
+                onPress={() => void load(page + 1, true)}
+                className="border-t border-gray-100 py-3.5 items-center dark:border-gray-800"
+              >
+                <Text className="text-[13px] font-bold text-[#5B4BFF]">
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </ScrollView>

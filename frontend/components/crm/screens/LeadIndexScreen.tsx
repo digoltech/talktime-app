@@ -36,7 +36,10 @@ export default function LeadIndexScreen() {
   const isDark = colorScheme === 'dark';
 
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -44,19 +47,25 @@ export default function LeadIndexScreen() {
   const [toolsOpen, setToolsOpen] = useState(false);
 
   const load = useCallback(
-    async (quiet = false) => {
+    async (quiet = false, targetPage = 1, append = false) => {
       if (!accessToken) return;
       try {
-        if (!quiet) setLoading(true);
+        if (append) setLoadingMore(true);
+        else if (!quiet) setLoading(true);
         setErrorMessage(null);
-        const res = await leadsService.list<any>({ limit: 150, page: 1 }, { accessToken });
-        setLeads(C.asList(res.data, ['leads', 'items']) as Lead[]);
+        const res = await leadsService.list<any>({ limit: 30, page: targetPage }, { accessToken });
+        const rows = C.asList(res.data, ['leads', 'items']) as Lead[];
+        const nextTotalPages = Math.max(1, Number(res.data?.pagination?.totalPages ?? res.data?.totalPages ?? 1));
+        setPage(targetPage);
+        setTotalPages(nextTotalPages);
+        setLeads(prev => (append ? [...prev, ...rows] : rows));
       } catch (error) {
         setErrorMessage(mapApiError(error, { action: 'Load leads' }).message);
         notifyError(error, { fallbackMessage: 'Failed to load leads.' });
-        setLeads([]);
+        if (!append) setLeads([]);
       } finally {
         setLoading(false);
+        setLoadingMore(false);
         setRefreshing(false);
       }
     },
@@ -257,6 +266,17 @@ export default function LeadIndexScreen() {
                 </Pressable>
               );
             })}
+            {page < totalPages && (
+              <Pressable
+                disabled={loadingMore}
+                onPress={() => void load(true, page + 1, true)}
+                className="border-t border-gray-100 py-3.5 items-center dark:border-gray-800"
+              >
+                <Text className="text-[13px] font-bold text-[#5B4BFF]">
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </ScrollView>

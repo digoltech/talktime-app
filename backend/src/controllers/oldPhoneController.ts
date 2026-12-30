@@ -11,6 +11,11 @@ import {
   normalizeMediaReferenceForStorage,
   resolveMediaReference,
 } from '../services/supabaseMediaService';
+import {
+  ensureRecordStoreAccess,
+  parsePagination,
+  resolveScopedStoreId,
+} from '../utils/accessScope';
 import { NotificationType } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
@@ -178,6 +183,8 @@ export const assignPrice = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, oldPhone.storeId)) return;
+
     if (oldPhone.purchaseStatus !== PurchaseStatus.PENDING) {
       res.status(400).json({ message: 'Price can only be assigned if pending' });
       return;
@@ -248,6 +255,8 @@ export const finalizePurchase = async (req: Request, res: Response): Promise<voi
       res.status(404).json({ message: 'Old phone not found or inactive' });
       return;
     }
+
+    if (!ensureRecordStoreAccess(req, res, oldPhone.storeId)) return;
 
     if (oldPhone.purchaseStatus !== PurchaseStatus.PENDING) {
       res.status(400).json({ message: 'Purchase can only be finalized if pending' });
@@ -372,6 +381,8 @@ export const updateOldPhone = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, oldPhone.storeId)) return;
+
     if (storeId !== undefined) {
       const store = await prisma.store.findUnique({ where: { id: storeId, isActive: true } });
       if (!store) {
@@ -494,6 +505,8 @@ export const updatePricing = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, oldPhone.storeId)) return;
+
     const updateData: any = {};
     if (pricingMin !== undefined) updateData.pricingMin = new Prisma.Decimal(pricingMin);
     if (pricingMax !== undefined) updateData.pricingMax = new Prisma.Decimal(pricingMax);
@@ -534,6 +547,8 @@ export const deleteOldPhone = async (req: Request, res: Response): Promise<void>
       res.status(404).json({ message: 'Old phone not found' });
       return;
     }
+
+    if (!ensureRecordStoreAccess(req, res, oldPhone.storeId)) return;
 
     const associatedSale = await prisma.sale.count({
       where: {
@@ -593,9 +608,9 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
       pricingStatus?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.OldPhoneWhereInput = { isActive: true };
 
@@ -618,7 +633,7 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
     if (color) where.color = { contains: color, mode: Prisma.QueryMode.insensitive };
     if (storage) where.storage = { contains: storage, mode: Prisma.QueryMode.insensitive };
     if (ram) where.ram = { contains: ram, mode: Prisma.QueryMode.insensitive };
-    if (storeId) where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) where.storeId = scope.storeId;
     if (isPurchased) where.isPurchased = isPurchased === 'true';
     if (condition) where.condition = { contains: condition, mode: Prisma.QueryMode.insensitive };
     if (isActive) where.isActive = isActive === 'true';
@@ -660,16 +675,26 @@ export const getAllOldPhones = async (req: Request, res: Response): Promise<void
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,
+          imei: true,
           brand: true,
           model: true,
           color: true,
           store: { select: { id: true, name: true } },
+          addedById: true,
+          addedBy: { select: { id: true, name: true } },
+          customer: { select: { id: true, name: true } },
           storage: true,
           ram: true,
+          condition: true,
+          photos: true,
+          pricingMin: true,
+          pricingMax: true,
           finalPurchasePrice: true,
           purchaseStatus: true,
           isPurchased: true,
+          purchasedAt: true,
           createdAt: true,
+          updatedAt: true,
         },
       }),
       prisma.oldPhone.count({ where }),
@@ -881,6 +906,8 @@ export const getOldPhoneById = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, oldPhone.store?.id)) return;
+
     const signedOldPhone = {
       ...oldPhone,
       purchaseReceipt: await resolveMediaReference(
@@ -901,11 +928,14 @@ export const getLiveStatus = async (req: Request, res: Response): Promise<void> 
   try {
     const { storeId } = req.query as { storeId?: string };
 
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
+
     const baseWhere: Prisma.OldPhoneWhereInput = { isActive: true };
-    if (storeId) {
-      baseWhere.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      baseWhere.storeId = scope.storeId;
       const store = await prisma.store.findUnique({
-        where: { id: Number(storeId), isActive: true },
+        where: { id: scope.storeId, isActive: true },
       });
       if (!store) {
         res.status(400).json({ message: 'Invalid or inactive store ID' });
@@ -975,19 +1005,14 @@ export const getOldPhonesByBrand = async (req: Request, res: Response): Promise<
       limit?: string;
     };
 
-    const pageNum = Math.max(1, Number(page));
-    const limitNum = Math.max(1, Math.min(100, Number(limit)));
-    const skip = (pageNum - 1) * limitNum;
+    const { page: pageNum, limit: limitNum, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     // Base filter – only active phones
     const baseWhere: Prisma.OldPhoneWhereInput = { isActive: true };
-    if (storeId) {
-      const sid = Number(storeId);
-      if (isNaN(sid)) {
-        res.status(400).json({ message: 'Invalid storeId' });
-        return;
-      }
-      baseWhere.storeId = sid;
+    if (scope.storeId !== undefined) {
+      baseWhere.storeId = scope.storeId;
     }
 
     // ---------- CASE 1: No brand → group by brand ----------

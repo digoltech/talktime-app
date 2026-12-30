@@ -2,10 +2,11 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { notifyInfo } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
+import { AppImage } from '@/components/ui/AppImage';
 import { mapApiError } from '@/lib/errors/mapApiError';
 import newPhoneService from '@/services/newPhone.service';
 import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
@@ -15,6 +16,7 @@ import { circle, ink, muted, rupees, soft } from '@/components/stock/kit';
 
 const brands = ['All', 'Samsung', 'Apple', 'Xiaomi', 'Vivo', 'Oppo'];
 const PAGE_SIZE = 6;
+const PHONE_PLACEHOLDER = require('@/assets/images/phone-placeholder.png');
 
 export default function Stock() {
   const router = useRouter();
@@ -59,16 +61,7 @@ export default function Stock() {
         { params: { ...params, storeId: store } },
         { accessToken },
       );
-      let list: any[] = (isNew ? data.newPhones : data.oldPhones) ?? [];
-      if (isNew) {
-        list = await Promise.all(
-          list.map(async p => {
-            if (Array.isArray(p.variants)) return p;
-            const detail = await newPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
-            return { ...p, ...detail?.data?.newPhone };
-          }),
-        );
-      }
+      const list: any[] = (isNew ? data.newPhones : data.oldPhones) ?? [];
       setPhones(list);
       const count = data.total ?? list.length;
       setTotalPages(Math.max(1, Number(data.totalPages || Math.ceil(count / PAGE_SIZE))));
@@ -278,7 +271,7 @@ export default function Stock() {
           <View className="flex-row flex-wrap justify-between mt-3">
             {phones.map(p => {
               const isNew = type === 'New';
-              const photo = String(p.basePhoto ?? '');
+              const photo = String(p.basePhoto || p.photos?.[0] || '');
               const stockCount = Number(p.totalStock ?? 0);
               const variantPrices = (p.variants ?? [])
                 .filter((v: any) => v.isActive !== false && Number(v.price) > 0)
@@ -302,14 +295,13 @@ export default function Stock() {
                   className="w-[48.5%] p-2.5 mb-3 rounded-3xl bg-white dark:bg-gray-900 items-center"
                 >
                   <View className="w-full h-32 rounded-2xl bg-[#F6F5FA] dark:bg-gray-800 items-center justify-center overflow-hidden">
-                    <Image
-                      source={
-                        photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')
-                      }
+                    <AppImage
+                      fallbackSource={PHONE_PLACEHOLDER}
                       resizeMode={photo.startsWith('http') ? 'cover' : 'contain'}
                       style={
                         photo.startsWith('http') ? { height: '100%', width: '100%' } : { height: 98, width: '80%' }
                       }
+                      uri={photo.startsWith('http') ? photo : undefined}
                     />
                     <View
                       className={`absolute bottom-2 px-2.5 py-0.5 rounded-full ${

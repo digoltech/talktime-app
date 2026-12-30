@@ -5,6 +5,11 @@ import type { Request, Response } from 'express';
 import { prisma } from '../configs/database';
 import { createAdminTask, resolveTaskByRelatedEntity } from '../services/adminTaskService';
 import { logActivity } from '../services/auditService';
+import {
+  ensureRecordStoreAccess,
+  parsePagination,
+  resolveScopedStoreId,
+} from '../utils/accessScope';
 import { NotificationType } from '../utils/constants';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 import { notify } from '../workers/notifications/notificationFactory';
@@ -205,6 +210,8 @@ export const updateDiscountRequest = async (req: Request, res: Response): Promis
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, discountRequest.storeId)) return;
+
     if (storeId !== undefined) {
       const store = await prisma.store.findUnique({ where: { id: storeId, isActive: true } });
       if (!store) {
@@ -332,6 +339,8 @@ export const reviewDiscountRequest = async (req: Request, res: Response): Promis
       res.status(404).json({ message: 'Discount request not found or inactive' });
       return;
     }
+
+    if (!ensureRecordStoreAccess(req, res, discountRequest.storeId)) return;
 
     if (discountRequest.status !== DiscountStatus.PENDING) {
       res.status(400).json({ message: 'Discount request can only be reviewed if pending' });
@@ -468,9 +477,9 @@ export const getAllDiscountRequests = async (req: Request, res: Response): Promi
       isActive?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.DiscountRequestWhereInput = { isActive: true };
 
@@ -501,8 +510,12 @@ export const getAllDiscountRequests = async (req: Request, res: Response): Promi
       }
     }
 
-    if (storeId) where.storeId = Number(storeId);
-    if (employeeId) where.employeeId = Number(employeeId);
+    if (scope.storeId !== undefined) where.storeId = scope.storeId;
+    if (req.user?.role === 'EMPLOYEE') {
+      where.employeeId = req.user.id;
+    } else if (employeeId) {
+      where.employeeId = Number(employeeId);
+    }
     if (isActive) where.isActive = isActive === 'true';
 
     const [discountRequests, total] = await Promise.all([
@@ -572,6 +585,8 @@ export const getDiscountRequestById = async (req: Request, res: Response): Promi
       res.status(404).json({ message: 'Discount request not found or inactive' });
       return;
     }
+
+    if (!ensureRecordStoreAccess(req, res, discountRequest.storeId)) return;
 
     res.status(200).json({ message: 'Discount request retrieved successfully', discountRequest });
   } catch (error) {

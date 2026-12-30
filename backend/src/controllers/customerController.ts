@@ -10,6 +10,7 @@ import {
   resolveMediaReference,
   resolveMediaReferenceArray,
 } from '../services/supabaseMediaService';
+import { parsePagination } from '../utils/accessScope';
 import {
   conflictResponse,
   successResponse,
@@ -664,9 +665,7 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       inactiveDays?: number;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 20, 100);
     const where: any = {};
 
     if (search) {

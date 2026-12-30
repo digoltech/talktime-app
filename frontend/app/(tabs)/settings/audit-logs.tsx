@@ -23,38 +23,49 @@ export default function ChangeHistoryScreen() {
 
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
   const [logs, setLogs] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadLogs = useCallback(() => {
-    if (!accessToken) return;
-    setLoading(true);
-    setErrorMessage(null);
-    usersService
-      .get<any>('/audit-logs', { params: { limit: 40, page: 1 } }, { accessToken })
-      .catch(() => usersService.get<any>('/activities', { params: { limit: 40, page: 1 } }, { accessToken }))
-      .then(res => {
-        const rows =
-          res.data?.logs ??
-          res.data?.auditLogs ??
-          res.data?.activities ??
-          res.data?.data?.items ??
-          res.data?.data ??
-          [];
-        setLogs(Array.isArray(rows) ? rows : []);
-      })
-      .catch(error => {
-        setErrorMessage(mapApiError(error, { action: 'Load change history' }).message);
-        notifyError(error, { fallbackMessage: 'Failed to load change history.' });
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [accessToken]);
+  const loadLogs = useCallback(
+    (targetPage = 1, append = false) => {
+      if (!accessToken) return;
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      setErrorMessage(null);
+      usersService
+        .get<any>('/audit-logs', { params: { limit: 25, page: targetPage } }, { accessToken })
+        .catch(() => usersService.get<any>('/activities', { params: { limit: 25, page: targetPage } }, { accessToken }))
+        .then(res => {
+          const rows =
+            res.data?.logs ??
+            res.data?.auditLogs ??
+            res.data?.activities ??
+            res.data?.data?.items ??
+            res.data?.data ??
+            [];
+          const nextTotalPages = Math.max(1, Number(res.data?.totalPages ?? res.data?.pagination?.totalPages ?? 1));
+          setPage(targetPage);
+          setTotalPages(nextTotalPages);
+          setLogs(prev => (append ? [...prev, ...(Array.isArray(rows) ? rows : [])] : Array.isArray(rows) ? rows : []));
+        })
+        .catch(error => {
+          setErrorMessage(mapApiError(error, { action: 'Load change history' }).message);
+          notifyError(error, { fallbackMessage: 'Failed to load change history.' });
+        })
+        .finally(() => {
+          setLoading(false);
+          setLoadingMore(false);
+        });
+    },
+    [accessToken],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      loadLogs();
+      loadLogs(1, false);
     }, [loadLogs]),
   );
 
@@ -172,6 +183,16 @@ export default function ChangeHistoryScreen() {
                 </View>
               );
             })}
+            {page < totalPages && (
+              <View className="border-t border-gray-100 py-3 items-center dark:border-gray-800">
+                <Text
+                  onPress={() => !loadingMore && loadLogs(page + 1, true)}
+                  className="text-[13px] font-bold text-[#5B4BFF]"
+                >
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </View>
+            )}
           </View>
         )}
 

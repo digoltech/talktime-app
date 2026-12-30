@@ -2,11 +2,13 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { AppImage } from '@/components/ui/AppImage';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import newPhoneService from '@/services/newPhone.service';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import { circle, dot, ink, muted, rupees, soft } from '@/components/stock/kit';
 
 const card = 'mb-3 rounded-3xl bg-white dark:bg-gray-900';
@@ -103,7 +105,11 @@ export default function NewPhoneProfile() {
   };
 
   if (!phone || String(phone.id) !== String(id)) {
-    return <Text className={`p-10 text-center ${muted}`}>Loading…</Text>;
+    return (
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+        <DetailSkeleton />
+      </SafeAreaView>
+    );
   }
 
   const variants: any[] = (phone.variants ?? []).filter((v: any) => v.isActive !== false);
@@ -157,10 +163,11 @@ export default function NewPhoneProfile() {
             style={soft}
             className="w-24 h-28 mr-4 rounded-3xl items-center justify-center bg-white dark:bg-gray-900 overflow-hidden"
           >
-            <Image
-              source={photo.startsWith('http') ? { uri: photo } : require('@/assets/images/phone-placeholder.png')}
-              style={photo.startsWith('http') ? { height: '100%', width: '100%' } : { height: 88, width: 80 }}
+            <AppImage
+              fallbackSource={require('@/assets/images/phone-placeholder.png')}
               resizeMode={photo.startsWith('http') ? 'cover' : 'contain'}
+              style={photo.startsWith('http') ? { height: '100%', width: '100%' } : { height: 88, width: 80 }}
+              uri={photo.startsWith('http') ? photo : undefined}
             />
           </View>
           <View className="flex-1 min-w-0">

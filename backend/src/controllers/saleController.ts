@@ -10,6 +10,11 @@ import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
 import { handleCRMEvent, CRMEvent } from '../services/crm/crmEventService';
+import {
+  ensureRecordStoreAccess,
+  parsePagination,
+  resolveScopedStoreId,
+} from '../utils/accessScope';
 import { InventoryType, PaymentMethod, SaleStatus } from '../utils/constants';
 import { buildExportPayload } from '../utils/exportFile';
 
@@ -420,6 +425,8 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, sale.storeId)) return;
+
     let inventory: InventoryModel | null = null;
     let model: 'newPhone' | 'oldPhone' | 'otherInventory' | 'phoneVariant';
 
@@ -654,6 +661,8 @@ export const deleteSale = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, sale.storeId)) return;
+
     await prisma.$transaction(async (tx) => {
       await tx.sale.update({
         where: { id: Number(id) },
@@ -742,6 +751,8 @@ export const getSaleById = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, sale.store?.id)) return;
+
     let inventory: InventoryModel | null = null;
     if (sale.inventoryType === InventoryType.NEW_PHONE && sale.phoneVariantId) {
       inventory = await prisma.phoneVariant.findUnique({
@@ -781,9 +792,9 @@ export const getSales = async (req: Request, res: Response): Promise<void> => {
   try {
     const { page = '1', limit = '15', paymentMethod, status, search, storeId } = req.query;
 
-    const pageNumber = Math.max(parseInt(page as string, 10) || 1, 1);
-    const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.SaleWhereInput = {
       isActive: true,
@@ -806,22 +817,16 @@ export const getSales = async (req: Request, res: Response): Promise<void> => {
       where.status = status as (typeof SaleStatus)[keyof typeof SaleStatus];
     }
 
-    if (storeId) {
-      const storeIdNum = Number(storeId);
-      if (Number.isNaN(storeIdNum)) {
-        res.status(400).json({ message: 'storeId must be a number' });
-        return;
-      }
-      // (Optional) validate store active
+    if (scope.storeId !== undefined) {
       const store = await prisma.store.findUnique({
-        where: { id: storeIdNum, isActive: true },
+        where: { id: scope.storeId, isActive: true },
         select: { id: true },
       });
       if (!store) {
         res.status(400).json({ message: 'Invalid or inactive store ID' });
         return;
       }
-      where.storeId = storeIdNum;
+      where.storeId = scope.storeId;
     }
 
     // Search by customer name or phone
@@ -1213,9 +1218,9 @@ export const getNewPhoneSales = async (req: Request, res: Response): Promise<voi
   try {
     const { page = '1', limit = '15', paymentMethod, status, search, storeId } = req.query;
 
-    const pageNumber = Math.max(parseInt(page as string, 10) || 1, 1);
-    const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.SaleWhereInput = {
       isActive: true,
@@ -1230,8 +1235,8 @@ export const getNewPhoneSales = async (req: Request, res: Response): Promise<voi
       where.status = status as (typeof SaleStatus)[keyof typeof SaleStatus];
     }
 
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
     }
 
     if (search && typeof search === 'string') {
@@ -1576,9 +1581,9 @@ export const getOtherInventorySales = async (req: Request, res: Response): Promi
       inventoryType,
     } = req.query;
 
-    const pageNumber = Math.max(parseInt(page as string, 10) || 1, 1);
-    const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.SaleWhereInput = {
       isActive: true,
@@ -1601,8 +1606,8 @@ export const getOtherInventorySales = async (req: Request, res: Response): Promi
       where.status = status as (typeof SaleStatus)[keyof typeof SaleStatus];
     }
 
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
     }
 
     if (search && typeof search === 'string') {
@@ -1668,9 +1673,9 @@ export const getAllSales = async (req: Request, res: Response): Promise<void> =>
       search,
     } = req.query;
 
-    const pageNumber = Math.max(parseInt(page as string, 10) || 1, 1);
-    const limitNumber = Math.min(Math.max(parseInt(limit as string, 10) || 15, 1), 100);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.SaleWhereInput = {
       isActive: true,
@@ -1701,8 +1706,8 @@ export const getAllSales = async (req: Request, res: Response): Promise<void> =>
       where.status = status as any;
     }
 
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
     }
 
     if (employeeId) {

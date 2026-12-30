@@ -18,6 +18,7 @@ jest.mock('../../src/services/emailService', () => ({
 jest.mock('../../src/utils/tokenUtils', () => ({
   generateAccessToken: jest.fn<any>().mockReturnValue('mock-access-token'),
   generateRefreshToken: jest.fn<any>().mockReturnValue('mock-refresh-token'),
+  hashToken: jest.fn<any>().mockImplementation((token: string) => `hashed:${token}`),
   verifyRefreshToken: jest.fn<any>().mockReturnValue({ userId: 1 }),
 }));
 
@@ -146,12 +147,20 @@ describe('AuthController', () => {
 
       prismaMock.user.findFirst.mockResolvedValue({
         id: 1,
-        refreshToken: 'valid-refresh-token',
+        isActive: true,
+        refreshToken: 'hashed:valid-refresh-token',
       } as any);
+      prismaMock.user.update.mockResolvedValue({ id: 1 } as any);
 
       await authController.refreshToken(req as any, res as any);
 
       expect(res.status).toHaveBeenCalledWith(200);
+      expect(prismaMock.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1 },
+          data: { refreshToken: 'hashed:mock-refresh-token' },
+        })
+      );
     });
 
     it('should return 401 if no refresh token provided', async () => {

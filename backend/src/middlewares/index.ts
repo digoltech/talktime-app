@@ -9,6 +9,7 @@ import morgan from 'morgan';
 import { corsConfig } from '../configs/cors';
 import { cspDirectives } from '../configs/csp';
 
+import { brotliCompression } from './brotliCompression';
 import { correlationId } from './correlationId';
 import { rateLimiter } from './rateLimiter';
 import { requestMetrics } from './requestMetrics';
@@ -36,6 +37,7 @@ export const applyMiddleware = (app: Express): void => {
 
   app.use(cookieParser());
 
+  app.use(brotliCompression);
   app.use(
     compression({
       threshold: 512,

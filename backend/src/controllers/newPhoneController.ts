@@ -5,6 +5,11 @@ import type { Request, Response } from 'express';
 import { prisma } from '../configs/database';
 import { createAdminTask } from '../services/adminTaskService';
 import { logActivity } from '../services/auditService';
+import {
+  ensureRecordStoreAccess,
+  parsePagination,
+  resolveScopedStoreId,
+} from '../utils/accessScope';
 import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 import { notify } from '../workers/notifications/notificationFactory';
@@ -35,7 +40,17 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const store = await prisma.store.findUnique({ where: { id: storeId, isActive: true } });
+    const storeScope = resolveScopedStoreId(req, res, storeId);
+    if (!storeScope.allowed || storeScope.storeId === undefined) {
+      if (storeScope.allowed) {
+        res.status(400).json({ message: 'storeId is required' });
+      }
+      return;
+    }
+
+    const store = await prisma.store.findUnique({
+      where: { id: storeScope.storeId, isActive: true },
+    });
     if (!store) {
       res.status(400).json({ message: 'Invalid or inactive store ID' });
       return;
@@ -268,6 +283,8 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       res.status(404).json({ message: 'New phone not found' });
       return;
     }
+
+    if (!ensureRecordStoreAccess(req, res, newPhone.storeId)) return;
 
     const existingVariantIds = variants
       ? variants
@@ -555,6 +572,8 @@ export const deleteNewPhone = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, newPhone.storeId)) return;
+
     const associatedSale = await prisma.sale.count({
       where: {
         OR: [
@@ -668,9 +687,9 @@ export const getAllNewPhone = async (req: Request, res: Response): Promise<void>
       availability?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.NewPhoneWhereInput = {
       isActive: true,
@@ -704,8 +723,8 @@ export const getAllNewPhone = async (req: Request, res: Response): Promise<void>
     if (baseRam) {
       where.baseRam = { contains: baseRam, mode: Prisma.QueryMode.insensitive };
     }
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
     }
     if (availability) {
       where.availability = availability === 'true';
@@ -949,6 +968,8 @@ export const getNewPhoneById = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    if (!ensureRecordStoreAccess(req, res, newPhone.store?.id)) return;
+
     res.status(200).json({ message: 'New phone retrieved successfully', newPhone });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error', error: (error as Error).message });
@@ -975,12 +996,12 @@ export const getPhoneByStoreId = async (req: Request, res: Response): Promise<vo
       baseColor?: string;
       availability?: string;
     };
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
-    const skip = (pageNumber - 1) * limitNumber;
     const where: Prisma.NewPhoneWhereInput = {
-      storeId: Number(storeId),
+      storeId: scope.storeId ?? Number(storeId),
       isActive: true,
     };
     if (search) {
@@ -1004,7 +1025,7 @@ export const getPhoneByStoreId = async (req: Request, res: Response): Promise<vo
     }
 
     const store = await prisma.store.findUnique({
-      where: { id: Number(storeId), isActive: true },
+      where: { id: where.storeId as number, isActive: true },
     });
     if (!store) {
       res.status(400).json({ message: 'Invalid or inactive store ID' });
@@ -1093,19 +1114,19 @@ export const getLowStockAlerts = async (req: Request, res: Response): Promise<vo
       threshold?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.NewPhoneWhereInput = {
       availability: true,
       isActive: true,
     };
 
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
       const store = await prisma.store.findUnique({
-        where: { id: Number(storeId), isActive: true },
+        where: { id: scope.storeId, isActive: true },
       });
       if (!store) {
         res.status(400).json({ message: 'Invalid or inactive store ID' });
@@ -1191,13 +1212,16 @@ export const getBrandCount = async (req: Request, res: Response): Promise<void> 
       availability?: string;
     };
 
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
+
     const where: Prisma.NewPhoneWhereInput = {
       isActive: true,
     };
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
       const store = await prisma.store.findUnique({
-        where: { id: Number(storeId), isActive: true },
+        where: { id: scope.storeId, isActive: true },
       });
       if (!store) {
         res.status(400).json({ message: 'Invalid or inactive store ID' });
@@ -1246,19 +1270,19 @@ export const getPhonesByBrand = async (req: Request, res: Response): Promise<voi
       availability?: string;
     };
 
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-    const skip = (pageNumber - 1) * limitNumber;
+    const { page: pageNumber, limit: limitNumber, skip } = parsePagination(page, limit, 15, 100);
+    const scope = resolveScopedStoreId(req, res, storeId);
+    if (!scope.allowed) return;
 
     const where: Prisma.NewPhoneWhereInput = {
       brand: { equals: brand, mode: Prisma.QueryMode.insensitive },
       isActive: true,
     };
 
-    if (storeId) {
-      where.storeId = Number(storeId);
+    if (scope.storeId !== undefined) {
+      where.storeId = scope.storeId;
       const store = await prisma.store.findUnique({
-        where: { id: Number(storeId), isActive: true },
+        where: { id: scope.storeId, isActive: true },
       });
       if (!store) {
         res.status(400).json({ message: 'Invalid or inactive store ID' });

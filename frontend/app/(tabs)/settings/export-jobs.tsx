@@ -28,26 +28,38 @@ export default function DownloadsScreen() {
   const isDark = colorScheme === 'dark';
 
   const [jobs, setJobs] = useState<ExportJob[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busyType, setBusyType] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    if (!accessToken) return;
-    try {
-      setLoading(true);
-      setErrorMessage(null);
-      const res = await exportJobsService.list<any>({ limit: 20, page: 1 }, { accessToken });
-      const rows = res.data?.data?.jobs ?? res.data?.jobs ?? res.data?.data ?? [];
-      setJobs(Array.isArray(rows) ? rows : []);
-    } catch (error) {
-      setErrorMessage(mapApiError(error, { action: 'Load downloads' }).message);
-      notifyError(error, { fallbackMessage: 'Failed to load downloads.' });
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken]);
+  const load = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (!accessToken) return;
+      try {
+        if (append) setLoadingMore(true);
+        else setLoading(true);
+        setErrorMessage(null);
+        const res = await exportJobsService.list<any>({ limit: 20, page: targetPage }, { accessToken });
+        const rows = res.data?.data?.jobs ?? res.data?.jobs ?? res.data?.data ?? [];
+        const pag = res.data?.data?.pagination ?? res.data?.pagination;
+        setPage(targetPage);
+        setTotalPages(Math.max(1, Number(pag?.totalPages ?? 1)));
+        const list = Array.isArray(rows) ? rows : [];
+        setJobs(prev => (append ? [...prev, ...list] : list));
+      } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load downloads' }).message);
+        notifyError(error, { fallbackMessage: 'Failed to load downloads.' });
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [accessToken],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -216,6 +228,17 @@ export default function DownloadsScreen() {
                 </View>
               );
             })}
+            {page < totalPages && (
+              <Pressable
+                disabled={loadingMore}
+                onPress={() => void load(page + 1, true)}
+                className="border-t border-gray-100 py-3.5 items-center dark:border-gray-800"
+              >
+                <Text className="text-[13px] font-bold text-[#5B4BFF]">
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
 
