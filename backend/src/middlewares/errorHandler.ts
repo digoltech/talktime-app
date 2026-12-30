@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
+import { logError } from '../utils/logger';
+
 interface CustomError extends Error {
   status?: number;
   statusCode?: number;
@@ -9,13 +11,20 @@ interface CustomError extends Error {
 
 export const errorHandler = (
   err: CustomError,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void => {
-  console.error('❌ Error:', err.stack || err);
-
   const statusCode = err.status || err.statusCode || 500;
+  logError('http.error', {
+    code: err.code || 'INTERNAL_ERROR',
+    correlationId: req.correlationId,
+    message: err.message || 'Internal Server Error',
+    method: req.method,
+    path: req.originalUrl || req.path,
+    statusCode,
+    userId: req.user?.id,
+  });
 
   res.status(statusCode).json({
     success: false,

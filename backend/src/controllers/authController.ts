@@ -18,7 +18,14 @@ import {
   unauthorizedResponse,
   conflictResponse,
 } from '../utils/apiResponse';
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/tokenUtils';
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  hashToken,
+  verifyRefreshToken,
+} from '../utils/tokenUtils';
+
+const BCRYPT_SALT_ROUNDS = 12;
 
 export const signup = async (req: Request, res: Response): Promise<void> => {
   const { name, email, phoneNumber, password, storeId } = req.body;
@@ -46,9 +53,9 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
+    const hashedOtp = await bcrypt.hash(otp, BCRYPT_SALT_ROUNDS);
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     const user = await prisma.user.create({
@@ -106,7 +113,7 @@ export const resendSignupOtp = async (req: Request, res: Response): Promise<void
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
+    const hashedOtp = await bcrypt.hash(otp, BCRYPT_SALT_ROUNDS);
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await prisma.user.update({
@@ -208,7 +215,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        refreshToken,
+        refreshToken: hashToken(refreshToken),
         lastLogin: new Date(),
       },
     });
@@ -257,7 +264,7 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
+    const hashedOtp = await bcrypt.hash(otp, BCRYPT_SALT_ROUNDS);
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await prisma.user.update({
@@ -289,7 +296,7 @@ export const resendForgotPasswordOtp = async (req: Request, res: Response): Prom
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
+    const hashedOtp = await bcrypt.hash(otp, BCRYPT_SALT_ROUNDS);
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await prisma.user.update({
@@ -361,7 +368,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
 
     await prisma.user.update({
       where: { email },
@@ -369,6 +376,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
         password: hashedPassword,
         otp: null,
         otpExpiresAt: null,
+        refreshToken: null,
       },
     });
 
@@ -383,11 +391,14 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
 export const refreshToken = async (req: Request, res: Response): Promise<void> => {
   const { refreshToken } = req.body;
   try {
+    const hashedRefreshToken = hashToken(refreshToken);
     const user = await prisma.user.findFirst({
-      where: { refreshToken },
+      where: {
+        OR: [{ refreshToken: hashedRefreshToken }, { refreshToken }],
+      },
     });
 
-    if (!user) {
+    if (!user || user.isActive === false) {
       unauthorizedResponse(res, 'Invalid refresh token');
       return;
     }
@@ -404,8 +415,14 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
     }
 
     const accessToken = generateAccessToken({ userId: user.id, role: user.role });
+    const nextRefreshToken = generateRefreshToken({ userId: user.id });
 
-    successResponse(res, { accessToken }, 'Access token refreshed');
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { refreshToken: hashToken(nextRefreshToken) },
+    });
+
+    successResponse(res, { accessToken, refreshToken: nextRefreshToken }, 'Access token refreshed');
   } catch (error) {
     errorResponse(res, 'Internal server error', 500, 'INTERNAL_ERROR', error as Error);
   }
@@ -427,11 +444,11 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
 
     await prisma.user.update({
       where: { id: userId },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, refreshToken: null },
     });
 
     successResponse(res, null, 'Password changed successfully');
@@ -443,9 +460,12 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
 export const logout = async (req: Request, res: Response): Promise<void> => {
   try {
     const { refreshToken } = req.body;
+    const hashedRefreshToken = hashToken(refreshToken);
 
     const user = await prisma.user.findFirst({
-      where: { refreshToken },
+      where: {
+        OR: [{ refreshToken: hashedRefreshToken }, { refreshToken }],
+      },
     });
 
     if (!user) {

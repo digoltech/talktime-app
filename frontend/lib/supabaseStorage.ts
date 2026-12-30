@@ -90,6 +90,10 @@ const inferMimeFromDataUri = (uri: string) => {
 };
 
 const inferExtension = (localUri: string, mimeType?: string, fileName?: string | null) => {
+  const mappedMime = mimeType?.split(';')[0].trim().toLowerCase();
+  if (mappedMime === 'image/webp') {
+    return 'webp';
+  }
   const source = fileName || localUri;
   const cleanedSource = source.split('?')[0].split('#')[0];
   if (!cleanedSource.startsWith('data:')) {
@@ -209,12 +213,73 @@ const uploadBinaryOnNative = async ({
   }
 };
 
+const MAX_WEB_UPLOAD_DIMENSION = 1600;
+const WEBP_QUALITY = 0.82;
+const CONVERTIBLE_RASTER_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+
+/**
+ * Converts JPEG/PNG uploads on Web to compressed WebP (<=1600px) using Canvas
+ * when smaller than the original blob, reducing storage and mobile transfer size.
+ */
+const prepareWebUploadBlob = async (
+  localUri: string,
+  mimeType: string,
+): Promise<{ blob: Blob; effectiveMimeType: string }> => {
+  const fileResponse = await fetch(localUri);
+  if (!fileResponse.ok) {
+    throw new Error('Failed to read local file before upload.');
+  }
+
+  const originalBlob = await fileResponse.blob();
+  const normalizedMime = (originalBlob.type || mimeType || 'image/jpeg').split(';')[0].trim().toLowerCase();
+
+  if (
+    typeof document === 'undefined' ||
+    typeof createImageBitmap !== 'function' ||
+    !CONVERTIBLE_RASTER_MIMES.has(normalizedMime)
+  ) {
+    return { blob: originalBlob, effectiveMimeType: normalizedMime };
+  }
+
+  try {
+    const bitmap = await createImageBitmap(originalBlob);
+    const maxEdge = Math.max(bitmap.width, bitmap.height);
+    const scale = maxEdge > MAX_WEB_UPLOAD_DIMENSION ? MAX_WEB_UPLOAD_DIMENSION / maxEdge : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close();
+      return { blob: originalBlob, effectiveMimeType: normalizedMime };
+    }
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    bitmap.close();
+
+    const webpBlob = await new Promise<Blob | null>(resolve => {
+      canvas.toBlob(result => resolve(result), 'image/webp', WEBP_QUALITY);
+    });
+
+    if (webpBlob && webpBlob.type === 'image/webp' && webpBlob.size > 0 && webpBlob.size <= originalBlob.size) {
+      return { blob: webpBlob, effectiveMimeType: 'image/webp' };
+    }
+  } catch {
+    // Fall back to the original image blob if browser decoding/encoding fails.
+  }
+
+  return { blob: originalBlob, effectiveMimeType: normalizedMime };
+};
+
 const uploadBinaryOnWeb = async ({
   bucket,
   fileSize,
   localUri,
   mimeType,
   onProgress,
+  preparedBlob,
   signal,
   uploadUrl,
 }: {
@@ -223,16 +288,20 @@ const uploadBinaryOnWeb = async ({
   localUri: string;
   mimeType: string;
   onProgress?: (progress: UploadProgressInfo) => void;
+  preparedBlob?: Blob;
   signal?: AbortSignal;
   uploadUrl: string;
 }) => {
-  const fileResponse = await fetch(localUri);
-  if (!fileResponse.ok) {
-    throw new Error('Failed to read local file before upload.');
+  let blob = preparedBlob;
+  if (!blob) {
+    const fileResponse = await fetch(localUri);
+    if (!fileResponse.ok) {
+      throw new Error('Failed to read local file before upload.');
+    }
+    blob = await fileResponse.blob();
   }
 
-  const blob = await fileResponse.blob();
-  validateFileSize(bucket, fileSize ?? blob.size);
+  validateFileSize(bucket, preparedBlob ? blob.size : (fileSize ?? blob.size));
   const contentType = blob.type || mimeType;
 
   await new Promise<void>((resolve, reject) => {
@@ -359,10 +428,21 @@ export async function uploadFileToSupabaseStorage({
     throw new Error(`Folder "${folder}" is not allowed for bucket "${bucket}".`);
   }
 
-  validateFileSize(bucket, fileSize);
+  const rawMimeType = (mimeType || inferMimeFromDataUri(localUri) || 'image/jpeg').trim();
+  let preparedWebBlob: Blob | undefined;
+  let resolvedMimeType = rawMimeType;
+
+  if (Platform.OS === 'web') {
+    const prepared = await prepareWebUploadBlob(localUri, rawMimeType);
+    preparedWebBlob = prepared.blob;
+    resolvedMimeType = prepared.effectiveMimeType;
+    validateFileSize(bucket, preparedWebBlob.size);
+  } else {
+    validateFileSize(bucket, fileSize);
+  }
 
   const safePrefix = sanitizePathSegment(fileNamePrefix, 'upload', 60);
-  const extension = inferExtension(localUri, mimeType, fileName);
+  const extension = inferExtension(localUri, resolvedMimeType, fileName);
   const accessToken = await resolveAccessToken(providedToken);
 
   const signedResponse = await mediaService.signUpload(
@@ -381,7 +461,6 @@ export async function uploadFileToSupabaseStorage({
   }
 
   const uploadUrl = buildSignedUploadUrl(signedData);
-  const resolvedMimeType = (mimeType || inferMimeFromDataUri(localUri) || 'image/jpeg').trim();
 
   if (Platform.OS === 'web') {
     await uploadBinaryOnWeb({
@@ -390,6 +469,7 @@ export async function uploadFileToSupabaseStorage({
       localUri,
       mimeType: resolvedMimeType,
       onProgress,
+      preparedBlob: preparedWebBlob,
       signal,
       uploadUrl,
     });

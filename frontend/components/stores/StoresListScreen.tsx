@@ -49,9 +49,14 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
   const [tab, setTab] = useState<'closed' | 'open'>(initialTab);
   const [openStores, setOpenStores] = useState<any[]>([]);
   const [closedStores, setClosedStores] = useState<any[]>([]);
+  const [openPage, setOpenPage] = useState(1);
+  const [openTotalPages, setOpenTotalPages] = useState(1);
+  const [closedPage, setClosedPage] = useState(1);
+  const [closedTotalPages, setClosedTotalPages] = useState(1);
   const [todaySalesByStore, setTodaySalesByStore] = useState<Record<string, number>>({});
   const [staffCountByStore, setStaffCountByStore] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -92,8 +97,8 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
         }
 
         const [openRes, closedRes, saRes, usRes] = await Promise.allSettled([
-          storesService.list<any>({ limit: 50, page: 1 }, { accessToken }),
-          isAdmin ? storesService.listDeactivated<any>({ limit: 50, page: 1 }, { accessToken }) : Promise.resolve(null),
+          storesService.list<any>({ limit: 25, page: 1 }, { accessToken }),
+          isAdmin ? storesService.listDeactivated<any>({ limit: 25, page: 1 }, { accessToken }) : Promise.resolve(null),
           salesService.get<any>(
             '/sales',
             { params: { endDate: today, limit: 100, page: 1, startDate: today } },
@@ -106,8 +111,20 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
           setErrorMessage(mapApiError(openRes.reason, { action: 'Load stores' }).message);
         }
         setOpenStores(openRes.status === 'fulfilled' ? asList(openRes.value.data, ['stores', 'items']) : []);
+        setOpenPage(1);
+        setOpenTotalPages(
+          openRes.status === 'fulfilled'
+            ? Math.max(1, Number(openRes.value.data?.pagination?.totalPages ?? openRes.value.data?.totalPages ?? 1))
+            : 1,
+        );
         setClosedStores(
           closedRes.status === 'fulfilled' && closedRes.value ? asList(closedRes.value.data, ['stores', 'items']) : [],
+        );
+        setClosedPage(1);
+        setClosedTotalPages(
+          closedRes.status === 'fulfilled' && closedRes.value
+            ? Math.max(1, Number(closedRes.value.data?.pagination?.totalPages ?? closedRes.value.data?.totalPages ?? 1))
+            : 1,
         );
 
         const sales = saRes.status === 'fulfilled' ? asList(saRes.value.data, ['sales', 'items']) : [];
@@ -144,6 +161,33 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
   );
 
   const visibleStores = useMemo(() => (tab === 'open' ? openStores : closedStores), [closedStores, openStores, tab]);
+  const hasMoreStores = tab === 'open' ? openPage < openTotalPages : closedPage < closedTotalPages;
+
+  const handleLoadMore = async () => {
+    if (!accessToken || loadingMore || !hasMoreStores) return;
+    try {
+      setLoadingMore(true);
+      if (tab === 'open') {
+        const nextPage = openPage + 1;
+        const res = await storesService.list<any>({ limit: 25, page: nextPage }, { accessToken });
+        const rows = asList(res.data, ['stores', 'items']);
+        setOpenStores(prev => [...prev, ...rows]);
+        setOpenPage(nextPage);
+        setOpenTotalPages(Math.max(1, Number(res.data?.pagination?.totalPages ?? res.data?.totalPages ?? nextPage)));
+      } else if (isAdmin) {
+        const nextPage = closedPage + 1;
+        const res = await storesService.listDeactivated<any>({ limit: 25, page: nextPage }, { accessToken });
+        const rows = asList(res.data, ['stores', 'items']);
+        setClosedStores(prev => [...prev, ...rows]);
+        setClosedPage(nextPage);
+        setClosedTotalPages(Math.max(1, Number(res.data?.pagination?.totalPages ?? res.data?.totalPages ?? nextPage)));
+      }
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to load more stores.' });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleRestore = async (id: number | string) => {
     if (!accessToken || !isAdmin) return;
@@ -299,6 +343,17 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
                 </Pressable>
               );
             })}
+            {hasMoreStores && (
+              <Pressable
+                disabled={loadingMore}
+                onPress={() => void handleLoadMore()}
+                className="border-t border-gray-100 py-3.5 items-center dark:border-gray-800"
+              >
+                <Text className="text-[13px] font-bold text-[#5B4BFF]">
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
 

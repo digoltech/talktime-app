@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Image, Modal, Pressable, TextInput, ScrollView } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, ScrollView } from 'react-native';
 
 import type { SaleLineItem } from '@/types/sale.types';
 
@@ -9,6 +9,7 @@ import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { InventoryType } from '@/types/sale.types';
+import { AppImage } from '@/components/ui/AppImage';
 import { mapApiError } from '@/lib/errors/mapApiError';
 import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
@@ -49,17 +50,9 @@ const PAGE_SIZE = 6;
 // Jis phone ki image upload nahi hui (ya load nahi hui), uske liye dummy image
 const PLACEHOLDER = require('@/assets/images/phone-placeholder.png');
 
-const PhonePhoto = ({ uri }: { uri?: string }) => {
-  const [failed, setFailed] = useState(false);
-  return (
-    <Image
-      source={uri && !failed ? { uri } : PLACEHOLDER}
-      onError={() => setFailed(true)}
-      resizeMode="contain"
-      style={{ height: 120, width: '100%' }}
-    />
-  );
-};
+const PhonePhoto = ({ uri }: { uri?: string }) => (
+  <AppImage fallbackSource={PLACEHOLDER} resizeMode="contain" style={{ height: 120, width: '100%' }} uri={uri} />
+);
 
 export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSelectedType }: BillItemPickerProps) => {
   const { accessToken, role, storeId: authStoreId } = useAuth();
@@ -121,19 +114,6 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       else if (body?.results) items = body.results;
       else if (body?.items) items = body.items;
       else throw new Error('Unexpected response structure for inventory list');
-
-      // Load colours, prices and stock for each new phone if variants weren't embedded
-      if (type === InventoryType.NEW_PHONE) {
-        items = await Promise.all(
-          items.map(async item => {
-            if (Array.isArray((item as any).variants)) return item;
-            const detail = await api
-              .get(`/newPhones/${item.id}`, { headers: { Authorization: `Bearer ${accessToken}` } })
-              .catch(() => null);
-            return { ...item, ...detail?.data?.newPhone };
-          }),
-        );
-      }
 
       if (requestId !== latestRequest.current) return;
       setTotalPages(body?.totalPages ?? body?.pagination?.totalPages ?? 1);

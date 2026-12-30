@@ -5,6 +5,7 @@ import type { JwtPayload, AuthContextType } from '@/types/auth.types';
 
 import api from '@/services/auth.service';
 import { set, get, remove } from '@/lib/storage';
+import { clearAppImageCache } from '@/components/ui/AppImage';
 
 import { useEventCallback } from '../hooks/useEventCallback';
 
@@ -38,29 +39,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    await remove('accessToken');
-    await remove('refreshToken');
-    await remove('userId');
-    await remove('role');
-    await remove('storeId');
+    await Promise.all([
+      remove('accessToken'),
+      remove('refreshToken'),
+      remove('userId'),
+      remove('role'),
+      remove('storeId'),
+    ]);
+    clearAppImageCache();
     setAccessToken(null);
     setRefreshToken(null);
     setUserId(null);
     setRole(null);
     setStoreId(null);
-    console.log('🚪 User logged out');
   };
   const refreshTokenApi = async (refreshToken: string): Promise<string | null> => {
     try {
       if (!refreshToken) throw new Error('No refresh token available');
 
       const response = await withTimeout(api.refreshToken(refreshToken), 10000);
-      const { accessToken: newAccessToken } = response.data;
+      const { accessToken: newAccessToken, refreshToken: rotatedRefreshToken } = response.data;
 
       if (newAccessToken) {
-        await set('accessToken', newAccessToken);
+        const updates = [set('accessToken', newAccessToken)];
         setAccessToken(newAccessToken);
-        console.log('✅ Access token refreshed successfully');
+        if (rotatedRefreshToken) {
+          updates.push(set('refreshToken', rotatedRefreshToken));
+          setRefreshToken(rotatedRefreshToken);
+        }
+        await Promise.all(updates);
         return newAccessToken;
       }
       return null;
@@ -102,14 +109,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             console.warn('❌ Failed to refresh access token, logging out');
             await logout();
           }
-        } else if (storedAccessToken) {
-          console.log('✅ Hydrated from secure store:', {
-            storedAccessToken,
-            storedRefreshToken,
-            storedRole,
-            storedStoreId,
-            storedUserId,
-          });
         }
       } catch (error) {
         console.error('❌ Error loading auth data:', error);
@@ -127,17 +126,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshTokenApiEvent]);
 
   const login = async (accessToken: string, refreshToken: string, userId: string, role: string, storeId: string) => {
-    await set('accessToken', accessToken);
-    await set('refreshToken', refreshToken);
-    await set('userId', userId);
-    await set('role', role);
-    await set('storeId', storeId);
+    await Promise.all([
+      set('accessToken', accessToken),
+      set('refreshToken', refreshToken),
+      set('userId', userId),
+      set('role', role),
+      set('storeId', storeId),
+    ]);
     setAccessToken(accessToken);
     setRefreshToken(refreshToken);
     setUserId(userId);
     setRole(role);
     setStoreId(storeId);
-    console.log('✅ User logged in:', { accessToken, refreshToken, role, storeId, userId });
   };
 
   const isAuthenticated = !!accessToken;

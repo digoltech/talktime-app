@@ -23,6 +23,7 @@ import {
 import type { Customer } from '@/types/customer.types';
 
 import { useAuth } from '@/context/AuthContext';
+import { AppImage } from '@/components/ui/AppImage';
 import { mapApiError } from '@/lib/errors/mapApiError';
 import * as OP from '@/components/oldPhone/oldPhoneKit';
 import { notifyError, notifySuccess } from '@/lib/toast';
@@ -689,12 +690,7 @@ export default function OldPhoneProfile() {
                   className="mr-3 h-24 w-20 items-center justify-center overflow-hidden rounded-[18px] bg-white dark:bg-gray-900"
                 >
                   {photos.length > 0 ? (
-                    <Image
-                      source={{ uri: p }}
-                      resizeMethod="resize"
-                      style={{ height: '100%', width: '100%' }}
-                      resizeMode="cover"
-                    />
+                    <AppImage resizeMode="cover" style={{ height: '100%', width: '100%' }} uri={p} />
                   ) : (
                     <Feather name="image" size={20} color="#9CA3AF" />
                   )}

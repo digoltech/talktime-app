@@ -19,17 +19,7 @@ export default function AdminHome() {
     useCallback(
       (get: Kit.Get) => ({
         approvals: get('/discountRequests', { limit: 1, status: 'PENDING' }),
-        oldApprovals: get('/oldPhones', { limit: 20, page: 1, purchaseStatus: 'PENDING' }).then(async res => {
-          const rows: any[] = res?.oldPhones ?? [];
-          const fullRows = await Promise.all(
-            rows.map(p =>
-              get(`/oldPhones/${p.id}`)
-                .then(d => d?.oldPhone ?? p)
-                .catch(() => p),
-            ),
-          );
-          return { ...res, oldPhones: fullRows };
-        }),
+        oldApprovals: get('/oldPhones', { limit: 20, page: 1, purchaseStatus: 'PENDING' }),
         phones: Kit.getAll(get, '/newPhones', 'newPhones'),
         // Current period and the one before it, for the % change
         sales: Kit.getAll(get, '/sales', 'sales', {

@@ -67,6 +67,27 @@ export const getPercentileSnapshot = () =>
     };
   });
 
+export const getRouteP95 = (method: string, route: string): number | null => {
+  const samples = samplesByRoute.get(`${method} ${route}`);
+  if (!samples || samples.length === 0) return null;
+  return percentile(
+    samples.map((sample) => sample.durationMs),
+    95
+  );
+};
+
+export const getOverallLatencySnapshot = () => {
+  const durations = Array.from(samplesByRoute.values()).flatMap((samples) =>
+    samples.map((sample) => sample.durationMs)
+  );
+  return {
+    p50: percentile(durations, 50),
+    p95: percentile(durations, 95),
+    p99: percentile(durations, 99),
+    sampleSize: durations.length,
+  };
+};
+
 export const getPrometheusMetrics = () => {
   const lines: string[] = [];
   lines.push('# HELP http_requests_total Total HTTP requests');

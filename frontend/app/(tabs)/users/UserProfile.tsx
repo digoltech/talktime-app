@@ -3,12 +3,13 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
+import { AppImage } from '@/components/ui/AppImage';
 import { notifyError, notifyInfo } from '@/lib/toast';
 import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
@@ -236,7 +237,7 @@ export default function UserProfileScreen() {
           {/* Centered Avatar + Name + Role/Store pills */}
           <View className="mb-5 items-center">
             {hasPhoto ? (
-              <Image source={{ uri: user.profilePicture }} className="mb-3 h-20 w-20 rounded-full" />
+              <AppImage containerClassName="mb-3 h-20 w-20 rounded-full" resizeMode="cover" uri={user.profilePicture} />
             ) : (
               <View className="mb-3 h-20 w-20 items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50">
                 <Text className="text-[24px] font-extrabold text-[#5B4BFF]">{M.initials(user?.name || 'S')}</Text>

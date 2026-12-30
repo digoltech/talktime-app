@@ -3,12 +3,13 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
+import { AppImage } from '@/components/ui/AppImage';
 import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
@@ -55,9 +56,14 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
   const [search, setSearch] = useState('');
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [removedUsers, setRemovedUsers] = useState<any[]>([]);
+  const [activePage, setActivePage] = useState(1);
+  const [activeTotalPages, setActiveTotalPages] = useState(1);
+  const [removedPage, setRemovedPage] = useState(1);
+  const [removedTotalPages, setRemovedTotalPages] = useState(1);
   const [storeTitle, setStoreTitle] = useState('');
   const [todayBillsByUser, setTodayBillsByUser] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -71,9 +77,9 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
 
         const [activeRes, removedRes, salesRes] = await Promise.allSettled([
           effectiveStoreId
-            ? usersService.listByStore<any>(effectiveStoreId, { limit: 100, page: 1 }, { accessToken })
-            : usersService.list<any>({ limit: 100, page: 1 }, { accessToken }),
-          isAdmin ? usersService.listDeactivated<any>({ limit: 100, page: 1 }, { accessToken }) : Promise.resolve(null),
+            ? usersService.listByStore<any>(effectiveStoreId, { limit: 25, page: 1 }, { accessToken })
+            : usersService.list<any>({ limit: 25, page: 1 }, { accessToken }),
+          isAdmin ? usersService.listDeactivated<any>({ limit: 25, page: 1 }, { accessToken }) : Promise.resolve(null),
           salesService.get<any>(
             '/sales',
             { params: { endDate: today, limit: 100, page: 1, startDate: today } },
@@ -84,6 +90,10 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
         if (activeRes.status === 'fulfilled') {
           const list = asList(activeRes.value.data, ['users', 'items']);
           setActiveUsers(list);
+          setActivePage(1);
+          setActiveTotalPages(
+            Math.max(1, Number(activeRes.value.data?.pagination?.totalPages ?? activeRes.value.data?.totalPages ?? 1)),
+          );
           const sName = activeRes.value.data?.store?.name || list.find((u: any) => u.store?.name)?.store?.name || '';
           setStoreTitle(effectiveStoreId ? sName || `Store #${effectiveStoreId}` : 'All stores');
         } else {
@@ -97,6 +107,13 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
             effectiveStoreId
               ? allRemoved.filter((u: any) => String(u.storeId ?? u.store?.id) === effectiveStoreId)
               : allRemoved,
+          );
+          setRemovedPage(1);
+          setRemovedTotalPages(
+            Math.max(
+              1,
+              Number(removedRes.value.data?.pagination?.totalPages ?? removedRes.value.data?.totalPages ?? 1),
+            ),
           );
         } else {
           setRemovedUsers([]);
@@ -138,6 +155,39 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
         .some(v => String(v).toLowerCase().includes(q)),
     );
   }, [activeUsers, removedUsers, search, tab]);
+
+  const hasMoreUsers = tab === 'active' ? activePage < activeTotalPages : removedPage < removedTotalPages;
+
+  const handleLoadMore = async () => {
+    if (!accessToken || loadingMore || !hasMoreUsers) return;
+    try {
+      setLoadingMore(true);
+      if (tab === 'active') {
+        const nextPage = activePage + 1;
+        const res = effectiveStoreId
+          ? await usersService.listByStore<any>(effectiveStoreId, { limit: 25, page: nextPage }, { accessToken })
+          : await usersService.list<any>({ limit: 25, page: nextPage }, { accessToken });
+        const rows = asList(res.data, ['users', 'items']);
+        setActiveUsers(prev => [...prev, ...rows]);
+        setActivePage(nextPage);
+        setActiveTotalPages(Math.max(1, Number(res.data?.pagination?.totalPages ?? res.data?.totalPages ?? nextPage)));
+      } else if (isAdmin) {
+        const nextPage = removedPage + 1;
+        const res = await usersService.listDeactivated<any>({ limit: 25, page: nextPage }, { accessToken });
+        const allRemoved = asList(res.data, ['users', 'items']);
+        const filtered = effectiveStoreId
+          ? allRemoved.filter((u: any) => String(u.storeId ?? u.store?.id) === effectiveStoreId)
+          : allRemoved;
+        setRemovedUsers(prev => [...prev, ...filtered]);
+        setRemovedPage(nextPage);
+        setRemovedTotalPages(Math.max(1, Number(res.data?.pagination?.totalPages ?? res.data?.totalPages ?? nextPage)));
+      }
+    } catch (error) {
+      notifyError(error, { fallbackMessage: 'Failed to load more staff.' });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleRestore = async (userId: string | number) => {
     if (!accessToken || role === 'EMPLOYEE') return;
@@ -292,7 +342,11 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
                   }`}
                 >
                   {hasPhoto ? (
-                    <Image source={{ uri: u.profilePicture }} className="mr-3.5 h-11 w-11 rounded-full" />
+                    <AppImage
+                      containerClassName="mr-3.5 h-11 w-11 rounded-full"
+                      resizeMode="cover"
+                      uri={u.profilePicture}
+                    />
                   ) : (
                     <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50">
                       <Text className="text-[14px] font-extrabold text-[#5B4BFF]">{M.initials(u.name || 'S')}</Text>
@@ -332,6 +386,17 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
                 </Pressable>
               );
             })}
+            {hasMoreUsers && (
+              <Pressable
+                disabled={loadingMore}
+                onPress={() => void handleLoadMore()}
+                className="border-t border-gray-100 py-3.5 items-center dark:border-gray-800"
+              >
+                <Text className="text-[13px] font-bold text-[#5B4BFF]">
+                  {loadingMore ? 'Loading more…' : 'Load more'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </ScrollView>
