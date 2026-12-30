@@ -8,7 +8,11 @@ import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { InventoryType } from '@/types/sale.types';
 import { notifyError, notifyInfo } from '@/lib/toast';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 import { useEventCallback } from '../../hooks/useEventCallback';
 
@@ -42,12 +46,20 @@ export const InventorySelector = ({ isDark, onAddItems, selectedType, setSelecte
   const { accessToken } = useAuth();
   const [modalVisible, setModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [data, setData] = useState<RawInventoryItem[]>([]);
   const [picked, setPicked] = useState<Record<string, RawInventoryItem>>({});
 
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 400,
+    minLength: 2,
+    onDebouncedChange: setSearch,
+  });
+
   const fetchInventories = async (type: InventoryType) => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const endpoint = type === InventoryType.OLD_PHONE ? '/oldPhones' : '/newPhones';
       const res = await api.get(endpoint, {
@@ -59,9 +71,9 @@ export const InventorySelector = ({ isDark, onAddItems, selectedType, setSelecte
                 limit: 30,
                 page: 1,
                 purchaseStatus: 'APPROVED',
-                search,
+                search: search || undefined,
               }
-            : { limit: 30, page: 1, search },
+            : { limit: 30, page: 1, search: search || undefined },
       });
 
       let items: RawInventoryItem[] = [];
@@ -80,7 +92,9 @@ export const InventorySelector = ({ isDark, onAddItems, selectedType, setSelecte
           : items,
       );
     } catch (e: any) {
-      notifyError(e.message || 'Failed to load inventory', { title: 'Error' });
+      const mapped = mapApiError(e, { action: 'Load inventory' });
+      setErrorMessage(mapped.message);
+      notifyError(mapped.message, { title: 'Error' });
       setData([]);
     } finally {
       setLoading(false);
@@ -145,7 +159,7 @@ export const InventorySelector = ({ isDark, onAddItems, selectedType, setSelecte
             onPress={() => {
               setSelectedType(type);
               setPicked({});
-              setSearch('');
+              resetSearch('');
               setData([]);
             }}
           >
@@ -216,60 +230,78 @@ export const InventorySelector = ({ isDark, onAddItems, selectedType, setSelecte
               className="border border-gray-300 dark:border-gray-600 rounded-xl p-3 mb-4 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
               placeholder="Search inventory..."
               placeholderTextColor={isDark ? '#9CA3AF' : '#6B7280'}
-              value={search}
-              onChangeText={setSearch}
+              value={searchInput}
+              onChangeText={handleSearchInput}
               autoCorrect={false}
               autoCapitalize="none"
             />
 
-            <FlatList
-              data={data}
-              keyExtractor={it => String(it.id)}
-              refreshing={loading}
-              onRefresh={() => selectedType && fetchInventories(selectedType)}
-              ListEmptyComponent={
-                <Text className="text-gray-500 dark:text-gray-400 text-center mt-8">
-                  {loading ? 'Loading…' : 'No results'}
-                </Text>
-              }
-              renderItem={({ item }) => {
-                const id = String(item.id);
-                const pickedNow = !!picked[id];
-                const line = toLineItem(item);
-                return (
-                  <Pressable
-                    className={`p-4 border-b border-gray-200 dark:border-gray-700 ${
-                      pickedNow ? 'bg-emerald-50/60 dark:bg-emerald-900/10' : ''
-                    }`}
-                    onPress={() => togglePick(item)}
-                  >
-                    <Text className="text-base font-semibold text-gray-900 dark:text-white" numberOfLines={1}>
-                      {line.name}
-                    </Text>
-                    {line.storeName ? (
+            {loading && !data.length ? (
+              <ListSkeleton rows={4} showSearch={false} />
+            ) : errorMessage && !data.length ? (
+              <EmptyStateCard
+                actionLabel="Retry"
+                description={errorMessage}
+                icon="alert-circle"
+                iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+                iconColor="#D93025"
+                onAction={() => selectedType && void fetchInventories(selectedType)}
+                title="Could not load inventory"
+              />
+            ) : (
+              <FlatList
+                data={data}
+                keyExtractor={it => String(it.id)}
+                refreshing={loading}
+                onRefresh={() => selectedType && fetchInventories(selectedType)}
+                ListEmptyComponent={
+                  <EmptyStateCard
+                    actionLabel={search ? 'Clear search' : undefined}
+                    description={search ? 'Try a different search term.' : 'No inventory items match this category.'}
+                    icon="box"
+                    onAction={search ? () => resetSearch('') : undefined}
+                    title="No items found"
+                  />
+                }
+                renderItem={({ item }) => {
+                  const id = String(item.id);
+                  const pickedNow = !!picked[id];
+                  const line = toLineItem(item);
+                  return (
+                    <Pressable
+                      className={`p-4 border-b border-gray-200 dark:border-gray-700 ${
+                        pickedNow ? 'bg-emerald-50/60 dark:bg-emerald-900/10' : ''
+                      }`}
+                      onPress={() => togglePick(item)}
+                    >
+                      <Text className="text-base font-semibold text-gray-900 dark:text-white" numberOfLines={1}>
+                        {line.name}
+                      </Text>
+                      {line.storeName ? (
+                        <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                          Store: {line.storeId} - {line.storeName}
+                        </Text>
+                      ) : null}
                       <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                        Store: {line.storeId} - {line.storeName}
+                        {line.type === InventoryType.NEW_PHONE ? 'Base Price' : 'Final Purchase'}: ₹
+                        {line.unitFinalPurchasePrice.toLocaleString()}
                       </Text>
-                    ) : null}
-                    <Text className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                      {line.type === InventoryType.NEW_PHONE ? 'Base Price' : 'Final Purchase'}: ₹
-                      {line.unitFinalPurchasePrice.toLocaleString()}
-                    </Text>
-                    <View className="mt-2">
-                      <Text
-                        className={`px-2 py-1 self-start rounded-full text-xs ${
-                          pickedNow
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200'
-                        }`}
-                      >
-                        {pickedNow ? 'Selected ✓' : 'Tap to select'}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              }}
-            />
+                      <View className="mt-2">
+                        <Text
+                          className={`px-2 py-1 self-start rounded-full text-xs ${
+                            pickedNow
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200'
+                          }`}
+                        >
+                          {pickedNow ? 'Selected ✓' : 'Tap to select'}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
 
             <View className="mt-4 flex-row justify-end">
               <Pressable

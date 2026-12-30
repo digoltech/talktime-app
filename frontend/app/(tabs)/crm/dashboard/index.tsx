@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import * as C from '@/components/crm/crmKit';
@@ -12,6 +12,7 @@ import leadsService from '@/services/crm/leads.service';
 import followUpsService from '@/services/crm/followUps.service';
 import campaignsService from '@/services/crm/campaigns.service';
 import templatesService from '@/services/crm/templates.service';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 
 type Scope = 'all' | 'me' | 'store';
@@ -275,7 +276,7 @@ export default function CRMDashboardScreen() {
           </View>
         </View>
 
-        {loading && !overview ? <ActivityIndicator size="small" color="#5B4BFF" className="my-8" /> : null}
+        {loading && !overview ? <CardSkeleton cards={2} /> : null}
 
         {/* 2x2 Module Grid */}
         <View className="mb-3 flex-row justify-between">

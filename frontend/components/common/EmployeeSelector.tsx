@@ -6,8 +6,11 @@ import { View, Text, Pressable, FlatList, TextInput, Modal, ActivityIndicator } 
 import { notifyError } from '@/lib/toast';
 import api from '@/services/users.service';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
 import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 import { useEventCallback } from '../../hooks/useEventCallback';
 interface User {
@@ -28,6 +31,7 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
   const [employees, setEmployees] = useState<User[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -35,9 +39,19 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
   const isDark = colorScheme === 'dark';
   const limit = 30;
 
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 400,
+    minLength: 2,
+    onDebouncedChange: value => {
+      setSearchQuery(value);
+      setPage(1);
+    },
+  });
+
   const fetchUsers = async (search = '', pageNum = 1) => {
     if (!accessToken) return;
     setLoading(true);
+    setErrorMessage(null);
     try {
       const isAdmin = role === 'ADMIN';
       const endpoint = isAdmin ? '/users' : storeId ? `/users/store/${storeId}` : null;
@@ -50,7 +64,7 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
 
       const response = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { limit, page: pageNum, search },
+        params: { limit, page: pageNum, search: search || undefined },
       });
 
       const users = response.data?.users || [];
@@ -59,6 +73,8 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
       setEmployees(users);
       setTotalPages(pages);
     } catch (error: any) {
+      const mapped = mapApiError(error, { action: 'Load employees' });
+      setErrorMessage(mapped.message);
       notifyError(error, { fallbackMessage: 'Failed to fetch employees', title: 'Error' });
       setEmployees([]);
     } finally {
@@ -72,12 +88,6 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
       fetchUsersEvent(searchQuery, page);
     });
   }, [accessToken, page, role, storeId, fetchUsersEvent, searchQuery]);
-
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    setPage(1); // Reset to first page on new search
-    fetchUsers(query, 1);
-  };
 
   const handleSelect = (employee: User) => {
     onSelectEmployee(employee.id.toString(), employee.name);
@@ -116,17 +126,40 @@ const EmployeeSelector = ({ onSelectEmployee, selectedEmployee }: EmployeeSelect
           <View className="bg-white dark:bg-gray-900 rounded-t-3xl p-6 max-h-[80%] shadow-lg">
             <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Select Employee</Text>
             <TextInput
-              value={searchQuery}
-              onChangeText={handleSearch}
+              value={searchInput}
+              onChangeText={handleSearchInput}
               placeholder="Search employees..."
               placeholderTextColor={isDark ? '#9CA3AF' : '#6B7280'}
               className="px-4 py-3 bg-gray-100 dark:bg-gray-800 rounded-xl text-gray-900 dark:text-white text-sm border border-gray-200 dark:border-gray-700 mb-4"
               accessibilityLabel="Search employees input"
             />
-            {loading ? (
-              <ListSkeleton rows={4} />
+            {loading && !employees.length ? (
+              <ListSkeleton rows={4} showSearch={false} />
+            ) : errorMessage && !employees.length ? (
+              <EmptyStateCard
+                actionLabel="Retry"
+                description={errorMessage}
+                icon="alert-circle"
+                iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+                iconColor="#D93025"
+                onAction={() => void fetchUsers(searchQuery, page)}
+                title="Could not load employees"
+              />
             ) : employees.length === 0 ? (
-              <Text className="text-gray-500 dark:text-gray-400 text-center mt-4">No employees found</Text>
+              <EmptyStateCard
+                actionLabel={searchQuery ? 'Clear search' : undefined}
+                description={searchQuery ? 'No staff members match your search.' : 'No employees available.'}
+                icon="users"
+                onAction={
+                  searchQuery
+                    ? () => {
+                        resetSearch('');
+                        setPage(1);
+                      }
+                    : undefined
+                }
+                title="No employees found"
+              />
             ) : (
               <FlatList
                 data={employees}

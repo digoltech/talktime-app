@@ -3,17 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Image,
-  Linking,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { Image, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import type { Campaign, CampaignFilter } from '@/types/crm/campaign.types';
 
@@ -22,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { FilterBuilder } from '@/components/crm/FilterBuilder';
 import campaignsService from '@/services/crm/campaigns.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
 export function CampaignProfileScreen() {
@@ -145,7 +136,7 @@ export function CampaignProfileScreen() {
       />
 
       {loading && !campaign ? (
-        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        <DetailSkeleton />
       ) : (
         <>
           <ScrollView

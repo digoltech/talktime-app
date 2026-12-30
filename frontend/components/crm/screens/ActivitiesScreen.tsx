@@ -3,12 +3,15 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import activitiesService from '@/services/crm/activities.service';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type Cat = 'ALL' | 'BILLS' | 'CALLS' | 'LEADS' | 'MESSAGES';
 
@@ -82,15 +85,18 @@ export function ActivitiesScreen() {
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const res = await activitiesService.recent<any>({}, { accessToken });
         setActivities(C.asList(res.data, ['activities', 'items']));
       } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load activities' }).message);
         notifyError(error, { fallbackMessage: 'Failed to load activities.' });
         setActivities([]);
       } finally {
@@ -190,7 +196,17 @@ export function ActivitiesScreen() {
         </ScrollView>
 
         {loading && !activities.length ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !activities.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load activity"
+          />
         ) : sections.length === 0 ? (
           <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
             <Feather name="activity" size={28} color="#9A96AE" />

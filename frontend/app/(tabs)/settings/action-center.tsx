@@ -2,12 +2,15 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import opsService from '@/services/ops.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import notificationsService from '@/services/crm/notifications.service';
 
 type FilterTab = 'all' | 'approvals' | 'customers' | 'stock';
@@ -40,15 +43,18 @@ export default function ActionCenterScreen() {
   const [tab, setTab] = useState<FilterTab>('all');
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!accessToken) return;
     try {
       setLoading(true);
+      setErrorMessage(null);
       const res = await opsService.getActionCenter<any>({ accessToken });
       const rows = res.data?.data?.items ?? [];
       setItems(Array.isArray(rows) ? rows : []);
     } catch (error) {
+      setErrorMessage(mapApiError(error, { action: 'Load action center' }).message);
       notifyError(error, { fallbackMessage: 'Failed to load action center.' });
       setItems([]);
     } finally {
@@ -117,13 +123,29 @@ export default function ActionCenterScreen() {
           ))}
         </ScrollView>
 
-        <View style={M.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
-          {loading ? (
-            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
-          ) : filtered.length === 0 ? (
-            <Text className={`p-6 text-center text-[13px] ${M.muted}`}>All caught up! Nothing pending here.</Text>
-          ) : (
-            filtered.map((item, idx) => {
+        {loading && !items.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !items.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load()}
+            title="Could not load action center"
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyStateCard
+            description="All caught up! Nothing pending here."
+            icon="check-circle"
+            iconBgClassName="bg-[#E8F8EE] dark:bg-emerald-950/50"
+            iconColor="#15803D"
+            title="Nothing pending"
+          />
+        ) : (
+          <View style={M.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
+            {filtered.map((item, idx) => {
               const badge = ICON_FOR(item);
               const cta = ACTION_LABEL(item);
               return (
@@ -152,9 +174,9 @@ export default function ActionCenterScreen() {
                   </View>
                 </Pressable>
               );
-            })
-          )}
-        </View>
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

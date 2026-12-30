@@ -9,6 +9,7 @@ const byStatus: Record<number, { code: AppErrorCode; message: string }> = {
   401: { code: 'UNAUTHORIZED', message: 'Your session expired. Please log in again.' },
   403: { code: 'FORBIDDEN', message: 'You do not have permission to do this action.' },
   404: { code: 'NOT_FOUND', message: 'Requested data was not found.' },
+  408: { code: 'TIMEOUT', message: 'Request timed out. Server took too long to respond.' },
   409: { code: 'CONFLICT', message: 'This data already exists or conflicts with current state.' },
   422: { code: 'VALIDATION', message: 'Please check your input and try again.' },
   429: { code: 'RATE_LIMIT', message: 'Too many attempts. Please wait and try again.' },

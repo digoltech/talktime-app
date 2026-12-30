@@ -3,12 +3,13 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
 import * as Kit from '@/components/home/HomeKit';
 import * as D from '@/components/discountRequest/discountKit';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import notificationsService from '@/services/crm/notifications.service';
 import { DiscountRequest, DiscountStatus } from '@/types/discountRequest.types';
 import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
@@ -182,12 +183,8 @@ export default function DiscountRequestIndex() {
 
         {/* List Card */}
         {loading && !refreshing ? (
-          <View
-            style={D.soft}
-            className="mx-4 items-center justify-center rounded-[24px] bg-white py-14 dark:bg-gray-900"
-          >
-            <ActivityIndicator size="small" color="#5B4BFF" />
-            <Text className={`mt-3 text-[13px] ${D.muted}`}>Loading discounts...</Text>
+          <View className="px-4">
+            <ListSkeleton rows={4} showSearch={false} />
           </View>
         ) : errorMessage ? (
           <View

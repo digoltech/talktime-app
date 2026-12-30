@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
@@ -11,6 +11,7 @@ import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import templatesService from '@/services/crm/templates.service';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
 const extractVariables = (body?: string, declared?: string[]) => {
@@ -187,7 +188,7 @@ export function TemplateProfileScreen() {
       />
 
       {loading && !template ? (
-        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        <DetailSkeleton />
       ) : (
         <>
           <ScrollView

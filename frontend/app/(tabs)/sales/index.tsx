@@ -7,6 +7,9 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
 import * as B from '@/components/sales/billKit';
 import * as Kit from '@/components/home/HomeKit';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { AdminExportModal } from '@/components/common/AdminExportModal';
 import notificationsService from '@/services/crm/notifications.service';
 
@@ -21,44 +24,48 @@ export default function Bills() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [edited, setEdited] = useState<number[]>([]);
   const [store, setStore] = useState('');
-  const [status, setStatus] = useState('Loading…');
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadBills = useCallback(async () => {
+    const get: Kit.Get = async (url, params) =>
+      (await notificationsService.get<any>(url, { params }, { accessToken })).data;
+    const startDate = Kit.iso(Kit.daysAgo(filter === 'Today' ? 0 : filter === 'Yesterday' ? 1 : 6));
+    const endDate = Kit.iso(Kit.daysAgo(filter === 'Yesterday' ? 1 : 0));
+
+    setLoading(true);
+    setErrorMessage(null);
+    Kit.getAll(get, '/sales', 'sales', { endDate, startDate })
+      .then(r => {
+        setSales(r.items);
+        setStore(current => r.items[0]?.store?.name ?? current);
+      })
+      .catch(err => {
+        setSales([]);
+        setErrorMessage(mapApiError(err, { action: 'Load bills' }).message);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+
+    // Extra details: phone names and which bills were edited. The list still works without them
+    Promise.allSettled([
+      Kit.getAll(get, '/newPhones', 'newPhones'),
+      Kit.getAll(get, '/oldPhones', 'oldPhones'),
+      get('/activities/recent', { activityType: 'BILL_EDITED', limit: 100 }),
+    ]).then(([n, o, a]) => {
+      const found: Record<string, string> = {};
+      if (n.status === 'fulfilled') n.value.items.forEach(p => (found[`NEW_PHONE:${p.id}`] = p.model));
+      if (o.status === 'fulfilled') o.value.items.forEach(p => (found[`OLD_PHONE:${p.id}`] = p.model));
+      setNames(found);
+      if (a.status === 'fulfilled') setEdited((a.value?.data?.activities ?? []).map((x: any) => x.entityId));
+    });
+  }, [accessToken, filter]);
 
   useFocusEffect(
     useCallback(() => {
-      let stale = false;
-      const get: Kit.Get = async (url, params) =>
-        (await notificationsService.get<any>(url, { params }, { accessToken })).data;
-      const startDate = Kit.iso(Kit.daysAgo(filter === 'Today' ? 0 : filter === 'Yesterday' ? 1 : 6));
-      const endDate = Kit.iso(Kit.daysAgo(filter === 'Yesterday' ? 1 : 0));
-
-      setStatus('Loading…');
-      Kit.getAll(get, '/sales', 'sales', { endDate, startDate })
-        .then(r => {
-          if (stale) return;
-          setSales(r.items);
-          setStore(current => r.items[0]?.store?.name ?? current);
-          setStatus('');
-        })
-        .catch(() => !stale && setStatus('Could not load bills'));
-
-      // Extra details: phone names and which bills were edited. The list still works without them
-      Promise.allSettled([
-        Kit.getAll(get, '/newPhones', 'newPhones'),
-        Kit.getAll(get, '/oldPhones', 'oldPhones'),
-        get('/activities/recent', { activityType: 'BILL_EDITED', limit: 100 }),
-      ]).then(([n, o, a]) => {
-        if (stale) return;
-        const found: Record<string, string> = {};
-        if (n.status === 'fulfilled') n.value.items.forEach(p => (found[`NEW_PHONE:${p.id}`] = p.model));
-        if (o.status === 'fulfilled') o.value.items.forEach(p => (found[`OLD_PHONE:${p.id}`] = p.model));
-        setNames(found);
-        if (a.status === 'fulfilled') setEdited((a.value?.data?.activities ?? []).map((x: any) => x.entityId));
-      });
-
-      return () => {
-        stale = true;
-      };
-    }, [accessToken, filter]),
+      void loadBills();
+    }, [loadBills]),
   );
 
   const method = ['Cash', 'UPI', 'Card'].includes(filter) ? filter.toUpperCase() : null;
@@ -117,7 +124,9 @@ export default function Bills() {
                 className={`h-[37px] px-4 flex-row items-center rounded-full ${on ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'}`}
               >
                 <Text className={`text-[13px] font-bold ${on ? 'text-white' : B.ink}`}>{f}</Text>
-                {on && !status && <Text className="ml-1.5 text-[13px] font-bold text-white/80">{list.length}</Text>}
+                {on && !loading && !errorMessage && (
+                  <Text className="ml-1.5 text-[13px] font-bold text-white/80">{list.length}</Text>
+                )}
               </Pressable>
             );
           })}
@@ -138,10 +147,31 @@ export default function Bills() {
           ))}
         </View>
 
-        <View style={B.soft} className={B.card}>
-          {(!!status || !list.length) && <Text className={`p-4 ${B.muted}`}>{status || 'No bills'}</Text>}
-          {!status &&
-            list.map((s, i) => {
+        {loading && !sales.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !sales.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void loadBills()}
+            title="Could not load bills"
+          />
+        ) : !list.length ? (
+          <EmptyStateCard
+            actionLabel={search ? 'Clear search' : undefined}
+            description={
+              search ? 'No bills match your search query.' : `No bills recorded for ${filter.toLowerCase()}.`
+            }
+            icon="file-text"
+            onAction={search ? () => setSearch('') : undefined}
+            title="No bills found"
+          />
+        ) : (
+          <View style={B.soft} className={B.card}>
+            {list.map((s, i) => {
               const cancelled = s.status === 'CANCELLED';
               const item = names[`${s.inventoryType}:${s.inventoryId}`];
               return (
@@ -169,7 +199,8 @@ export default function Bills() {
                 </Pressable>
               );
             })}
-        </View>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

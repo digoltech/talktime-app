@@ -3,16 +3,19 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Lead } from '@/types/crm/lead.types';
 
 import { notifyError } from '@/lib/toast';
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import leadsService from '@/services/crm/leads.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { LeadImportModal } from '@/components/crm/LeadImportModal';
 import { LeadExportModal } from '@/components/crm/LeadExportModal';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
 const STAGE_TABS = [
@@ -35,6 +38,7 @@ export default function LeadIndexScreen() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [stageTab, setStageTab] = useState<(typeof STAGE_TABS)[number]['key']>('ALL');
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -44,9 +48,11 @@ export default function LeadIndexScreen() {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const res = await leadsService.list<any>({ limit: 150, page: 1 }, { accessToken });
         setLeads(C.asList(res.data, ['leads', 'items']) as Lead[]);
       } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load leads' }).message);
         notifyError(error, { fallbackMessage: 'Failed to load leads.' });
         setLeads([]);
       } finally {
@@ -188,7 +194,17 @@ export default function LeadIndexScreen() {
 
         {/* Leads Grouped Card */}
         {loading && !leads.length ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !leads.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load leads"
+          />
         ) : filteredLeads.length === 0 ? (
           <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
             <Feather name="zap" size={28} color="#9A96AE" />

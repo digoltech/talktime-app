@@ -1,14 +1,17 @@
 import { useColorScheme } from 'nativewind';
 import { Feather } from '@expo/vector-icons';
+import { ScrollView, Text, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import usersService from '@/services/users.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 const FILTERS = ['All', 'Bills', 'Stock', 'Staff', 'Settings'] as const;
 
@@ -21,36 +24,38 @@ export default function ChangeHistoryScreen() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadLogs = useCallback(() => {
+    if (!accessToken) return;
+    setLoading(true);
+    setErrorMessage(null);
+    usersService
+      .get<any>('/audit-logs', { params: { limit: 40, page: 1 } }, { accessToken })
+      .catch(() => usersService.get<any>('/activities', { params: { limit: 40, page: 1 } }, { accessToken }))
+      .then(res => {
+        const rows =
+          res.data?.logs ??
+          res.data?.auditLogs ??
+          res.data?.activities ??
+          res.data?.data?.items ??
+          res.data?.data ??
+          [];
+        setLogs(Array.isArray(rows) ? rows : []);
+      })
+      .catch(error => {
+        setErrorMessage(mapApiError(error, { action: 'Load change history' }).message);
+        notifyError(error, { fallbackMessage: 'Failed to load change history.' });
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [accessToken]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!accessToken) return;
-      let active = true;
-      setLoading(true);
-      usersService
-        .get<any>('/audit-logs', { params: { limit: 40, page: 1 } }, { accessToken })
-        .catch(() => usersService.get<any>('/activities', { params: { limit: 40, page: 1 } }, { accessToken }))
-        .then(res => {
-          if (!active) return;
-          const rows =
-            res.data?.logs ??
-            res.data?.auditLogs ??
-            res.data?.activities ??
-            res.data?.data?.items ??
-            res.data?.data ??
-            [];
-          setLogs(Array.isArray(rows) ? rows : []);
-        })
-        .catch(error => {
-          if (active) notifyError(error, { fallbackMessage: 'Failed to load change history.' });
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => {
-        active = false;
-      };
-    }, [accessToken]),
+      loadLogs();
+    }, [loadLogs]),
   );
 
   const filtered = useMemo(() => {
@@ -91,13 +96,33 @@ export default function ChangeHistoryScreen() {
           ))}
         </ScrollView>
 
-        <View style={M.soft} className="mb-4 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
-          {loading ? (
-            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
-          ) : filtered.length === 0 ? (
-            <Text className={`p-6 text-center text-[13px] ${M.muted}`}>No activity recorded yet.</Text>
-          ) : (
-            filtered.map((item, idx) => {
+        {loading && !logs.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !logs.length ? (
+          <View className="mb-4">
+            <EmptyStateCard
+              actionLabel="Retry"
+              description={errorMessage}
+              icon="alert-circle"
+              iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+              iconColor="#D93025"
+              onAction={() => loadLogs()}
+              title="Could not load change history"
+            />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View className="mb-4">
+            <EmptyStateCard
+              actionLabel={filter !== 'All' ? 'Show all' : undefined}
+              description={filter !== 'All' ? 'No entries match this filter.' : 'Audit trail entries appear here.'}
+              icon="clock"
+              onAction={filter !== 'All' ? () => setFilter('All') : undefined}
+              title="No activity recorded yet"
+            />
+          </View>
+        ) : (
+          <View style={M.soft} className="mb-4 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {filtered.map((item, idx) => {
               const act = String(item.action || '').toUpperCase();
               const isDel = act.includes('DELETE') || act.includes('REMOVE');
               const isRule = act.includes('RULE') || act.includes('SETTING');
@@ -146,9 +171,9 @@ export default function ChangeHistoryScreen() {
                   <Text className={`text-[12px] font-medium ${M.muted}`}>{timeStr}</Text>
                 </View>
               );
-            })
-          )}
-        </View>
+            })}
+          </View>
+        )}
 
         <Text className={`text-center text-[12px] ${M.muted}`}>Owner and manager can see who changed what.</Text>
       </ScrollView>

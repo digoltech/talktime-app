@@ -3,29 +3,21 @@ import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import {
-  ActivityIndicator,
-  Image,
-  Linking,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Image, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { CustomerDetails } from '@/types/customer.types';
 
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import * as C from '@/components/customers/customerKit';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import oldPhoneService from '@/services/oldPhone.service';
 import customersService from '@/services/crm/customers.service';
 import followUpsService from '@/services/crm/followUps.service';
 import activitiesService from '@/services/crm/activities.service';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { CrossPlatformDatePicker } from '@/components/ui/CrossPlatformDatePicker';
 
 type ProfileTab = 'bills' | 'leads' | 'notes';
@@ -109,6 +101,7 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
   const [oldPhones, setOldPhones] = useState<SoldOldPhone[]>([]);
   const [notes, setNotes] = useState<ActivityNote[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('bills');
 
@@ -127,6 +120,7 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
 
   const loadAll = useCallback(async () => {
     if (!accessToken || !customerId) return;
+    setErrorMessage(null);
     try {
       const [custRes, oldPhonesRes, activitiesRes] = await Promise.allSettled([
         customersService.getById<any>(customerId, { accessToken }),
@@ -161,11 +155,10 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
         }
       } else {
         const err = custRes.reason as any;
+        setErrorMessage(mapApiError(err, { action: 'Load customer' }).message);
         notifyError(err, { fallbackMessage: 'Failed to load customer details', title: 'Error' });
         if (err?.response?.status === 401) {
           router.push('/auth/login');
-        } else {
-          router.push(routeBase as any);
         }
         return;
       }
@@ -191,7 +184,7 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [accessToken, customerId, routeBase, router]);
+  }, [accessToken, customerId, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -296,15 +289,31 @@ export function CustomerProfileScreen({ routeBase }: { routeBase: string }) {
 
   if (loading && !customer) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-[#F3F2F8] dark:bg-gray-950">
-        <ActivityIndicator size="small" color="#5B4BFF" />
-        <Text className={`mt-3 text-[13px] ${C.muted}`}>Loading customer...</Text>
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <DetailSkeleton />
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
   if (!customer) {
-    return null;
+    return (
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950 justify-center px-5">
+        <EmptyStateCard
+          actionLabel={errorMessage ? 'Retry' : 'Go back'}
+          description={errorMessage || 'Customer profile could not be found.'}
+          icon={errorMessage ? 'alert-circle' : 'user'}
+          iconBgClassName={errorMessage ? 'bg-[#FDECEC] dark:bg-red-950/50' : undefined}
+          iconColor={errorMessage ? '#D93025' : undefined}
+          onAction={() => {
+            if (errorMessage) void loadAll();
+            else router.back();
+          }}
+          title={errorMessage ? 'Could not load customer' : 'Customer not found'}
+        />
+      </SafeAreaView>
+    );
   }
 
   const identity = customer.identity as (CustomerDetails['identity'] & IdentityWithImages) | null;

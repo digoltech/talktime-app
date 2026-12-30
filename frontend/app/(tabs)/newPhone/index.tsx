@@ -6,7 +6,11 @@ import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 
 import { notifyInfo } from '@/lib/toast';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import newPhoneService from '@/services/newPhone.service';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { circle, ink, muted, rupees, soft } from '@/components/stock/kit';
 
 const brands = ['All', 'Samsung', 'Apple', 'Xiaomi', 'Vivo', 'Oppo'];
@@ -25,69 +29,79 @@ export default function Stock() {
   const [oldTotal, setOldTotal] = useState(0);
   const [low, setLow] = useState(0);
   const [storeName, setStoreName] = useState('Main Store');
-  const [status, setStatus] = useState('Loading…');
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 400,
+    minLength: 2,
+    onDebouncedChange: value => {
+      setSearch(value);
+      setPage(1);
+    },
+  });
+
+  const loadStock = useCallback(async () => {
+    const store = role === 'ADMIN' ? undefined : (storeId ?? -1);
+    const params = {
+      brand: brand === 'All' ? undefined : brand,
+      limit: PAGE_SIZE,
+      page,
+      search: search || undefined,
+    };
+
+    setLoading(true);
+    setErrorMessage(null);
+    const isNew = type === 'New';
+    try {
+      const { data } = await newPhoneService.get<any>(
+        isNew ? '/newPhones' : '/oldPhones',
+        { params: { ...params, storeId: store } },
+        { accessToken },
+      );
+      let list: any[] = (isNew ? data.newPhones : data.oldPhones) ?? [];
+      if (isNew) {
+        list = await Promise.all(
+          list.map(async p => {
+            if (Array.isArray(p.variants)) return p;
+            const detail = await newPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
+            return { ...p, ...detail?.data?.newPhone };
+          }),
+        );
+      }
+      setPhones(list);
+      const count = data.total ?? list.length;
+      setTotalPages(Math.max(1, Number(data.totalPages || Math.ceil(count / PAGE_SIZE))));
+      if (isNew) setNewTotal(count);
+      else setOldTotal(count);
+      const firstStore = list.find(p => p.store?.name)?.store?.name;
+      if (firstStore) setStoreName(firstStore);
+    } catch (err) {
+      setPhones([]);
+      setErrorMessage(mapApiError(err, { action: 'Load stock' }).message);
+    } finally {
+      setLoading(false);
+    }
+
+    newPhoneService
+      .get<any>(isNew ? '/oldPhones' : '/newPhones', { params: { limit: 1, page: 1, storeId: store } }, { accessToken })
+      .then(({ data }) => {
+        const count = data.total ?? 0;
+        if (isNew) setOldTotal(count);
+        else setNewTotal(count);
+      })
+      .catch(() => undefined);
+
+    newPhoneService
+      .get<any>('/newPhones/low-stock', { params: { storeId: store } }, { accessToken })
+      .then(({ data }) => setLow(data.phones?.length ?? 0))
+      .catch(() => undefined);
+  }, [accessToken, brand, page, role, search, storeId, type]);
 
   useFocusEffect(
     useCallback(() => {
-      let stale = false;
-      const store = role === 'ADMIN' ? undefined : (storeId ?? -1);
-      const params = {
-        brand: brand === 'All' ? undefined : brand,
-        limit: PAGE_SIZE,
-        page,
-        search: search || undefined,
-      };
-
-      setStatus('Loading…');
-      const isNew = type === 'New';
-      newPhoneService
-        .get<any>(isNew ? '/newPhones' : '/oldPhones', { params: { ...params, storeId: store } }, { accessToken })
-        .then(async ({ data }) => {
-          let list: any[] = (isNew ? data.newPhones : data.oldPhones) ?? [];
-          if (isNew) {
-            list = await Promise.all(
-              list.map(async p => {
-                if (p.variants?.length) return p;
-                const detail = await newPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
-                return { ...p, ...detail?.data?.newPhone };
-              }),
-            );
-          }
-          if (stale) return;
-          setPhones(list);
-          const count = data.total ?? list.length;
-          setTotalPages(Math.max(1, Number(data.totalPages || Math.ceil(count / PAGE_SIZE))));
-          if (isNew) setNewTotal(count);
-          else setOldTotal(count);
-          const firstStore = list.find(p => p.store?.name)?.store?.name;
-          if (firstStore) setStoreName(firstStore);
-          setStatus('');
-        })
-        .catch(() => !stale && setStatus('Could not load stock'));
-
-      newPhoneService
-        .get<any>(
-          isNew ? '/oldPhones' : '/newPhones',
-          { params: { limit: 1, page: 1, storeId: store } },
-          { accessToken },
-        )
-        .then(({ data }) => {
-          if (stale) return;
-          const count = data.total ?? 0;
-          if (isNew) setOldTotal(count);
-          else setNewTotal(count);
-        })
-        .catch(() => undefined);
-
-      newPhoneService
-        .get<any>('/newPhones/low-stock', { params: { storeId: store } }, { accessToken })
-        .then(({ data }) => !stale && setLow(data.phones?.length ?? 0))
-        .catch(() => undefined);
-
-      return () => {
-        stale = true;
-      };
-    }, [accessToken, brand, page, role, search, storeId, type]),
+      void loadStock();
+    }, [loadStock]),
   );
 
   const chip = (on: boolean) =>
@@ -121,16 +135,26 @@ export default function Stock() {
         >
           <Feather name="search" size={19} color="#6B6780" />
           <TextInput
-            value={search}
-            onChangeText={text => {
-              setSearch(text);
-              setPage(1);
-            }}
+            value={searchInput}
+            onChangeText={handleSearchInput}
             placeholder="Search model or scan IMEI"
             placeholderTextColor="#8A869E"
             style={{ minWidth: 0 }}
             className={`flex-1 ml-3 text-[15px] ${ink}`}
           />
+          {!!searchInput && (
+            <Pressable
+              accessibilityLabel="Clear search"
+              onPress={() => {
+                resetSearch('');
+                setPage(1);
+              }}
+              hitSlop={8}
+              className="mx-1"
+            >
+              <Feather name="x" size={17} color="#8A869E" />
+            </Pressable>
+          )}
           <Pressable accessibilityLabel="Voice search" onPress={() => notifyInfo('Coming soon')} className="mx-2">
             <Feather name="mic" size={19} color="#5B4BFF" />
           </Pressable>
@@ -214,7 +238,43 @@ export default function Stock() {
         )}
 
         <>
-          {(!!status || !phones.length) && <Text className={`mt-6 text-center ${muted}`}>{status || 'No phones'}</Text>}
+          {loading && !phones.length ? (
+            <CardSkeleton cards={2} />
+          ) : errorMessage && !phones.length ? (
+            <View className="mt-3">
+              <EmptyStateCard
+                actionLabel="Retry"
+                description={errorMessage}
+                icon="alert-circle"
+                iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+                iconColor="#D93025"
+                onAction={() => void loadStock()}
+                title="Could not load stock"
+              />
+            </View>
+          ) : !phones.length ? (
+            <View className="mt-3">
+              <EmptyStateCard
+                actionLabel={search || brand !== 'All' ? 'Clear filters' : undefined}
+                description={
+                  search || brand !== 'All'
+                    ? 'Try a different model name or reset filters.'
+                    : `No ${type.toLowerCase()} phones available in stock right now.`
+                }
+                icon="smartphone"
+                onAction={
+                  search || brand !== 'All'
+                    ? () => {
+                        resetSearch('');
+                        setBrand('All');
+                        setPage(1);
+                      }
+                    : undefined
+                }
+                title="No phones found"
+              />
+            </View>
+          ) : null}
           <View className="flex-row flex-wrap justify-between mt-3">
             {phones.map(p => {
               const isNew = type === 'New';

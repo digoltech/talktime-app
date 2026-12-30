@@ -15,6 +15,8 @@ import { buildExportPayload } from '../utils/exportFile';
 
 type InventoryModel = NewPhone | OldPhone | OtherInventory | PhoneVariant;
 
+const SALE_TRANSACTION_OPTIONS = { maxWait: 10000, timeout: 20000 };
+
 interface CardDetails {
   cardType: string;
   cardNumber: string;
@@ -382,7 +384,7 @@ export const bulkAddOldPhoneSales = async (req: Request, res: Response): Promise
       }
 
       return created;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     await handleCRMEvent(CRMEvent.SALE_COMPLETED, {
       customerId: Number(customerId),
@@ -631,7 +633,7 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
       }
 
       return newSale;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     res.status(200).json({ message: 'Sale updated successfully', sale: updatedSale });
   } catch (error) {
@@ -692,7 +694,7 @@ export const deleteSale = async (req: Request, res: Response): Promise<void> => 
           });
         }
       }
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     res.status(200).json({ message: 'Sale deleted successfully' });
   } catch (error) {
@@ -1020,7 +1022,7 @@ export const createNewPhoneSale = async (req: Request, res: Response): Promise<v
       }
 
       return newSale;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     await handleCRMEvent(CRMEvent.SALE_COMPLETED, {
       customerId: Number(customerId),
@@ -1085,6 +1087,7 @@ export const bulkAddNewPhoneSales = async (req: Request, res: Response): Promise
 
     const result = await prisma.$transaction(async (tx) => {
       const created: any[] = [];
+      const affectedNewPhoneIds = new Set<number>();
 
       for (const item of items) {
         const inventoryId = Number(item.inventoryId);
@@ -1159,14 +1162,7 @@ export const bulkAddNewPhoneSales = async (req: Request, res: Response): Promise
             where: { id: actualPhoneVariantId },
             data: { stock: { decrement: qty } },
           });
-          const variants = await tx.phoneVariant.findMany({
-            where: { newPhoneId: inventoryId, isActive: true },
-          });
-          const totalStock = variants.reduce((sum, v) => sum + v.stock, 0);
-          await tx.newPhone.update({
-            where: { id: inventoryId },
-            data: { totalStock, availability: totalStock > 0 },
-          });
+          affectedNewPhoneIds.add(inventoryId);
         } else {
           await tx.newPhone.update({
             where: { id: inventoryId },
@@ -1177,8 +1173,23 @@ export const bulkAddNewPhoneSales = async (req: Request, res: Response): Promise
         created.push(sale);
       }
 
+      if (affectedNewPhoneIds.size > 0) {
+        await Promise.all(
+          Array.from(affectedNewPhoneIds).map(async (phoneId) => {
+            const variants = await tx.phoneVariant.findMany({
+              where: { newPhoneId: phoneId, isActive: true },
+            });
+            const totalStock = variants.reduce((sum, v) => sum + v.stock, 0);
+            await tx.newPhone.update({
+              where: { id: phoneId },
+              data: { totalStock, availability: totalStock > 0 },
+            });
+          })
+        );
+      }
+
       return created;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     await handleCRMEvent(CRMEvent.SALE_COMPLETED, {
       customerId: Number(customerId),
@@ -1393,7 +1404,7 @@ export const createOtherInventorySale = async (req: Request, res: Response): Pro
       });
 
       return newSale;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     await handleCRMEvent(CRMEvent.SALE_COMPLETED, {
       customerId: Number(customerId),
@@ -1537,7 +1548,7 @@ export const bulkAddOtherInventorySales = async (req: Request, res: Response): P
       }
 
       return created;
-    });
+    }, SALE_TRANSACTION_OPTIONS);
 
     await handleCRMEvent(CRMEvent.SALE_COMPLETED, {
       customerId: Number(customerId),

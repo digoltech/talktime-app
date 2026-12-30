@@ -9,6 +9,8 @@ import { buildExportPayload } from '../utils/exportFile';
 import { getUpdatedFields } from '../utils/getUpdatedFields';
 import { notify } from '../workers/notifications/notificationFactory';
 
+const PHONE_TRANSACTION_OPTIONS = { maxWait: 10000, timeout: 20000 };
+
 export const addNewPhone = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
@@ -63,7 +65,9 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
     let discountId: number | undefined;
 
     if (existingDiscountId !== undefined && existingDiscountId !== null) {
-      const existingDiscount = await prisma.discount.findUnique({ where: { id: existingDiscountId } });
+      const existingDiscount = await prisma.discount.findUnique({
+        where: { id: existingDiscountId },
+      });
       if (!existingDiscount || !existingDiscount.applicableTo.includes(InventoryType.NEW_PHONE)) {
         res.status(400).json({ message: 'Invalid discount ID' });
         return;
@@ -196,25 +200,24 @@ export const addNewPhone = async (req: Request, res: Response): Promise<void> =>
 
     // Create Admin Task
     await createAdminTask({
-        title: 'New Inventory Added',
-        description: `New Phone ${newPhone.brand} ${newPhone.model} added by ${user.name}.`,
-        priority: TaskPriority.MEDIUM,
-        storeId,
-        createdById: userId,
-        relatedEntity: 'NEW_PHONE',
-        relatedId: newPhone.id
+      title: 'New Inventory Added',
+      description: `New Phone ${newPhone.brand} ${newPhone.model} added by ${user.name}.`,
+      priority: TaskPriority.MEDIUM,
+      storeId,
+      createdById: userId,
+      relatedEntity: 'NEW_PHONE',
+      relatedId: newPhone.id,
     });
 
     await logActivity({
-        action: 'INVENTORY_ADDED',
-        entity: 'NewPhone',
-        entityId: newPhone.id,
-        userId: userId,
-        storeId: storeId,
-        priority: TaskPriority.MEDIUM,
-        details: { brand, model, totalStock }
+      action: 'INVENTORY_ADDED',
+      entity: 'NewPhone',
+      entityId: newPhone.id,
+      userId: userId,
+      storeId: storeId,
+      priority: TaskPriority.MEDIUM,
+      details: { brand, model, totalStock },
     });
-
 
     res.status(201).json({
       message: 'New phone added successfully',
@@ -266,28 +269,54 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (storeId !== undefined) {
-      const store = await prisma.store.findUnique({ where: { id: storeId, isActive: true } });
-      if (!store) {
-        res.status(400).json({ message: 'Invalid or inactive store ID' });
-        return;
-      }
+    const existingVariantIds = variants
+      ? variants
+          .map((variant: any) => (variant.id ? Number(variant.id) : null))
+          .filter((id: number | null): id is number => id !== null)
+      : [];
+
+    // Run independent pre-transaction validations concurrently so we do not hold DB locks during reads.
+    const [storeCheck, discountCheck, baseVariantCheck, matchedVariantsCheck] = await Promise.all([
+      storeId !== undefined
+        ? prisma.store.findUnique({ where: { id: storeId, isActive: true } })
+        : Promise.resolve(undefined),
+      discountId !== undefined && discountId !== null
+        ? prisma.discount.findUnique({ where: { id: discountId } })
+        : Promise.resolve(undefined),
+      baseVariantId !== undefined
+        ? prisma.phoneVariant.findUnique({ where: { id: baseVariantId } })
+        : Promise.resolve(undefined),
+      existingVariantIds.length > 0
+        ? prisma.phoneVariant.findMany({
+            where: {
+              id: { in: existingVariantIds },
+              newPhoneId: phoneId,
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(undefined),
+    ]);
+
+    if (storeId !== undefined && !storeCheck) {
+      res.status(400).json({ message: 'Invalid or inactive store ID' });
+      return;
     }
 
-    if (discountId !== undefined && discountId !== null) {
-      const discount = await prisma.discount.findUnique({ where: { id: discountId } });
-      if (!discount || !discount.applicableTo.includes(InventoryType.NEW_PHONE)) {
-        res.status(400).json({ message: 'Invalid discount ID' });
-        return;
-      }
+    if (
+      discountId !== undefined &&
+      discountId !== null &&
+      (!discountCheck || !discountCheck.applicableTo.includes(InventoryType.NEW_PHONE))
+    ) {
+      res.status(400).json({ message: 'Invalid discount ID' });
+      return;
     }
 
-    if (baseVariantId !== undefined) {
-      const variant = await prisma.phoneVariant.findUnique({ where: { id: baseVariantId } });
-      if (!variant || variant.newPhoneId !== phoneId) {
-        res.status(400).json({ message: 'Invalid base variant ID' });
-        return;
-      }
+    if (
+      baseVariantId !== undefined &&
+      (!baseVariantCheck || baseVariantCheck.newPhoneId !== phoneId)
+    ) {
+      res.status(400).json({ message: 'Invalid base variant ID' });
+      return;
     }
 
     if (spec) {
@@ -305,25 +334,12 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       }
     }
 
-    const existingVariantIds = variants
-      ? variants
-          .map((variant: any) => (variant.id ? Number(variant.id) : null))
-          .filter((id: number | null): id is number => id !== null)
-      : [];
-
-    if (existingVariantIds.length > 0) {
-      const matchedVariants = await prisma.phoneVariant.findMany({
-        where: {
-          id: { in: existingVariantIds },
-          newPhoneId: phoneId,
-        },
-        select: { id: true },
-      });
-
-      if (matchedVariants.length !== existingVariantIds.length) {
-        res.status(400).json({ message: 'One or more variants do not belong to this phone' });
-        return;
-      }
+    if (
+      existingVariantIds.length > 0 &&
+      (!matchedVariantsCheck || matchedVariantsCheck.length !== existingVariantIds.length)
+    ) {
+      res.status(400).json({ message: 'One or more variants do not belong to this phone' });
+      return;
     }
 
     const originalInput = {
@@ -356,10 +372,12 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
     if (baseVariantId !== undefined) newInput.baseVariantId = baseVariantId ?? null;
 
     let derivedTotalStock = originalInput.totalStock;
-    let derivedAvailability = availability !== undefined ? availability : originalInput.availability;
-    let resolvedBaseVariantId = baseVariantId !== undefined ? baseVariantId ?? null : originalInput.baseVariantId;
+    let derivedAvailability =
+      availability !== undefined ? availability : originalInput.availability;
+    let resolvedBaseVariantId =
+      baseVariantId !== undefined ? (baseVariantId ?? null) : originalInput.baseVariantId;
 
-    const updatedNewPhone = await prisma.$transaction(async tx => {
+    const updatedPhoneId = await prisma.$transaction(async (tx) => {
       const updatedPhone = await tx.newPhone.update({
         where: { id: phoneId },
         data: {
@@ -415,53 +433,58 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
       });
 
       if (variants?.length) {
-        for (const variant of variants) {
-          const variantData = {
-            ram: variant.ram ?? undefined,
-            storage: variant.storage ?? undefined,
-            color: variant.color ?? undefined,
-            price: variant.price ?? undefined,
-            stock: variant.stock ?? undefined,
-            stockThreshold: variant.stockThreshold ?? undefined,
-            isBase: variant.isBase ?? undefined,
-            discountId: variant.discountId === undefined ? undefined : variant.discountId,
-            isActive: variant.isActive ?? true,
-            newPhoneId: phoneId,
-          };
+        await Promise.all(
+          variants.map(async (variant: any) => {
+            const variantData = {
+              ram: variant.ram ?? undefined,
+              storage: variant.storage ?? undefined,
+              color: variant.color ?? undefined,
+              price: variant.price ?? undefined,
+              stock: variant.stock ?? undefined,
+              stockThreshold: variant.stockThreshold ?? undefined,
+              isBase: variant.isBase ?? undefined,
+              discountId: variant.discountId === undefined ? undefined : variant.discountId,
+              isActive: variant.isActive ?? true,
+              newPhoneId: phoneId,
+            };
 
-          if (variant.id) {
-            await tx.phoneVariant.update({
-              where: { id: Number(variant.id) },
-              data: variantData,
-            });
-          } else if (variant.isActive !== false) {
-            await tx.phoneVariant.create({
-              data: {
-                ram: variant.ram ?? '',
-                storage: variant.storage ?? '',
-                color: variant.color ?? '',
-                price: variant.price ?? 0,
-                stock: variant.stock ?? 0,
-                stockThreshold: variant.stockThreshold ?? 0,
-                isBase: variant.isBase ?? false,
-                discountId: variant.discountId === undefined ? undefined : variant.discountId,
-                isActive: true,
-                newPhoneId: phoneId,
-              },
-            });
-          }
-        }
+            if (variant.id) {
+              await tx.phoneVariant.update({
+                where: { id: Number(variant.id) },
+                data: variantData,
+              });
+            } else if (variant.isActive !== false) {
+              await tx.phoneVariant.create({
+                data: {
+                  ram: variant.ram ?? '',
+                  storage: variant.storage ?? '',
+                  color: variant.color ?? '',
+                  price: variant.price ?? 0,
+                  stock: variant.stock ?? 0,
+                  stockThreshold: variant.stockThreshold ?? 0,
+                  isBase: variant.isBase ?? false,
+                  discountId: variant.discountId === undefined ? undefined : variant.discountId,
+                  isActive: true,
+                  newPhoneId: phoneId,
+                },
+              });
+            }
+          })
+        );
 
         const activeVariants = await tx.phoneVariant.findMany({
           where: { newPhoneId: phoneId, isActive: true },
           select: { id: true, stock: true, isBase: true },
         });
 
-        derivedTotalStock = activeVariants.reduce((sum, variant) => sum + Number(variant.stock || 0), 0);
+        derivedTotalStock = activeVariants.reduce(
+          (sum, variant) => sum + Number(variant.stock || 0),
+          0
+        );
         derivedAvailability = availability !== undefined ? availability : derivedTotalStock > 0;
 
         if (baseVariantId === undefined) {
-          resolvedBaseVariantId = activeVariants.find(variant => variant.isBase)?.id ?? null;
+          resolvedBaseVariantId = activeVariants.find((variant) => variant.isBase)?.id ?? null;
         }
 
         await tx.newPhone.update({
@@ -474,15 +497,18 @@ export const updateNewPhone = async (req: Request, res: Response): Promise<void>
         });
       }
 
-      return tx.newPhone.findUniqueOrThrow({
-        where: { id: updatedPhone.id },
-        include: {
-          store: { select: { id: true, name: true } },
-          addedBy: { select: { id: true, name: true } },
-          spec: true,
-          variants: true,
-        },
-      });
+      return updatedPhone.id;
+    }, PHONE_TRANSACTION_OPTIONS);
+
+    // Fetch joined details outside the write transaction so DB locks release immediately.
+    const updatedNewPhone = await prisma.newPhone.findUniqueOrThrow({
+      where: { id: updatedPhoneId },
+      include: {
+        store: { select: { id: true, name: true } },
+        addedBy: { select: { id: true, name: true } },
+        spec: true,
+        variants: true,
+      },
     });
 
     if (variants?.length) {
@@ -763,7 +789,7 @@ export const exportNewPhones = async (req: Request, res: Response): Promise<void
         search?: string;
         storeId?: number;
       };
-    const requesterStoreId = req.user?.role === 'ADMIN' ? null : req.user?.storeId ?? null;
+    const requesterStoreId = req.user?.role === 'ADMIN' ? null : (req.user?.storeId ?? null);
 
     if (req.user?.role !== 'ADMIN' && !requesterStoreId) {
       res.status(403).json({ message: 'A store assignment is required to export new phones' });
@@ -790,14 +816,16 @@ export const exportNewPhones = async (req: Request, res: Response): Promise<void
     if (brand) where.brand = { contains: brand, mode: Prisma.QueryMode.insensitive };
     if (model) where.model = { contains: model, mode: Prisma.QueryMode.insensitive };
     if (baseColor) where.baseColor = { contains: baseColor, mode: Prisma.QueryMode.insensitive };
-    if (baseStorage) where.baseStorage = { contains: baseStorage, mode: Prisma.QueryMode.insensitive };
+    if (baseStorage)
+      where.baseStorage = { contains: baseStorage, mode: Prisma.QueryMode.insensitive };
     if (baseRam) where.baseRam = { contains: baseRam, mode: Prisma.QueryMode.insensitive };
     if (requesterStoreId) {
       where.storeId = Number(requesterStoreId);
     } else if (storeId) {
       where.storeId = Number(storeId);
     }
-    if (availability !== undefined && availability !== '') where.availability = availability === 'true';
+    if (availability !== undefined && availability !== '')
+      where.availability = availability === 'true';
 
     const newPhones = await prisma.newPhone.findMany({
       where,
@@ -983,7 +1011,7 @@ export const getPhoneByStoreId = async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    const [newPhones, total] = await prisma.$transaction([
+    const [newPhones, total] = await Promise.all([
       prisma.newPhone.findMany({
         where,
         skip,

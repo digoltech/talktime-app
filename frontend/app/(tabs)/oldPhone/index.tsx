@@ -3,12 +3,15 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { notifyError, notifyInfo } from '@/lib/toast';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import * as OP from '@/components/oldPhone/oldPhoneKit';
 import oldPhoneService from '@/services/oldPhone.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type FilterTab = 'bought' | 'ready' | 'waiting';
 
@@ -22,48 +25,44 @@ export default function OldPhonesIndex() {
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!accessToken) return;
+    try {
+      setLoading(true);
+      setErrorMessage(null);
+      const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
+      const res = await oldPhoneService.list<any>({ limit: 100, page: 1, storeId: store }, { accessToken });
+      const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
+      const list = await Promise.all(
+        rawList.map(async p => {
+          if (
+            String(p.purchaseStatus || '').toUpperCase() !== 'PENDING' ||
+            p.pricingMin !== undefined ||
+            p.pricingMax !== undefined
+          ) {
+            return p;
+          }
+          const detail = await oldPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
+          const full = detail?.data?.oldPhone ?? detail?.data?.data ?? detail?.data;
+          return full ? { ...p, ...full } : p;
+        }),
+      );
+      setItems(Array.isArray(list) ? list : []);
+    } catch (error) {
+      setErrorMessage(mapApiError(error, { action: 'Load old phones' }).message);
+      notifyError(error, { fallbackMessage: 'Failed to load old phones.' });
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken, role, storeId]);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      const load = async () => {
-        if (!accessToken) return;
-        try {
-          setLoading(true);
-          const store = role === 'ADMIN' ? undefined : (storeId ?? undefined);
-          const res = await oldPhoneService.list<any>({ limit: 100, page: 1, storeId: store }, { accessToken });
-          if (!active) return;
-          const rawList: any[] = res.data?.oldPhones ?? res.data?.data ?? [];
-          const list = await Promise.all(
-            rawList.map(async p => {
-              if (
-                String(p.purchaseStatus || '').toUpperCase() !== 'PENDING' ||
-                p.pricingMin !== undefined ||
-                p.pricingMax !== undefined
-              ) {
-                return p;
-              }
-              const detail = await oldPhoneService.getById<any>(p.id, { accessToken }).catch(() => null);
-              const full = detail?.data?.oldPhone ?? detail?.data?.data ?? detail?.data;
-              return full ? { ...p, ...full } : p;
-            }),
-          );
-          if (!active) return;
-          setItems(Array.isArray(list) ? list : []);
-        } catch (error) {
-          if (active) {
-            notifyError(error, { fallbackMessage: 'Failed to load old phones.' });
-            setItems([]);
-          }
-        } finally {
-          if (active) setLoading(false);
-        }
-      };
       void load();
-      return () => {
-        active = false;
-      };
-    }, [accessToken, role, storeId]),
+    }, [load]),
   );
 
   const searched = useMemo(() => {
@@ -200,15 +199,33 @@ export default function OldPhonesIndex() {
         </View>
 
         {/* List card */}
-        <View style={OP.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
-          {loading ? (
-            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
-          ) : filtered.length === 0 ? (
-            <Text className={`p-6 text-center text-[13px] ${OP.muted}`}>
-              No {tab === 'waiting' ? 'waiting' : tab === 'ready' ? 'price ready' : 'bought'} old phones.
-            </Text>
-          ) : (
-            filtered.map((p, idx) => {
+        {loading && !items.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !items.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load()}
+            title="Could not load old phones"
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyStateCard
+            actionLabel={search ? 'Clear search' : undefined}
+            description={
+              search
+                ? 'Try a different model or IMEI.'
+                : `No ${tab === 'waiting' ? 'waiting' : tab === 'ready' ? 'price ready' : 'bought'} old phones yet.`
+            }
+            icon="repeat"
+            onAction={search ? () => setSearch('') : undefined}
+            title={`No ${tab === 'waiting' ? 'waiting' : tab === 'ready' ? 'price ready' : 'bought'} phones`}
+          />
+        ) : (
+          <View style={OP.soft} className="overflow-hidden rounded-[26px] bg-white dark:bg-gray-900">
+            {filtered.map((p, idx) => {
               const st = OP.getOldPhoneStatus(p);
               const title = [p.model || p.brand, p.storage].filter(Boolean).join(' · ');
               const staffName = p.addedBy?.name?.split(' ')[0] || 'Staff';
@@ -243,9 +260,9 @@ export default function OldPhonesIndex() {
                   <Feather name="chevron-right" size={16} color="#C3C0D0" style={{ marginLeft: 6 }} />
                 </Pressable>
               );
-            })
-          )}
-        </View>
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

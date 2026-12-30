@@ -3,13 +3,14 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
 import { notifyError, notifyInfo } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 const asList = (raw: any, keys: string[]): any[] => {
   if (Array.isArray(raw)) return raw;
@@ -217,7 +218,7 @@ export default function UserProfileScreen() {
       </View>
 
       {loading ? (
-        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        <DetailSkeleton />
       ) : (
         <ScrollView
           contentContainerStyle={{ padding: 20, paddingBottom: 44, paddingTop: 4 }}

@@ -23,11 +23,14 @@ import {
 import type { Customer } from '@/types/customer.types';
 
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import * as OP from '@/components/oldPhone/oldPhoneKit';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import oldPhoneService from '@/services/oldPhone.service';
 import customersService from '@/services/crm/customers.service';
 import { uploadFilesToSupabaseStorage } from '@/lib/supabaseStorage';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type ViewMode = 'bought' | 'buy' | 'detail' | 'setPrice';
 
@@ -50,6 +53,7 @@ export default function OldPhoneProfile() {
 
   const [phone, setPhone] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [mode, setMode] = useState<ViewMode>('detail');
   const [submitting, setSubmitting] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -76,6 +80,7 @@ export default function OldPhoneProfile() {
     if (!accessToken || !phoneId) return;
     try {
       setLoading(true);
+      setErrorMessage(null);
       const res = await oldPhoneService.getById<any>(phoneId, { accessToken });
       const data = res.data?.oldPhone ?? res.data?.data ?? res.data;
       setPhone(data);
@@ -95,6 +100,7 @@ export default function OldPhoneProfile() {
         if (data.purchaseReceipt) setPanUrl(data.purchaseReceipt);
       }
     } catch (error) {
+      setErrorMessage(mapApiError(error, { action: 'Load old phone' }).message);
       notifyError(error, { fallbackMessage: 'Failed to load old phone details.' });
     } finally {
       setLoading(false);
@@ -276,14 +282,32 @@ export default function OldPhoneProfile() {
 
   if (loading && !phone) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-[#F3F2F8] dark:bg-gray-950">
-        <ActivityIndicator size="small" color="#5B4BFF" />
-        <Text className={`mt-3 text-[13px] ${OP.muted}`}>Loading old phone…</Text>
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <DetailSkeleton />
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
-  if (!phone) return null;
+  if (!phone) {
+    return (
+      <SafeAreaView className="flex-1 justify-center bg-[#F3F2F8] px-5 dark:bg-gray-950">
+        <EmptyStateCard
+          actionLabel={errorMessage ? 'Retry' : 'Go back'}
+          description={errorMessage || 'Old phone record could not be found.'}
+          icon={errorMessage ? 'alert-circle' : 'repeat'}
+          iconBgClassName={errorMessage ? 'bg-[#FDECEC] dark:bg-red-950/50' : undefined}
+          iconColor={errorMessage ? '#D93025' : undefined}
+          onAction={() => {
+            if (errorMessage) void load();
+            else router.back();
+          }}
+          title={errorMessage ? 'Could not load old phone' : 'Phone not found'}
+        />
+      </SafeAreaView>
+    );
+  }
 
   const isManager = role === 'ADMIN' || role === 'STORE_MANAGER';
   const statusInfo = OP.getOldPhoneStatus(phone);

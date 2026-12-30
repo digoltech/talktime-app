@@ -5,6 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { SearchBar, softShadow } from '@/components/search/SearchBar';
 import notificationsService from '@/services/crm/notifications.service';
 
@@ -27,6 +29,7 @@ export default function Search() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [results, setResults] = useState(empty);
+  const [searching, setSearching] = useState(false);
   const [status, setStatus] = useState('Type at least 2 letters');
 
   useEffect(() => {
@@ -35,10 +38,12 @@ export default function Search() {
     const timer = setTimeout(async () => {
       if (search.length < 2) {
         setResults(empty);
+        setSearching(false);
         setStatus('Type at least 2 letters');
         return;
       }
-      setStatus('Searching…');
+      setSearching(true);
+      setStatus('');
       const request = async (url: string, params?: Record<string, unknown>) =>
         (await notificationsService.get<any>(url, { params }, { accessToken })).data;
 
@@ -55,6 +60,7 @@ export default function Search() {
         if (stale) return;
         if (!storeId) {
           setResults(empty);
+          setSearching(false);
           setStatus('Your store could not be found, so search is off');
           return;
         }
@@ -94,6 +100,7 @@ export default function Search() {
         })),
       });
       const failed = [phones, old, customers, sales].some(r => r.status === 'rejected');
+      setSearching(false);
       setStatus(failed ? 'Some results did not load' : '');
     }, 350);
     return () => {
@@ -136,8 +143,33 @@ export default function Search() {
           ))}
         </ScrollView>
 
-        {!!status && <Text className="mt-4 text-center text-[#6B6780]">{status}</Text>}
-        {!status && total === 0 && <Text className="mt-4 text-center text-[#6B6780]">No results</Text>}
+        {searching && (
+          <View className="mt-3">
+            <ListSkeleton rows={4} showSearch={false} />
+          </View>
+        )}
+        {!searching && !!status && (
+          <View className="mt-4">
+            <EmptyStateCard
+              actionLabel={query.trim().length >= 2 ? 'Retry' : undefined}
+              description={status}
+              icon="search"
+              onAction={query.trim().length >= 2 ? () => setQuery(q => `${q} `.trim()) : undefined}
+              title={query.trim().length < 2 ? 'Start searching' : 'Partial search results'}
+            />
+          </View>
+        )}
+        {!searching && !status && total === 0 && (
+          <View className="mt-4">
+            <EmptyStateCard
+              actionLabel="Clear search"
+              description={`No phones, customers, or bills matched "${query.trim()}".`}
+              icon="search"
+              onAction={() => setQuery('')}
+              title="No matching results"
+            />
+          </View>
+        )}
 
         {groups.map(g =>
           results[g.name].length && (filter === 'All' || filter === g.name) ? (
