@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { connectToDatabase, prisma } from './configs/database';
 import { envConfig } from './configs/env';
 import { startCrons, stopCrons } from './cron';
+import { registerAllQueueHandlers } from './services/queueHandlers';
 
 const app = createApp();
 
@@ -14,6 +15,7 @@ const initializeApp = async () => {
     const PORT = envConfig.PORT || 8000;
 
     await connectToDatabase();
+    registerAllQueueHandlers();
 
     server = app.listen(PORT, () => {
       // eslint-disable-next-line no-console

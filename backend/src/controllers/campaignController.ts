@@ -2,6 +2,7 @@ import { CampaignStatus, type Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { enqueueBackgroundJob, runBackgroundQueueTick } from '../services/backgroundQueueService';
 import {
   createCampaignService,
   listCampaignsService,
@@ -418,11 +419,21 @@ export const sendCampaignViaWhatsApp = async (req: Request, res: Response): Prom
       });
     }
 
-    void processPendingMessages().catch((error) => {
-      console.error(
-        `Failed to process simulated WhatsApp messages for campaign ${campaignId}:`,
-        error
-      );
+    await enqueueBackgroundJob({
+      jobType: 'DISPATCH_WHATSAPP',
+      payload: { campaignId, queuedCount },
+      queue: 'MESSAGES',
+    }).catch(() => undefined);
+
+    setImmediate(() => {
+      void runBackgroundQueueTick({ maxJobs: 3, queue: 'MESSAGES' }).catch(() => {
+        void processPendingMessages().catch((error) => {
+          console.error(
+            `Failed to process simulated WhatsApp messages for campaign ${campaignId}:`,
+            error
+          );
+        });
+      });
     });
 
     successResponse(

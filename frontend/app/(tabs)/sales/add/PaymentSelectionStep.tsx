@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { AppSwitch } from '@/components/ui/AppSwitch';
 import { useSaleForm } from '@/context/SaleFormContext';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { createIdempotencyKey } from '@/utils/idempotency';
 import { PaymentMethod, InventoryType } from '@/types/sale.types';
 import { DiscountSelector } from '@/components/sale/DiscountSelector';
 
@@ -27,6 +28,24 @@ export default function PaymentSelectionStep() {
   const [customer, setCustomer] = useState<any>(null);
   const [whatsapp, setWhatsapp] = useState(true);
   const [discountFor, setDiscountFor] = useState('');
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+
+  const billingFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        customerId: formData.customerId,
+        items: lineItems.map(li => ({
+          discountId: li.discount?.linkedDiscountId ?? li.discount?.id,
+          id: li.id,
+          phoneVariantId: li.phoneVariantId,
+          quantity: li.quantity,
+          unitSalePrice: li.unitSalePrice,
+        })),
+        paymentMethod: formData.paymentMethod,
+      }),
+    [formData.customerId, formData.paymentMethod, lineItems],
+  );
 
   useEffect(() => {
     const config = { headers: { Authorization: `Bearer ${accessToken}` } };
@@ -87,9 +106,23 @@ export default function PaymentSelectionStep() {
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current || loading) return;
     if (!validate()) return;
+    submittingRef.current = true;
     try {
       setLoading(true);
+
+      if (!idempotencyKeyRef.current || idempotencyKeyRef.current.fingerprint !== billingFingerprint) {
+        idempotencyKeyRef.current = {
+          fingerprint: billingFingerprint,
+          key: createIdempotencyKey('sale'),
+        };
+      }
+      const idempotencyKey = idempotencyKeyRef.current.key;
+      const requestHeaders = {
+        Authorization: `Bearer ${accessToken}`,
+        'Idempotency-Key': idempotencyKey,
+      };
 
       const basePayload = {
         cardDetails: formData.paymentMethod === PaymentMethod.CARD ? formData.cardDetails : undefined,
@@ -122,7 +155,7 @@ export default function PaymentSelectionStep() {
         };
 
         res = await api.post('/sales/old-phone/bulk', payload, {
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: requestHeaders,
         });
       } else if (cartType === InventoryType.NEW_PHONE) {
         const payload = {
@@ -140,12 +173,13 @@ export default function PaymentSelectionStep() {
         };
 
         res = await api.post('/sales/new-phone/bulk', payload, {
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: requestHeaders,
         });
       } else {
         throw new Error('Unsupported inventory type');
       }
 
+      idempotencyKeyRef.current = null;
       notifySuccess('Success', 'Sale created successfully');
       if (whatsapp && customer?.phoneNumber) {
         const text = `Thank you! Your bill of ₹${saleSubtotal.toLocaleString('en-IN')} is paid by ${formData.paymentMethod}.`;
@@ -173,6 +207,7 @@ export default function PaymentSelectionStep() {
       const msg = error?.response?.data?.message || error?.message || 'Failed to create sale. Please try again.';
       notifyError(msg, { title: 'Error' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

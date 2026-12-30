@@ -3,6 +3,8 @@ import { beforeEach, jest } from '@jest/globals';
 import { mockReset } from 'jest-mock-extended';
 
 import { prisma } from '../src/configs/__mocks__/database';
+import { clearRecordedTraces } from '../src/observability/tracer';
+import { resetAllCircuitBreakers } from '../src/utils/circuitBreaker';
 
 // Export the mock so it can be used in tests
 export const prismaMock = prisma;
@@ -10,6 +12,8 @@ export const prismaMock = prisma;
 // Reset mocks before each test
 beforeEach(() => {
   mockReset(prismaMock);
+  resetAllCircuitBreakers();
+  clearRecordedTraces();
 });
 
 // Global test timeout

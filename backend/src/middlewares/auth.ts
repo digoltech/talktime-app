@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { withSpan } from '../observability/tracer';
 import { verifyAccessToken } from '../utils/tokenUtils';
 
 declare module 'express' {
@@ -31,11 +32,12 @@ export const authenticate = async (
   }
 
   try {
-    const decoded = verifyAccessToken(token);
-
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId, isActive: true },
-      select: { id: true, role: true, storeId: true },
+    const user = await withSpan('middleware.authenticate', {}, async () => {
+      const decoded = verifyAccessToken(token);
+      return prisma.user.findUnique({
+        where: { id: decoded.userId, isActive: true },
+        select: { id: true, role: true, storeId: true },
+      });
     });
     if (!user) {
       res.status(401).json({

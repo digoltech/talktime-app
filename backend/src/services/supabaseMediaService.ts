@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
 import { envConfig } from '../configs/env';
+import { getCircuitBreaker } from '../utils/circuitBreaker';
+
+const supabaseBreaker = getCircuitBreaker('supabase-storage', {
+  callTimeoutMs: 12_000,
+  failureThreshold: 4,
+  resetTimeoutMs: 30_000,
+});
 
 interface BucketRule {
   folderPrefixes: string[];
@@ -9,7 +16,10 @@ interface BucketRule {
 
 const MEDIA_BUCKET_RULES = {
   'campaign-media': { folderPrefixes: ['crm/campaigns'], publicRead: true },
-  'customer-identity-documents': { folderPrefixes: ['customers/aadhar', 'customers/pan'], publicRead: false },
+  'customer-identity-documents': {
+    folderPrefixes: ['customers/aadhar', 'customers/pan'],
+    publicRead: false,
+  },
   'exports-files': { folderPrefixes: ['exports'], publicRead: false },
   'old-phone-documents': { folderPrefixes: ['old-phones/documents'], publicRead: false },
   'old-phone-media': { folderPrefixes: ['old-phones/photos'], publicRead: true },
@@ -61,11 +71,11 @@ const normalizeExtension = (value?: string) => {
 const normalizePath = (value: string) =>
   value
     .split('/')
-    .map(segment => sanitizeSegment(segment))
+    .map((segment) => sanitizeSegment(segment))
     .join('/');
 
 const isFolderAllowed = (folder: string, allowedPrefixes: string[]) =>
-  allowedPrefixes.some(prefix => folder === prefix || folder.startsWith(`${prefix}/`));
+  allowedPrefixes.some((prefix) => folder === prefix || folder.startsWith(`${prefix}/`));
 
 const getBucketRule = (bucket: AllowedBucket): BucketRule => {
   switch (bucket) {
@@ -155,7 +165,9 @@ export const createSignedUploadUrl = async ({
   const safePrefix = sanitizeSegment(fileNamePrefix);
   const objectPath = `${safeFolder}/${safePrefix}-${Date.now()}-${randomId()}.${extension}`;
 
-  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(objectPath);
+  const { data, error } = await supabaseBreaker.execute(() =>
+    supabase.storage.from(bucket).createSignedUploadUrl(objectPath)
+  );
   if (error || !data?.signedUrl) {
     throw new Error(error?.message || 'Failed to create signed upload URL');
   }
@@ -173,7 +185,11 @@ export const createSignedUploadUrl = async ({
   };
 };
 
-export const createSignedReadUrl = async ({ bucket, expiresInSeconds, objectPath }: CreateReadInput) => {
+export const createSignedReadUrl = async ({
+  bucket,
+  expiresInSeconds,
+  objectPath,
+}: CreateReadInput) => {
   const safePath = normalizePath(objectPath);
   const rule = getBucketRule(bucket);
 
@@ -181,7 +197,9 @@ export const createSignedReadUrl = async ({ bucket, expiresInSeconds, objectPath
     throw new Error('Object path is not allowed for the selected bucket');
   }
 
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(safePath, expiresInSeconds);
+  const { data, error } = await supabaseBreaker.execute(() =>
+    supabase.storage.from(bucket).createSignedUrl(safePath, expiresInSeconds)
+  );
   if (error || !data?.signedUrl) {
     throw new Error(error?.message || 'Failed to create signed read URL');
   }
@@ -211,10 +229,12 @@ export const uploadObjectToBucket = async ({
     throw new Error('Object path is not allowed for the selected bucket');
   }
 
-  const { error } = await supabase.storage.from(bucket).upload(safePath, data, {
-    contentType,
-    upsert: true,
-  });
+  const { error } = await supabaseBreaker.execute(() =>
+    supabase.storage.from(bucket).upload(safePath, data, {
+      contentType,
+      upsert: true,
+    })
+  );
   if (error) {
     throw new Error(error.message || 'Failed to upload object');
   }
@@ -233,14 +253,19 @@ export const deleteObjectFromBucket = async ({
   if (!isFolderAllowed(safePath, rule.folderPrefixes)) {
     throw new Error('Object path is not allowed for the selected bucket');
   }
-  const { error } = await supabase.storage.from(bucket).remove([safePath]);
+  const { error } = await supabaseBreaker.execute(() =>
+    supabase.storage.from(bucket).remove([safePath])
+  );
   if (error) {
     throw new Error(error.message || 'Failed to delete object');
   }
   return { bucket, objectPath: safePath };
 };
 
-export const normalizeMediaReferenceForStorage = (value: string | null | undefined, bucket: AllowedBucket) => {
+export const normalizeMediaReferenceForStorage = (
+  value: string | null | undefined,
+  bucket: AllowedBucket
+) => {
   if (!value || !value.trim()) {
     return value ?? undefined;
   }
@@ -255,14 +280,16 @@ export const normalizeMediaReferenceForStorage = (value: string | null | undefin
 
 export const normalizeMediaReferenceArrayForStorage = (
   values: string[] | null | undefined,
-  bucket: AllowedBucket,
+  bucket: AllowedBucket
 ) =>
-  (values || []).map(value => normalizeMediaReferenceForStorage(value, bucket)).filter(Boolean) as string[];
+  (values || [])
+    .map((value) => normalizeMediaReferenceForStorage(value, bucket))
+    .filter(Boolean) as string[];
 
 export const resolveMediaReference = async (
   value: string | null | undefined,
   bucket: AllowedBucket,
-  expiresInSeconds = 300,
+  expiresInSeconds = 300
 ) => {
   if (!value || !value.trim()) {
     return null;
@@ -290,10 +317,10 @@ export const resolveMediaReference = async (
 export const resolveMediaReferenceArray = async (
   values: string[] | null | undefined,
   bucket: AllowedBucket,
-  expiresInSeconds = 300,
+  expiresInSeconds = 300
 ) => {
   const resolved = await Promise.all(
-    (values || []).map(value => resolveMediaReference(value, bucket, expiresInSeconds)),
+    (values || []).map((value) => resolveMediaReference(value, bucket, expiresInSeconds))
   );
   return resolved.filter(Boolean) as string[];
 };

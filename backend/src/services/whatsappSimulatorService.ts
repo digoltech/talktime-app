@@ -137,6 +137,14 @@ export const simulateMessageLifecycle = async (logId: number): Promise<void> => 
 
     const messageId = message.messageId || buildMessageId(message.id);
     const sentAt = new Date();
+    // Atomic claim prevents duplicate simulated sends across multiple stateless server instances.
+    const claimed = await prisma.whatsAppMessageLog.updateMany({
+      where: { id: logId, status: 'PENDING' },
+      data: { status: 'SENT' },
+    });
+    if (claimed.count === 0) {
+      return;
+    }
     await markMessageSent(logId, messageId, sentAt);
 
     const outcome = determineSimulatedOutcome(queuedMessage);
