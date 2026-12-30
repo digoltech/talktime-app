@@ -22,6 +22,7 @@ import {
 } from '../controllers/oldPhoneController';
 import { permanentDeleteOldPhone } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
+import { idempotencyMiddleware } from '../middlewares/idempotency';
 import { analyticsScopedRateLimiter } from '../middlewares/rateLimiter';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
@@ -115,6 +116,7 @@ router.patch(
 router.patch(
   '/finalize/:id',
   authorize(['ADMIN', 'STORE_MANAGER', 'EMPLOYEE']),
+  idempotencyMiddleware(),
   validateRequest({
     params: finalizePurchaseParamsSchema,
     body: finalizePurchaseBodySchema,

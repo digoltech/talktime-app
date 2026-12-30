@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 
+import { withSpan } from '../observability/tracer';
 import { invalidateDashboardCache } from '../services/dashboardCacheService';
 
 import { envConfig } from './env';
@@ -41,7 +42,12 @@ const toDateOnly = (date: Date) =>
 
 prisma.$use(async (params, next) => {
   const startedAt = Date.now();
-  const result = await next(params);
+  const spanName = `db.${params.model || 'raw'}.${params.action}`;
+  const result = await withSpan(
+    spanName,
+    { 'db.action': params.action, 'db.model': params.model ?? 'raw' },
+    () => next(params)
+  );
   const duration = Date.now() - startedAt;
   if (duration >= SLOW_DASHBOARD_QUERY_MS && params.model && DASHBOARD_MODELS.has(params.model)) {
     console.warn(`[db.slow-query] ${params.model}.${params.action} ${duration}ms`);

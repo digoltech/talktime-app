@@ -4,7 +4,7 @@ import { Prisma, TaskStatus } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
-import { getDashboardCache, setDashboardCache } from '../services/dashboardCacheService';
+import { getSharedDashboardCache, setDashboardCache } from '../services/dashboardCacheService';
 import {
   incrementDashboardCacheHit,
   incrementDashboardCacheMiss,
@@ -246,7 +246,7 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
       scopedStoreId,
     });
     const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
-    const cached = getDashboardCache(cacheKey);
+    const cached = await getSharedDashboardCache(cacheKey);
     if (cached) {
       incrementDashboardCacheHit();
       res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');

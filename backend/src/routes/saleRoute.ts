@@ -18,6 +18,7 @@ import {
   exportSales,
 } from '../controllers/saleController';
 import { authenticate, authorize } from '../middlewares/auth';
+import { idempotencyMiddleware } from '../middlewares/idempotency';
 import { analyticsScopedRateLimiter } from '../middlewares/rateLimiter';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
@@ -54,6 +55,7 @@ router.post(
 router.post(
   '/old-phone',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: createOldPhoneSaleBodySchema }),
   createOldPhoneSale
 );
@@ -61,6 +63,7 @@ router.post(
 router.post(
   '/old-phone/bulk',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: bulkAddOldPhoneSalesBodySchema }),
   bulkAddOldPhoneSales
 );
@@ -76,6 +79,7 @@ router.get(
 router.post(
   '/new-phone',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: createNewPhoneSaleBodySchema }),
   createNewPhoneSale
 );
@@ -83,6 +87,7 @@ router.post(
 router.post(
   '/new-phone/bulk',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: bulkAddNewPhoneSalesBodySchema }),
   bulkAddNewPhoneSales
 );
@@ -93,12 +98,14 @@ router.get('/new-phone', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getN
 router.post(
   '/other-inventory',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   createOtherInventorySale
 );
 
 router.post(
   '/other-inventory/bulk',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   bulkAddOtherInventorySales
 );
 
@@ -142,12 +149,14 @@ router.get(
 router.post(
   '/add',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: createOldPhoneSaleBodySchema }),
   createOldPhoneSale
 );
 router.post(
   '/bulk-add',
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
+  idempotencyMiddleware(),
   validateRequest({ body: bulkAddOldPhoneSalesBodySchema }),
   bulkAddOldPhoneSales
 );

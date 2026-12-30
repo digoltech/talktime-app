@@ -5,6 +5,7 @@ import { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
 import { envConfig } from '../configs/env';
+import { CircuitBreakerOpenError, getCircuitBreaker } from '../utils/circuitBreaker';
 
 const { BILLING_API_URL } = envConfig;
 
@@ -12,13 +13,24 @@ if (!BILLING_API_URL) {
   throw new Error('BILLING_API_URL is not configured in envConfig');
 }
 
-// Retry logic
+const billingSyncBreaker = getCircuitBreaker('billing-sync-api', {
+  callTimeoutMs: 10_000,
+  failureThreshold: 3,
+  resetTimeoutMs: 30_000,
+});
+
+// Retry logic protected by circuit breaker and HTTP timeout so failing upstream sync cannot stall the API.
 const retryRequest = async (url: string, params: any, maxRetries = 3, delayMs = 1500) => {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await axios.get(url, { params });
+      const response = await billingSyncBreaker.execute(async () =>
+        axios.get(url, { params, timeout: 10_000 })
+      );
       return response.data;
     } catch (error) {
+      if (error instanceof CircuitBreakerOpenError) {
+        throw error;
+      }
       if (attempt === maxRetries || !(error instanceof Error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, delayMs * attempt));
     }

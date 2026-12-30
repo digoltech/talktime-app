@@ -1,0 +1,97 @@
+name: Deploy With Auto-Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_webhook_url:
+        description: Optional webhook URL to trigger target release deployment
+        required: false
+      health_base_url:
+        description: Deployed API base URL for readiness/p95 gate (e.g. https://api.example.com)
+        required: true
+      rollback_webhook_url:
+        description: Optional webhook URL to trigger instant rollback to previous stable release
+        required: false
+      max_p95_ms:
+        description: Maximum allowed p95 latency in milliseconds before auto-rollback triggers
+        required: false
+        default: '1500'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+
+      - name: Install backend dependencies
+        run: bun install --cwd backend --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: bun run --cwd backend prisma:generate
+
+      - name: Record previous stable commit for rollback
+        id: prev
+        run: |
+          PREV_SHA=$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)
+          echo "previous_sha=$PREV_SHA" >> "$GITHUB_OUTPUT"
+          echo "current_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger deployment webhook (if configured)
+        if: ${{ inputs.deploy_webhook_url != '' }}
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ inputs.deploy_webhook_url }}
+        run: |
+          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"commit\":\"${{ github.sha }}\"}"
+
+      - name: Verify live release readiness and p95 latency
+        id: health_gate
+        continue-on-error: true
+        env:
+          RELEASE_HEALTH_URL: ${{ inputs.health_base_url }}
+          RELEASE_MAX_P95_MS: ${{ inputs.max_p95_ms }}
+        run: bun run --cwd backend verify:release
+
+      - name: Trigger automatic rollback on failed health gate
+        if: steps.health_gate.outcome == 'failure'
+        env:
+          ROLLBACK_WEBHOOK_URL: ${{ inputs.rollback_webhook_url }}
+          PREVIOUS_SHA: ${{ steps.prev.outputs.previous_sha }}
+        run: |
+          echo "::warning::Release health gate failed; initiating automatic rollback to $PREVIOUS_SHA"
+          if [ -n "$ROLLBACK_WEBHOOK_URL" ]; then
+            curl -fsS -X POST "$ROLLBACK_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"rollbackToCommit\":\"$PREVIOUS_SHA\",\"failedCommit\":\"${{ github.sha }}\"}"
+          else
+            echo "::notice::Set rollback_webhook_url (e.g. Render/Railway/Fly deploy hook) to trigger remote rollback automatically; target rollback SHA is $PREVIOUS_SHA"
+          fi
+
+      - name: Re-verify service health after rollback
+        if: steps.health_gate.outcome == 'failure' && inputs.rollback_webhook_url != ''
+        env:
+          RELEASE_HEALTH_URL: ${{ inputs.health_base_url }}
+          RELEASE_MAX_P95_MS: ${{ inputs.max_p95_ms }}
+        run: |
+          sleep 10
+          bun run --cwd backend verify:release
+
+      - name: Fail workflow when rollback was required
+        if: steps.health_gate.outcome == 'failure'
+        run: |
+          echo "Release ${{ github.sha }} failed health verification and triggered rollback to ${{ steps.prev.outputs.previous_sha }}."
+          exit 1

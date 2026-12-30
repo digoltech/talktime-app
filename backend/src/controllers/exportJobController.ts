@@ -1,6 +1,7 @@
 import { ExportFormat, ExportJobStatus } from '@prisma/client';
 import type { Request, Response } from 'express';
 
+import { enqueueBackgroundJob, runBackgroundQueueTick } from '../services/backgroundQueueService';
 import {
   createExportJob,
   deleteExportJobForUser,
@@ -56,6 +57,16 @@ export const createExportJobHandler = async (req: Request, res: Response): Promi
       filtersJson: filters,
     });
 
+    await enqueueBackgroundJob({
+      jobType: 'PROCESS_EXPORT',
+      payload: { jobId: job.id, userId },
+      queue: 'EXPORTS',
+    }).catch(() => undefined);
+
+    setImmediate(() => {
+      void runBackgroundQueueTick({ maxJobs: 3, queue: 'EXPORTS' }).catch(() => undefined);
+    });
+
     successResponse(
       res,
       {
@@ -63,7 +74,7 @@ export const createExportJobHandler = async (req: Request, res: Response): Promi
         status: job.status,
       },
       'Export job queued',
-      201,
+      201
     );
   } catch (error) {
     errorResponse(res, 'Failed to create export job', 500, 'INTERNAL_ERROR', error as Error);
@@ -137,6 +148,16 @@ export const retryExportJobHandler = async (req: Request, res: Response): Promis
       return;
     }
 
+    await enqueueBackgroundJob({
+      jobType: 'PROCESS_EXPORT',
+      payload: { jobId: retried.id, userId },
+      queue: 'EXPORTS',
+    }).catch(() => undefined);
+
+    setImmediate(() => {
+      void runBackgroundQueueTick({ maxJobs: 3, queue: 'EXPORTS' }).catch(() => undefined);
+    });
+
     successResponse(
       res,
       {
@@ -144,7 +165,7 @@ export const retryExportJobHandler = async (req: Request, res: Response): Promis
         status: retried.status,
       },
       'Export retry queued',
-      201,
+      201
     );
   } catch (error) {
     const message = (error as Error).message || 'Failed to retry export job';

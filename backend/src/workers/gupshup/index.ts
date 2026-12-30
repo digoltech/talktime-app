@@ -1,17 +1,22 @@
 /**
  * GupShup Worker Entry Point
- * Polls for pending messages and dispatches them via GupShup API
+ * Polls for pending messages and durable background message jobs
  */
+
+import { runBackgroundQueueTick } from '../../services/backgroundQueueService';
+import { registerAllQueueHandlers } from '../../services/queueHandlers';
 
 import { dispatchGupShupMessages } from './gupshupDispatcher';
 
 const POLL_INTERVAL_MS = 5000; // Poll every 5 seconds
 
 async function runGupShupWorker() {
+  registerAllQueueHandlers();
   console.info('📱 GupShup worker started');
 
   while (true) {
     try {
+      await runBackgroundQueueTick({ maxJobs: 10, queue: 'MESSAGES' });
       const result = await dispatchGupShupMessages();
 
       if (result.total > 0) {

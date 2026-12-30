@@ -1,6 +1,13 @@
 import nodemailer from 'nodemailer';
 
 import { envConfig } from '../configs/env';
+import { CircuitBreakerOpenError, getCircuitBreaker } from '../utils/circuitBreaker';
+
+const smtpBreaker = getCircuitBreaker('smtp-email', {
+  callTimeoutMs: 15_000,
+  failureThreshold: 3,
+  resetTimeoutMs: 45_000,
+});
 
 const sendEmail = async (email: string, subject: string, htmlContent: string): Promise<void> => {
   const { EMAIL_HOST, EMAIL_PORT, EMAIL_USERNAME, EMAIL_PASSWORD } = envConfig;
@@ -33,8 +40,11 @@ const sendEmail = async (email: string, subject: string, htmlContent: string): P
       html: htmlContent,
     };
 
-    await transporter.sendMail(mailOptions);
+    await smtpBreaker.execute(() => transporter.sendMail(mailOptions));
   } catch (error) {
+    if (error instanceof CircuitBreakerOpenError) {
+      throw error;
+    }
     const raw = error instanceof Error ? error.message : 'Unknown error';
     if (/ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET/i.test(raw)) {
       throw new Error(`Email service is not connected: unable to reach SMTP server (${raw})`);

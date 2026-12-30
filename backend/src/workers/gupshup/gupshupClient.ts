@@ -3,7 +3,15 @@
  * Handles communication with GupShup API
  */
 
+import { getCircuitBreaker } from '../../utils/circuitBreaker';
+
 import { GupShupConfig, GupShupSendResult } from './gupshupTypes';
+
+const gupshupBreaker = getCircuitBreaker('gupshup-whatsapp', {
+  callTimeoutMs: 10_000,
+  failureThreshold: 3,
+  resetTimeoutMs: 30_000,
+});
 
 export class GupShupClient {
   private readonly baseUrl: string;
@@ -75,15 +83,17 @@ export class GupShupClient {
     }
 
     try {
-      const response = await fetch(`${this.baseUrl}/template/msg`, {
-        method: 'POST',
-        headers: {
-          'Cache-Control': 'no-cache',
-          'Content-Type': 'application/x-www-form-urlencoded',
-          apikey: this.config.apiKey,
-        },
-        body: formData,
-      });
+      const response = await gupshupBreaker.execute(() =>
+        fetch(`${this.baseUrl}/template/msg`, {
+          method: 'POST',
+          headers: {
+            'Cache-Control': 'no-cache',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            apikey: this.config.apiKey,
+          },
+          body: formData,
+        })
+      );
 
       if (response.ok) {
         const data = await response.json();

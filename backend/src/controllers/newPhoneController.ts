@@ -3,6 +3,7 @@ import { Prisma, InventoryType, TaskPriority } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { prisma } from '../configs/database';
+import { withSpan } from '../observability/tracer';
 import { createAdminTask } from '../services/adminTaskService';
 import { logActivity } from '../services/auditService';
 import {
@@ -730,56 +731,61 @@ export const getAllNewPhone = async (req: Request, res: Response): Promise<void>
       where.availability = availability === 'true';
     }
 
-    const [newPhones, total] = await Promise.all([
-      prisma.newPhone.findMany({
-        where,
-        skip,
-        take: limitNumber,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          brand: true,
-          model: true,
-          baseRam: true,
-          baseStorage: true,
-          baseColor: true,
-          basePrice: true,
-          basePhoto: true,
-          totalStock: true,
-          availability: true,
-          phoneLink: true,
-          createdAt: true,
-          updatedAt: true,
-          store: { select: { id: true, name: true } },
-          addedBy: { select: { id: true, name: true } },
-          discount: {
+    const [newPhones, total] = await withSpan(
+      'controller.newPhone.listQuery',
+      { limit: limitNumber, page: pageNumber },
+      () =>
+        Promise.all([
+          prisma.newPhone.findMany({
+            where,
+            skip,
+            take: limitNumber,
+            orderBy: { createdAt: 'desc' },
             select: {
               id: true,
-              discountType: true,
-              discountCardType: true,
-              discountDuration: true,
-              companyDiscount: true,
-              shopDiscount: true,
+              brand: true,
+              model: true,
+              baseRam: true,
+              baseStorage: true,
+              baseColor: true,
+              basePrice: true,
+              basePhoto: true,
+              totalStock: true,
+              availability: true,
+              phoneLink: true,
+              createdAt: true,
+              updatedAt: true,
+              store: { select: { id: true, name: true } },
+              addedBy: { select: { id: true, name: true } },
+              discount: {
+                select: {
+                  id: true,
+                  discountType: true,
+                  discountCardType: true,
+                  discountDuration: true,
+                  companyDiscount: true,
+                  shopDiscount: true,
+                },
+              },
+              variants: {
+                select: {
+                  id: true,
+                  ram: true,
+                  storage: true,
+                  color: true,
+                  price: true,
+                  stock: true,
+                  stockThreshold: true,
+                  isBase: true,
+                  isActive: true,
+                  discountId: true,
+                },
+              },
             },
-          },
-          variants: {
-            select: {
-              id: true,
-              ram: true,
-              storage: true,
-              color: true,
-              price: true,
-              stock: true,
-              stockThreshold: true,
-              isBase: true,
-              isActive: true,
-              discountId: true,
-            },
-          },
-        },
-      }),
-      prisma.newPhone.count({ where }),
-    ]);
+          }),
+          prisma.newPhone.count({ where }),
+        ])
+    );
 
     res.status(200).json({
       message: 'New phones retrieved successfully',

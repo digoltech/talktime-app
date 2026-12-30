@@ -1,6 +1,13 @@
 import { Expo } from 'expo-server-sdk';
 
+import { getCircuitBreaker } from '../../utils/circuitBreaker';
+
 const expo = new Expo();
+const expoPushBreaker = getCircuitBreaker('expo-push', {
+  callTimeoutMs: 10_000,
+  failureThreshold: 4,
+  resetTimeoutMs: 30_000,
+});
 
 interface ExpoPushInput {
   to: string;
@@ -25,7 +32,7 @@ export async function sendExpoPush(input: ExpoPushInput) {
     },
   ];
 
-  const tickets = await expo.sendPushNotificationsAsync(messages);
+  const tickets = await expoPushBreaker.execute(() => expo.sendPushNotificationsAsync(messages));
 
   const ticket = tickets[0];
   if (ticket.status === 'error') {

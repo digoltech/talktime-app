@@ -180,7 +180,7 @@ const resolveFilePrefix = (
   );
 };
 
-const processJob = async (jobId: number) => {
+export const processExportJobById = async (jobId: number) => {
   const job = await prisma.exportJob.findUnique({ where: { id: jobId } });
   if (!job || job.status !== ExportJobStatus.QUEUED) return;
 
@@ -261,7 +261,7 @@ export const processQueuedExportJobs = async (batchSize = 10) => {
   });
 
   for (const item of queued) {
-    await processJob(item.id);
+    await processExportJobById(item.id);
   }
 };
 
