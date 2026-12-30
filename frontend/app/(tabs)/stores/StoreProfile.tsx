@@ -1,146 +1,307 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-
-import type { StoreForm } from '@/types/store.types';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
-import api from '@/services/stores.service';
+import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import salesService from '@/services/sales.service';
+import usersService from '@/services/users.service';
+import storesService from '@/services/stores.service';
 
-const StoreProfile = () => {
-  const { accessToken, role, storeId } = useAuth();
-  const { id } = useLocalSearchParams();
-  const effectiveStoreId = role === 'STORE_MANAGER' && storeId ? storeId : (id as string);
-  const router = useRouter();
-
-  const [loading, setLoading] = useState(true);
-  const [storeData, setStoreData] = useState<StoreForm>({
-    address: '',
-    city: '',
-    googleMapsLink: '',
-    isActive: true,
-    name: '',
-    pinCode: '',
-    state: '',
-    whatsappLink: '',
-  });
-
-  useEffect(() => {
-    const fetchStore = async () => {
-      try {
-        setLoading(true);
-        const response = await api.get(`/stores/${effectiveStoreId}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        const store = response.data.data;
-        setStoreData({
-          address: store.address || '',
-          city: store.city || '',
-          googleMapsLink: store.googleMapsLink || '',
-          isActive: store.isActive,
-          name: store.name || '',
-          pinCode: store.pinCode || '',
-          state: store.state || '',
-          whatsappLink: store.whatsappLink || '',
-        });
-      } catch (err) {
-        notifyError(err, { fallbackMessage: 'Failed to fetch store', title: 'Error' });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStore();
-  }, [effectiveStoreId, accessToken]);
-
-  if (loading) return <DetailSkeleton />;
-
-  return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 }} className="px-5" showsVerticalScrollIndicator={false}>
-        <View className=" bg-gray-50 dark:bg-gray-950 flex-row items-center justify-between px-4 mt-4 mb-2">
-          <Text className="text-lg font-semibold text-gray-900 dark:text-white">Store ID: {effectiveStoreId}</Text>
-          <View
-            className={`flex-row items-center px-3 py-1 rounded-full ${
-              storeData.isActive ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30'
-            }`}
-          >
-            <View className={`w-2 h-2 rounded-full mr-2 ${storeData.isActive ? 'bg-green-500' : 'bg-red-500'}`} />
-            <Text
-              className={`text-sm font-medium ${
-                storeData.isActive ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'
-              }`}
-            >
-              {storeData.isActive ? 'Active' : 'Inactive'}
-            </Text>
-          </View>
-        </View>
-
-        <Button
-          title="View Store Users"
-          variant="secondary"
-          onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${effectiveStoreId}`)}
-          size="small"
-          icon="users"
-          iconSize={20}
-          style={{ marginBottom: 20, marginHorizontal: 8, marginTop: 20 }}
-        />
-
-        <View className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800 p-6 mx-2 mb-6">
-          <Text className="text-xl font-bold text-gray-900 dark:text-white mb-4">Store Information</Text>
-          <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Store Name</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{storeData.name}</Text>
-          </View>
-          <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Street Address</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">
-              {storeData.address || 'Not provided'}
-            </Text>
-          </View>
-          <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">City</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{storeData.city || 'Not provided'}</Text>
-          </View>
-          <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">State</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">{storeData.state || 'Not provided'}</Text>
-          </View>
-          <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-200">Pin Code</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 mt-1">
-              {storeData.pinCode || 'Not provided'}
-            </Text>
-          </View>
-          <View className="mb-4">
-            <Text className="text-base font-bold text-gray-600 dark:text-gray-400">Store Links</Text>
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Whatsapp Links</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 my-2">
-              {storeData.whatsappLink || 'Not provided'}
-            </Text>
-            <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">Google Map Location Links</Text>
-            <Text className="text-base text-gray-900 dark:text-gray-200 my-2">
-              {storeData.googleMapsLink || 'Not provided'}
-            </Text>
-          </View>
-        </View>
-
-        <Button
-          title="Edit Store"
-          onPress={() => router.push(`/(tabs)/stores/EditStoreProfile?id=${effectiveStoreId}`)}
-          icon="pencil"
-          iconSize={20}
-          style={{ marginBottom: 24, marginHorizontal: 8 }}
-          size="small"
-          variant="primary"
-        />
-      </ScrollView>
-    </SafeAreaView>
-  );
+const asList = (raw: any, keys: string[]): any[] => {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return [];
+  for (const k of keys) {
+    if (Array.isArray(raw[k])) return raw[k];
+  }
+  if (raw.data && typeof raw.data === 'object') {
+    if (Array.isArray(raw.data)) return raw.data;
+    for (const k of [...keys, 'items']) {
+      if (Array.isArray(raw.data[k])) return raw.data[k];
+    }
+  }
+  return [];
 };
 
-export default StoreProfile;
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const formatMonthYear = (iso?: string) => {
+  if (!iso) return 'Not set';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Not set';
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+};
+
+export default function StoreProfileScreen() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { accessToken, role, storeId: authStoreId } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
+  const effectiveStoreId = role === 'STORE_MANAGER' && authStoreId ? String(authStoreId) : id;
+  const canEdit = role === 'ADMIN' || (role === 'STORE_MANAGER' && String(authStoreId) === String(effectiveStoreId));
+  const reportsRoute = role === 'ADMIN' ? '/(tabs)/admin-home/Analytics' : '/(tabs)/manager-home/Analytics';
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [store, setStore] = useState<any>(null);
+  const [todaySales, setTodaySales] = useState(0);
+  const [totalStock, setTotalStock] = useState(0);
+  const [lowStockCount, setLowStockCount] = useState(0);
+  const [staffCount, setStaffCount] = useState(0);
+  const [waConfigured, setWaConfigured] = useState(false);
+  const [waPhoneId, setWaPhoneId] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!accessToken || !effectiveStoreId) {
+        setLoading(false);
+        return;
+      }
+      try {
+        if (!quiet) setLoading(true);
+        const today = todayIso();
+        const [stRes, waRes, saRes, npRes, usRes] = await Promise.allSettled([
+          storesService.getById<any>(effectiveStoreId, undefined, { accessToken }),
+          storesService.getWhatsAppConfig<any>(effectiveStoreId, { accessToken }),
+          salesService.get<any>(
+            '/sales',
+            { params: { endDate: today, limit: 100, page: 1, startDate: today } },
+            { accessToken },
+          ),
+          salesService.get<any>(
+            '/newPhones',
+            { params: { limit: 100, page: 1, storeId: effectiveStoreId } },
+            { accessToken },
+          ),
+          usersService.listByStore<any>(effectiveStoreId, { limit: 100, page: 1 }, { accessToken }),
+        ]);
+
+        if (stRes.status === 'fulfilled') {
+          const st = stRes.value.data?.data ?? stRes.value.data;
+          setStore(st);
+          if (usRes.status !== 'fulfilled') {
+            setStaffCount(Array.isArray(st?.users) ? st.users.length : 0);
+          }
+        }
+        if (waRes.status === 'fulfilled') {
+          const wa = waRes.value.data?.data ?? waRes.value.data;
+          setWaConfigured(Boolean(wa?.isConfigured));
+          setWaPhoneId(wa?.whatsappPhoneNumberId ?? null);
+        }
+        if (saRes.status === 'fulfilled') {
+          const sales = asList(saRes.value.data, ['sales', 'items']);
+          const sum = sales
+            .filter(s => String(s.store?.id ?? s.storeId) === String(effectiveStoreId))
+            .reduce((acc, s) => acc + Number(s.totalPrice || 0), 0);
+          setTodaySales(sum);
+        }
+        if (npRes.status === 'fulfilled') {
+          const phones = asList(npRes.value.data, ['newPhones', 'phones', 'items']);
+          const total = phones.reduce((acc, p) => acc + Number(p.totalStock ?? 0), 0);
+          const low = phones.filter(p => Number(p.totalStock ?? 0) <= 2).length;
+          setTotalStock(total);
+          setLowStockCount(low);
+        }
+        if (usRes.status === 'fulfilled') {
+          const users = asList(usRes.value.data, ['users', 'items']);
+          setStaffCount(users.length);
+        }
+      } catch (error) {
+        notifyError(error, { fallbackMessage: 'Failed to load store profile.' });
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [accessToken, effectiveStoreId],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void load(false);
+    }, [load]),
+  );
+
+  const managerUser = Array.isArray(store?.users) ? store.users.find((u: any) => u.role === 'STORE_MANAGER') : null;
+  const subtitle = [
+    [store?.address, store?.city].filter(Boolean).join(', '),
+    managerUser?.name ? `Manager ${managerUser.name}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const isOpen = store?.isActive !== false;
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <View className="flex-row items-center justify-between px-5 py-3">
+        <M.MoreCircleButton
+          accessibilityLabel="Back"
+          icon="chevron-left"
+          isDark={isDark}
+          onPress={() => router.back()}
+        />
+        {canEdit && effectiveStoreId ? (
+          <M.MoreCircleButton
+            accessibilityLabel="Edit store"
+            icon="edit-2"
+            iconColor="#5B4BFF"
+            isDark={isDark}
+            onPress={() => router.push(`/(tabs)/stores/EditStoreProfile?id=${effectiveStoreId}`)}
+          />
+        ) : (
+          <View className="w-11" />
+        )}
+      </View>
+
+      {loading ? (
+        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+      ) : (
+        <ScrollView
+          contentContainerStyle={{ padding: 20, paddingBottom: 44, paddingTop: 4 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load(true);
+              }}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Store Showcase Hero */}
+          <View
+            style={M.soft}
+            className="mb-4 h-36 items-center justify-center rounded-[26px] bg-white dark:bg-gray-900"
+          >
+            <Feather name="shopping-bag" size={40} color="#7C7890" />
+          </View>
+
+          {/* Store Name + Open Pill */}
+          <View className="mb-4 flex-row items-start justify-between">
+            <View className="mr-3 min-w-0 flex-1">
+              <Text className={`text-[24px] font-extrabold leading-7 ${M.ink}`}>{store?.name || 'Store'}</Text>
+              <Text numberOfLines={2} className={`mt-1 text-[13px] ${M.muted}`}>
+                {subtitle || 'Branch details'}
+              </Text>
+            </View>
+            <View className={`mt-1 rounded-full px-3 py-1 ${isOpen ? 'bg-[#E8F8EE]' : 'bg-[#FDECEC]'}`}>
+              <Text className={`text-[12px] font-bold ${isOpen ? 'text-[#15803D]' : 'text-[#D93025]'}`}>
+                {isOpen ? '• Open' : '• Closed'}
+              </Text>
+            </View>
+          </View>
+
+          {/* 3 KPI Cards */}
+          <View className="mb-5 flex-row justify-between">
+            <View style={M.soft} className="w-[31.5%] rounded-[20px] bg-white p-3.5 dark:bg-gray-900">
+              <Text className={`text-[12px] font-semibold ${M.muted}`}>Today</Text>
+              <Text numberOfLines={1} className={`mt-1 text-[19px] font-extrabold ${M.ink}`}>
+                {M.formatLakhs(todaySales)}
+              </Text>
+            </View>
+            <View style={M.soft} className="w-[31.5%] rounded-[20px] bg-white p-3.5 dark:bg-gray-900">
+              <Text className={`text-[12px] font-semibold ${M.muted}`}>Stock</Text>
+              <Text numberOfLines={1} className={`mt-1 text-[19px] font-extrabold ${M.ink}`}>
+                {totalStock}
+              </Text>
+            </View>
+            <View style={M.soft} className="w-[31.5%] rounded-[20px] bg-white p-3.5 dark:bg-gray-900">
+              <Text className={`text-[12px] font-semibold ${M.muted}`}>Staff</Text>
+              <Text numberOfLines={1} className={`mt-1 text-[19px] font-extrabold ${M.ink}`}>
+                {staffCount}
+              </Text>
+            </View>
+          </View>
+
+          {/* Grouped Action Rows */}
+          <View style={M.soft} className="mb-5 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            <M.MoreMenuRow
+              isFirst
+              icon="users"
+              iconBg="bg-[#EEECFF] dark:bg-violet-950/50"
+              iconColor="#5B4BFF"
+              title="Staff"
+              subtitle={`${staffCount} ${staffCount === 1 ? 'person' : 'people'}`}
+              onPress={() => router.push(`/(tabs)/stores/StoreUsers?id=${effectiveStoreId}`)}
+            />
+            <Pressable
+              onPress={() => router.push(`/(tabs)/stores/WhatsAppConfig?id=${effectiveStoreId}` as any)}
+              className="flex-row items-center border-t border-gray-100 px-4 py-3.5 dark:border-gray-800"
+            >
+              <View className="mr-3.5 h-10 w-10 items-center justify-center rounded-full bg-[#E8F8EE] dark:bg-emerald-950/50">
+                <Feather name="message-circle" size={18} color="#15803D" />
+              </View>
+              <View className="mr-2 min-w-0 flex-1">
+                <Text numberOfLines={1} className={`text-[15px] font-bold ${M.ink}`}>
+                  WhatsApp business
+                </Text>
+                <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${M.muted}`}>
+                  {waConfigured ? `Connected · ID ${waPhoneId || ''}` : 'Not configured'}
+                </Text>
+              </View>
+              <View className={`mr-2 rounded-full px-2.5 py-0.5 ${waConfigured ? 'bg-[#E8F8EE]' : 'bg-[#FDF3E3]'}`}>
+                <Text className={`text-[11px] font-bold ${waConfigured ? 'text-[#15803D]' : 'text-[#B45309]'}`}>
+                  {waConfigured ? '• Live' : 'Setup'}
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={16} color="#C3C0D0" />
+            </Pressable>
+            <M.MoreMenuRow
+              icon="box"
+              iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+              iconColor={isDark ? '#FFFFFF' : '#15121F'}
+              title="Stock"
+              subtitle={`${totalStock} phones · ${lowStockCount} low`}
+              onPress={() => router.push('/(tabs)/newPhone')}
+            />
+            <M.MoreMenuRow
+              icon="bar-chart-2"
+              iconBg="bg-[#F3F2F8] dark:bg-gray-800"
+              iconColor={isDark ? '#FFFFFF' : '#15121F'}
+              title="Reports"
+              subtitle="This store only"
+              onPress={() => router.push(`${reportsRoute}?storeId=${effectiveStoreId}` as any)}
+            />
+          </View>
+
+          {/* Bottom Store Metadata Card */}
+          <View style={M.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            <View className="flex-row items-center justify-between px-4 py-3.5">
+              <Text className={`text-[14px] ${M.muted}`}>City</Text>
+              <Text className={`text-[14px] font-extrabold ${M.ink}`}>
+                {[store?.city, store?.state].filter(Boolean).join(', ') || 'Not set'}
+              </Text>
+            </View>
+            <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
+              <Text className={`text-[14px] ${M.muted}`}>Pin code</Text>
+              <Text className={`text-[14px] font-extrabold ${M.ink}`}>{store?.pinCode || 'Not set'}</Text>
+            </View>
+            <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800">
+              <Text className={`text-[14px] ${M.muted}`}>Opened</Text>
+              <Text className={`text-[14px] font-extrabold ${M.ink}`}>{formatMonthYear(store?.createdAt)}</Text>
+            </View>
+            {!!store?.googleMapsLink && (
+              <Pressable
+                onPress={() => void Linking.openURL(store.googleMapsLink)}
+                className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3.5 dark:border-gray-800"
+              >
+                <Text className={`text-[14px] ${M.muted}`}>Location</Text>
+                <Text className="text-[14px] font-bold text-[#5B4BFF]">Open Maps</Text>
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}

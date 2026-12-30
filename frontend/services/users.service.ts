@@ -36,6 +36,16 @@ const usersService = {
       { params },
       { ...(options || {}), context: { action: 'Load users failed', endpoint: '/users' } },
     ),
+  listByStore: <TResponse = any>(
+    storeId: string | number,
+    params?: Record<string, unknown>,
+    options?: RequestOptions,
+  ) =>
+    crud.get<TResponse>(
+      `/users/store/${storeId}`,
+      { params },
+      { ...(options || {}), context: { action: 'Load store users failed', endpoint: `/users/store/${storeId}` } },
+    ),
   listDeactivated: <TResponse = any>(params?: Record<string, unknown>, options?: RequestOptions) =>
     crud.get<TResponse>(
       '/users/deactivated',
@@ -45,6 +55,16 @@ const usersService = {
         context: { action: 'Load deactivated users failed', endpoint: '/users/deactivated' },
       },
     ),
+  reactivate: <TResponse = any>(id: string | number, options?: RequestOptions) =>
+    crud.put<TResponse>(`/users/reactivate/${id}`, {}, undefined, {
+      ...(options || {}),
+      context: { action: 'Reactivate user failed', endpoint: `/users/reactivate/${id}` },
+    }),
+  remove: <TResponse = any>(id: string | number, options?: RequestOptions) =>
+    crud.delete<TResponse>(`/users/${id}`, undefined, {
+      ...(options || {}),
+      context: { action: 'Deactivate user failed', endpoint: `/users/${id}` },
+    }),
   updateById: <TResponse = any>(id: string | number, payload: unknown, options?: RequestOptions) =>
     crud.put<TResponse>(`/users/${id}`, payload, undefined, {
       ...(options || {}),

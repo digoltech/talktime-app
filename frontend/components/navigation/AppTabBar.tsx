@@ -25,9 +25,9 @@ const quick: Item[] = [
   ['call-outline', 'Add follow-up', 'Remind me to call', '#B86E00', '/(tabs)/sales/followups'],
 ];
 
-type Props = { state: { index: number; routes: { name: string }[] }; role: string | null; badge: number };
+type Props = { state: { index: number; routes: { name: string }[] }; role: string | null; badge?: number };
 
-export function AppTabBar({ badge, role, state }: Props) {
+export function AppTabBar({ role, state }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const { colorScheme } = useColorScheme();
@@ -83,6 +83,8 @@ export function AppTabBar({ badge, role, state }: Props) {
     pathname.includes('/oldPhone/AddOldPhone') ||
     pathname.includes('/oldPhone/OldPhoneProfile') ||
     pathname.includes('/oldPhone/EditOldPhone') ||
+    pathname.startsWith('/stores') ||
+    pathname.startsWith('/users') ||
     pathname.startsWith('/crm/leads') ||
     pathname.startsWith('/crm/followups') ||
     pathname.startsWith('/crm/campaigns') ||
@@ -154,11 +156,6 @@ export function AppTabBar({ badge, role, state }: Props) {
             <Text numberOfLines={1} className="shrink ml-1.5 text-[13px] font-bold text-white">
               More
             </Text>
-          )}
-          {badge > 0 && (
-            <View className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center bg-[#E5383B]">
-              <Text className="text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</Text>
-            </View>
           )}
         </Pressable>
       </View>

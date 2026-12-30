@@ -1,7 +1,7 @@
 import { useColorScheme } from 'nativewind';
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
@@ -18,17 +18,38 @@ const RANGES = [
 const dayIso = (ago: number) => {
   const d = new Date();
   d.setDate(d.getDate() - ago);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const asArray = (raw: any, keys: string[]): any[] => {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return [];
+  for (const key of keys) {
+    if (Array.isArray(raw[key])) return raw[key];
+  }
+  if (raw.data && typeof raw.data === 'object') {
+    if (Array.isArray(raw.data)) return raw.data;
+    for (const key of [...keys, 'items']) {
+      if (Array.isArray(raw.data[key])) return raw.data[key];
+    }
+  }
+  return [];
 };
 
 export default function ReportsScreen() {
   const router = useRouter();
+  const { storeId: routeStoreId } = useLocalSearchParams<{ storeId?: string }>();
   const { accessToken, role, storeId: authStoreId } = useAuth();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
 
   const [days, setDays] = useState(7);
-  const [selectedStore, setSelectedStore] = useState<string>(role === 'ADMIN' ? 'ALL' : String(authStoreId || 'ALL'));
+  const [selectedStore, setSelectedStore] = useState<string>(
+    routeStoreId ? String(routeStoreId) : role === 'ADMIN' ? 'ALL' : String(authStoreId || 'ALL'),
+  );
   const [loading, setLoading] = useState(true);
   const [stores, setStores] = useState<any[]>([]);
   const [sales, setSales] = useState<any[]>([]);
@@ -56,12 +77,10 @@ export default function ReportsScreen() {
       ])
         .then(([stRes, saRes, opRes, ldRes]) => {
           if (!active) return;
-          setStores(stRes.status === 'fulfilled' ? (stRes.value.data?.data ?? stRes.value.data?.stores ?? []) : []);
-          setSales(saRes.status === 'fulfilled' ? (saRes.value.data?.sales ?? saRes.value.data?.data ?? []) : []);
-          setOldPhones(
-            opRes.status === 'fulfilled' ? (opRes.value.data?.oldPhones ?? opRes.value.data?.data ?? []) : [],
-          );
-          setLeads(ldRes.status === 'fulfilled' ? (ldRes.value.data?.leads ?? ldRes.value.data?.data ?? []) : []);
+          setStores(stRes.status === 'fulfilled' ? asArray(stRes.value.data, ['stores', 'items']) : []);
+          setSales(saRes.status === 'fulfilled' ? asArray(saRes.value.data, ['sales', 'items']) : []);
+          setOldPhones(opRes.status === 'fulfilled' ? asArray(opRes.value.data, ['oldPhones', 'items']) : []);
+          setLeads(ldRes.status === 'fulfilled' ? asArray(ldRes.value.data, ['leads', 'items']) : []);
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -82,6 +101,14 @@ export default function ReportsScreen() {
     return oldPhones.filter(p => String(p.store?.id ?? p.storeId) === selectedStore);
   }, [oldPhones, selectedStore]);
 
+  const filteredLeads = useMemo(() => {
+    if (selectedStore === 'ALL') return leads;
+    return leads.filter(l => {
+      const leadStoreId = l.store?.id ?? l.storeId;
+      return leadStoreId == null || String(leadStoreId) === selectedStore;
+    });
+  }, [leads, selectedStore]);
+
   const totalSales = useMemo(
     () => filteredSales.reduce((sum, s) => sum + Number(s.totalPrice || 0), 0),
     [filteredSales],
@@ -92,10 +119,10 @@ export default function ReportsScreen() {
     [filteredOld],
   );
   const wonLeads = useMemo(
-    () => leads.filter(l => String(l.pipelineStage || l.status).toUpperCase() === 'WON').length,
-    [leads],
+    () => filteredLeads.filter(l => String(l.pipelineStage || l.status).toUpperCase() === 'WON').length,
+    [filteredLeads],
   );
-  const winRate = leads.length > 0 ? Math.round((wonLeads / leads.length) * 100) : 0;
+  const winRate = filteredLeads.length > 0 ? Math.round((wonLeads / filteredLeads.length) * 100) : 0;
 
   const bars = useMemo(() => {
     const out: { label: string; total: number }[] = [];
@@ -197,8 +224,14 @@ export default function ReportsScreen() {
                 {bars.map((b, i) => (
                   <View key={`${b.label}-${i}`} className="items-center">
                     <View
-                      className={`w-6 rounded-full ${i === bars.length - 1 ? 'bg-[#5B4BFF]' : 'bg-[#E5E3EE] dark:bg-gray-800'}`}
-                      style={{ height: Math.max(22, Math.round((b.total / maxBar) * 86)) }}
+                      className={`w-6 rounded-full ${
+                        b.total > 0 && i === bars.length - 1
+                          ? 'bg-[#5B4BFF]'
+                          : b.total > 0
+                            ? 'bg-[#9E94FF]'
+                            : 'bg-[#E5E3EE] dark:bg-gray-800'
+                      }`}
+                      style={{ height: b.total > 0 ? Math.max(18, Math.round((b.total / maxBar) * 86)) : 8 }}
                     />
                     <Text className={`mt-2 text-[11px] font-semibold ${M.muted}`}>{b.label}</Text>
                   </View>
