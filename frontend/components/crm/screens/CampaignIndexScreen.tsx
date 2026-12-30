@@ -1,22 +1,28 @@
 import { useColorScheme } from 'nativewind';
-import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import type { Campaign } from '@/types/crm/campaign.types';
 
 import { notifyError } from '@/lib/toast';
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { CampaignCard } from '@/components/crm/CampaignCard';
-import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import campaignsService from '@/services/crm/campaigns.service';
-import { CrmIndexHeader } from '@/components/crm/CrmIndexHeader';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ListSkeleton } from '@/components/feedback/ListSkeleton';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
+type Tab = 'all' | 'draft' | 'planned' | 'sent';
+
+const statusBadge = (status?: string) => {
+  const s = String(status || 'DRAFT').toUpperCase();
+  if (s === 'SENT') return { bg: 'bg-[#E8F8EE]', dot: true, label: 'Sent', text: 'text-[#15803D]' };
+  if (s === 'SENDING') return { bg: 'bg-[#E8F8EE]', dot: true, label: 'Running', text: 'text-[#15803D]' };
+  if (s === 'SCHEDULED') return { bg: 'bg-[#EEECFF]', dot: true, label: 'Planned', text: 'text-[#5B4BFF]' };
+  if (s === 'FAILED') return { bg: 'bg-[#FDECEC]', dot: true, label: 'Failed', text: 'text-[#D93025]' };
+  return { bg: 'bg-[#F1EFF8] dark:bg-gray-800', dot: false, label: 'Draft', text: 'text-[#6B6780] dark:text-gray-300' };
+};
 
 export default function CampaignIndexScreen() {
   const router = useRouter();
@@ -24,122 +30,162 @@ export default function CampaignIndexScreen() {
   const { colorScheme } = useColorScheme();
   const { baseHref } = useCrmRouteBase();
   const isDark = colorScheme === 'dark';
+
+  const canManage = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const [tab, setTab] = useState<Tab>('all');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'SCHEDULED' | 'SENT' | 'FAILED'>('ALL');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const allowed = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!accessToken) return;
+      try {
+        if (!quiet) setLoading(true);
+        const res = await campaignsService.list<any>({ limit: 100, page: 1 }, { accessToken });
+        setCampaigns(C.asList(res.data, ['campaigns', 'items']) as Campaign[]);
+      } catch (error) {
+        notifyError(error, { fallbackMessage: 'Failed to load campaigns.' });
+        setCampaigns([]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [accessToken],
+  );
 
-  const load = async () => {
-    if (!accessToken) return;
-    setLoading(true);
-    try {
-      const res = await campaignsService.list<any>({}, { accessToken });
-      setCampaigns((res.data?.data?.campaigns || []) as Campaign[]);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to load campaigns' });
-      setCampaigns([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useFocusEffect(
+    useCallback(() => {
+      void load(false);
+    }, [load]),
+  );
 
-  const loadEvent = useEventCallback((...args: Parameters<typeof load>) => load(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      if (allowed) void loadEvent();
+  const filtered = useMemo(() => {
+    return campaigns.filter(c => {
+      const s = String(c.status || '').toUpperCase();
+      if (tab === 'planned') return s === 'SCHEDULED';
+      if (tab === 'sent') return s === 'SENT' || s === 'SENDING';
+      if (tab === 'draft') return s === 'DRAFT';
+      return true;
     });
-  }, [accessToken, role, allowed, loadEvent]);
-
-  const filteredCampaigns = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
-    return campaigns.filter(item => {
-      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
-      if (!normalizedSearch) return true;
-      const haystack = [item.title, item.message, item.status, item.createdBy?.name]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(normalizedSearch);
-    });
-  }, [campaigns, search, statusFilter]);
-  if (!allowed) return <Redirect href={baseHref as any} />;
+  }, [campaigns, tab]);
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CrmIndexHeader
-        addAction={{
-          button: {
-            icon: 'plus',
-            onPress: () => router.push(`${baseHref}/campaigns/AddCampaign` as any),
-            title: 'Add',
-          },
-        }}
-        importAction={{ button: { disabled: true, icon: 'upload', onPress: () => {}, title: 'Import' } }}
-        exportAction={{
-          render: (
-            <AdminExportModal
-              buttonLabel="Export"
-              endpoint="/campaigns/export"
-              filters={{
-                ...(search.trim() ? { search: search.trim() } : {}),
-                ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
-              }}
-              fullWidth
-              title="Export Campaigns"
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 44 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(true);
+            }}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top bar */}
+        <View className="mb-4 flex-row items-center justify-between">
+          <View className="flex-row items-center">
+            <C.MoreCircleButton
+              accessibilityLabel="Back"
+              icon="chevron-left"
+              isDark={isDark}
+              onPress={() => router.back()}
             />
-          ),
-        }}
-        search={search}
-        onSearchChange={setSearch}
-        placeholder="Search by title, message, creator, or status"
-        isDark={isDark}
-        filterSlot={
-          <View className="px-4 mb-3 flex-row justify-center w-full flex-wrap gap-2">
-            <View className="flex-row justify-center bg-white dark:bg-gray-900 rounded-lg">
-              {(['ALL', 'DRAFT', 'SCHEDULED', 'SENT', 'FAILED'] as const).map(status => (
-                <Pressable
-                  key={status}
-                  onPress={() => setStatusFilter(status)}
-                  className={`mr-2 px-3 py-4 rounded-lg ${statusFilter === status ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-                >
-                  <Text
-                    className={`${statusFilter === status ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-                  >
-                    {status}
-                  </Text>
-                </Pressable>
-              ))}
+            <View className="ml-3">
+              <Text className={`text-[13px] font-semibold ${C.muted}`}>Send offers to many</Text>
+              <Text className={`text-[28px] font-extrabold leading-8 ${C.ink}`}>Campaigns</Text>
             </View>
           </View>
-        }
-      />
-      {loading ? (
-        <View className="px-4">
-          <ListSkeleton rows={5} />
-        </View>
-      ) : (
-        <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-          {filteredCampaigns.length === 0 ? (
-            <CrmEmptyState
-              icon="record-voice-over"
-              title="No Campaigns Yet"
-              description="Create a campaign and add recipients to start outreach."
-              actionLabel="Create Campaign"
-              onAction={() => router.push(`${baseHref}/campaigns/AddCampaign` as any)}
+          {canManage && (
+            <C.MoreCircleButton
+              accessibilityLabel="New campaign"
+              icon="plus"
+              iconColor="#5B4BFF"
+              isDark={isDark}
+              onPress={() => router.push(`${baseHref}/campaigns/AddCampaign` as any)}
             />
-          ) : (
-            filteredCampaigns.map(item => (
-              <CampaignCard
-                key={item.id}
-                item={item}
-                onPress={() => router.push(`${baseHref}/campaigns/CampaignProfile?id=${item.id}` as any)}
-              />
-            ))
           )}
-        </ScrollView>
-      )}
-    </View>
+        </View>
+
+        {/* 4 Pill Tabs */}
+        <View className="mb-5 flex-row justify-between">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'planned', label: 'Planned' },
+              { id: 'sent', label: 'Sent' },
+              { id: 'draft', label: 'Draft' },
+            ] as const
+          ).map(item => {
+            const active = tab === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setTab(item.id)}
+                style={active ? undefined : C.soft}
+                className={`h-10 w-[23.5%] items-center justify-center rounded-full ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[13px] font-bold ${active ? 'text-white' : C.ink}`}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {loading && !campaigns.length ? (
+          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        ) : filtered.length === 0 ? (
+          <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
+            <Feather name="send" size={28} color="#9A96AE" />
+            <Text className={`mt-3 text-[15px] font-bold ${C.ink}`}>No campaigns yet</Text>
+            <Text className={`mt-1 text-center text-[12px] ${C.muted}`}>
+              {canManage ? 'Tap + above to plan a WhatsApp or push campaign.' : 'No campaigns in this tab.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={C.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {filtered.map((c, idx) => {
+              const badge = statusBadge(c.status);
+              const count = Number(c.sentToCount || c._count?.recipients || 0);
+              const channel = c.messageTemplate ? 'WhatsApp' : 'Message';
+              const subtitle = `${channel} · ${count > 0 ? `${count} people` : String(c.status || 'draft').toLowerCase()}`;
+
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => router.push(`${baseHref}/campaigns/CampaignProfile?id=${c.id}` as any)}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#EEECFF] dark:bg-violet-950/50">
+                    <Feather name="send" size={18} color="#5B4BFF" />
+                  </View>
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-extrabold ${C.ink}`}>
+                      {c.title}
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${C.muted}`}>
+                      {subtitle}
+                    </Text>
+                  </View>
+                  <View className={`mr-2 rounded-full px-3 py-1 ${badge.bg}`}>
+                    <Text className={`text-[11px] font-bold ${badge.text}`}>
+                      {badge.dot ? `• ${badge.label}` : badge.label}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color="#C3C0D0" />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

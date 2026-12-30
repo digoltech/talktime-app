@@ -1,23 +1,49 @@
 import { useColorScheme } from 'nativewind';
-import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import type { MessageTemplate } from '@/types/crm/template.types';
 
+import { notifyError } from '@/lib/toast';
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { notifyError, notifySuccess } from '@/lib/toast';
-import { TemplateCard } from '@/components/crm/TemplateCard';
-import { CrmEmptyState } from '@/components/crm/CrmEmptyState';
 import templatesService from '@/services/crm/templates.service';
-import { CrmIndexHeader } from '@/components/crm/CrmIndexHeader';
-import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { ListSkeleton } from '@/components/feedback/ListSkeleton';
-import { AdminExportModal } from '@/components/common/AdminExportModal';
-import { DEFAULT_WHATSAPP_TEMPLATES } from '@/constants/defaultTemplates';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
-import { useEventCallback } from '../../../hooks/useEventCallback';
+type Tab = 'all' | 'approved' | 'draft' | 'waiting';
+
+const statusPill = (status?: string) => {
+  const s = String(status || 'DRAFT').toUpperCase();
+  if (s === 'APPROVED') return { bg: 'bg-[#E8F8EE]', dot: true, label: 'Approved', text: 'text-[#15803D]' };
+  if (s === 'PENDING_APPROVAL') return { bg: 'bg-[#FDF3E3]', dot: true, label: 'Waiting', text: 'text-[#B45309]' };
+  if (s === 'REJECTED') return { bg: 'bg-[#FDECEC]', dot: true, label: 'Rejected', text: 'text-[#D93025]' };
+  return { bg: 'bg-[#F1EFF8] dark:bg-gray-800', dot: false, label: 'Draft', text: 'text-[#6B6780] dark:text-gray-300' };
+};
+
+const langName = (code?: string) => {
+  switch (String(code || 'en').toLowerCase()) {
+    case 'hi':
+      return 'Hindi';
+    case 'gu':
+      return 'Gujarati';
+    default:
+      return 'English';
+  }
+};
+
+const catName = (cat?: string) => {
+  switch (String(cat || '').toUpperCase()) {
+    case 'UTILITY':
+      return 'Update';
+    case 'AUTHENTICATION':
+      return 'Login code';
+    default:
+      return 'Offer';
+  }
+};
 
 export default function TemplateIndexScreen() {
   const router = useRouter();
@@ -25,172 +51,169 @@ export default function TemplateIndexScreen() {
   const { colorScheme } = useColorScheme();
   const { baseHref } = useCrmRouteBase();
   const isDark = colorScheme === 'dark';
+
+  const canManage = role === 'ADMIN' || role === 'STORE_MANAGER';
+  const [tab, setTab] = useState<Tab>('all');
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'>(
-    'ALL',
-  );
   const [loading, setLoading] = useState(true);
-  const [addingDefaults, setAddingDefaults] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const allowed = role === 'ADMIN' || role === 'STORE_MANAGER';
-
-  const load = async () => {
-    if (!accessToken) return;
-    setLoading(true);
-    try {
-      const res = await templatesService.list<any>({}, { accessToken });
-      setTemplates((res.data?.data || []) as MessageTemplate[]);
-    } catch (error) {
-      notifyError(error, { title: 'Failed to load templates' });
-      setTemplates([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadEvent = useEventCallback((...args: Parameters<typeof load>) => load(...args));
-  useEffect(() => {
-    return scheduleAfterRender(() => {
-      if (allowed) void loadEvent();
-    });
-  }, [accessToken, role, allowed, loadEvent]);
-
-  const addDefaultTemplates = async () => {
-    if (!accessToken || addingDefaults) return;
-    const existingNames = new Set(templates.map(template => template.name.toLowerCase()));
-    const missingTemplates = DEFAULT_WHATSAPP_TEMPLATES.filter(
-      template => !existingNames.has(template.name.toLowerCase()),
-    );
-
-    if (!missingTemplates.length) {
-      notifySuccess('Default templates already added');
-      return;
-    }
-
-    setAddingDefaults(true);
-    let createdCount = 0;
-    let failedCount = 0;
-    let lastError: unknown = null;
-    for (const template of missingTemplates) {
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!accessToken) return;
       try {
-        await templatesService.create(template, { accessToken });
-        createdCount += 1;
-      } catch (err) {
-        failedCount += 1;
-        lastError = err;
+        if (!quiet) setLoading(true);
+        const res = await templatesService.list<any>({ limit: 100, page: 1 }, { accessToken });
+        setTemplates(C.asList(res.data, ['templates', 'items']) as MessageTemplate[]);
+      } catch (error) {
+        notifyError(error, { fallbackMessage: 'Failed to load templates.' });
+        setTemplates([]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-    }
-    await load();
-    setAddingDefaults(false);
-    if (createdCount > 0) {
-      notifySuccess(
-        `${createdCount} default template${createdCount > 1 ? 's' : ''} added`,
-        failedCount > 0 ? `${failedCount} failed to create` : undefined,
-      );
-      return;
-    }
-    notifyError(lastError || 'Failed to add default templates', {
-      fallbackMessage: 'Failed to add default templates',
-      title: 'Template setup failed',
-    });
-  };
+    },
+    [accessToken],
+  );
 
-  const filteredTemplates = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
-    return templates.filter(item => {
-      if (statusFilter !== 'ALL' && item.whatsappStatus !== statusFilter) return false;
-      if (!normalizedSearch) return true;
-      const haystack = [item.name, item.displayName, item.type, item.category, item.whatsappStatus]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(normalizedSearch);
+  useFocusEffect(
+    useCallback(() => {
+      void load(false);
+    }, [load]),
+  );
+
+  const filtered = useMemo(() => {
+    return templates.filter(t => {
+      const s = String(t.whatsappStatus || '').toUpperCase();
+      if (tab === 'approved') return s === 'APPROVED';
+      if (tab === 'waiting') return s === 'PENDING_APPROVAL';
+      if (tab === 'draft') return s === 'DRAFT';
+      return true;
     });
-  }, [search, statusFilter, templates]);
-  if (!allowed) return <Redirect href={baseHref as any} />;
+  }, [tab, templates]);
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <CrmIndexHeader
-        addAction={{
-          button: {
-            icon: 'plus',
-            onPress: () => router.push(`${baseHref}/templates/AddTemplate` as any),
-            title: 'Add',
-          },
-        }}
-        importAction={{
-          button: {
-            disabled: addingDefaults,
-            icon: 'upload',
-            onPress: addDefaultTemplates,
-            title: addingDefaults ? 'Adding...' : 'Import',
-          },
-        }}
-        exportAction={{
-          render: (
-            <AdminExportModal
-              buttonLabel="Export"
-              endpoint="/templates/export"
-              filters={{
-                ...(search.trim() ? { search: search.trim() } : {}),
-                ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
-              }}
-              fullWidth
-              title="Export Templates"
+    <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 44 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(true);
+            }}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top Bar */}
+        <View className="mb-4 flex-row items-center justify-between">
+          <View className="flex-row items-center">
+            <C.MoreCircleButton
+              accessibilityLabel="Back"
+              icon="chevron-left"
+              isDark={isDark}
+              onPress={() => router.back()}
             />
-          ),
-        }}
-        search={search}
-        onSearchChange={setSearch}
-        placeholder="Search by template name, type, category, or status"
-        isDark={isDark}
-        filterSlot={
-          <View className="px-4 mb-3 dark:bg-gray-900 rounded-lg flex-row items-center justify-center">
-            <View className="flex-row justify-center flex-wrap gap-4 rounded-lg">
-              {(['ALL', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const).map(status => (
-                <Pressable
-                  key={status}
-                  onPress={() => setStatusFilter(status)}
-                  className={`mr-2 px-4 py-3 rounded-lg ${statusFilter === status ? 'bg-violet-600' : 'bg-gray-200 dark:bg-gray-800'}`}
-                >
-                  <Text
-                    className={`${statusFilter === status ? 'text-white' : 'text-gray-800 dark:text-gray-200'} text-xs font-semibold`}
-                  >
-                    {status}
-                  </Text>
-                </Pressable>
-              ))}
+            <View className="ml-3">
+              <Text className={`text-[13px] font-semibold ${C.muted}`}>Ready-made WhatsApp messages</Text>
+              <Text className={`text-[28px] font-extrabold leading-8 ${C.ink}`}>Templates</Text>
             </View>
           </View>
-        }
-      />
-      {loading ? (
-        <View className="px-4">
-          <ListSkeleton rows={5} />
-        </View>
-      ) : (
-        <ScrollView className="px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-          {filteredTemplates.length === 0 ? (
-            <CrmEmptyState
-              icon="article"
-              title="No Templates Yet"
-              description="Create a template to reuse approved messaging quickly."
-              actionLabel="Create Template"
-              onAction={() => router.push(`${baseHref}/templates/AddTemplate` as any)}
+          {canManage && (
+            <C.MoreCircleButton
+              accessibilityLabel="New template"
+              icon="plus"
+              iconColor="#5B4BFF"
+              isDark={isDark}
+              onPress={() => router.push(`${baseHref}/templates/AddTemplate` as any)}
             />
-          ) : (
-            filteredTemplates.map(item => (
-              <TemplateCard
-                key={item.id}
-                item={item}
-                onPress={() => router.push(`${baseHref}/templates/TemplateProfile?id=${item.id}` as any)}
-              />
-            ))
           )}
-        </ScrollView>
-      )}
-    </View>
+        </View>
+
+        {/* 4 Pill Tabs */}
+        <View className="mb-5 flex-row justify-between">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'approved', label: 'Approved' },
+              { id: 'waiting', label: 'Waiting' },
+              { id: 'draft', label: 'Draft' },
+            ] as const
+          ).map(item => {
+            const active = tab === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setTab(item.id)}
+                style={active ? undefined : C.soft}
+                className={`h-10 w-[23.5%] items-center justify-center rounded-full ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text numberOfLines={1} className={`text-[12px] font-bold ${active ? 'text-white' : C.ink}`}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {loading && !templates.length ? (
+          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        ) : filtered.length === 0 ? (
+          <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
+            <Feather name="message-circle" size={28} color="#9A96AE" />
+            <Text className={`mt-3 text-[15px] font-bold ${C.ink}`}>No templates yet</Text>
+            <Text className={`mt-1 text-center text-[12px] ${C.muted}`}>
+              {canManage ? 'Tap + above to create a WhatsApp template.' : 'No templates in this tab.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={C.soft} className="overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {filtered.map((t, idx) => {
+              const pill = statusPill(t.whatsappStatus);
+              const varsCount = Array.isArray(t.variables) ? t.variables.length : 0;
+              const subtitle = [catName(t.category), langName(t.language), varsCount > 0 ? `${varsCount} fields` : null]
+                .filter(Boolean)
+                .join(' · ');
+
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => router.push(`${baseHref}/templates/TemplateProfile?id=${t.id}` as any)}
+                  className={`flex-row items-center px-4 py-3.5 ${
+                    idx > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''
+                  }`}
+                >
+                  <View className="mr-3.5 h-11 w-11 items-center justify-center rounded-full bg-[#E8F8EE] dark:bg-emerald-950/50">
+                    <Feather name="message-circle" size={18} color="#15803D" />
+                  </View>
+                  <View className="mr-2 min-w-0 flex-1">
+                    <Text numberOfLines={1} className={`text-[15px] font-extrabold ${C.ink}`}>
+                      {t.displayName}
+                    </Text>
+                    <Text numberOfLines={1} className={`mt-0.5 text-[12px] ${C.muted}`}>
+                      {subtitle}
+                    </Text>
+                  </View>
+                  <View className={`mr-2 rounded-full px-3 py-1 ${pill.bg}`}>
+                    <Text className={`text-[11px] font-bold ${pill.text}`}>
+                      {pill.dot ? `• ${pill.label}` : pill.label}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color="#C3C0D0" />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Text className={`mt-5 text-center text-[12px] leading-5 ${C.muted}`}>
+          WhatsApp checks each new message before you can send it.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

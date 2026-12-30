@@ -8,22 +8,14 @@ export default function CampaignsLayout() {
     <Stack
       screenOptions={{
         contentStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+          backgroundColor: colorScheme === 'dark' ? '#030712' : '#F3F2F8',
         },
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
-        },
-        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
-        headerTitleAlign: 'left',
-        headerTitleStyle: {
-          fontWeight: '600',
-        },
+        headerShown: false,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Campaigns' }} />
-      <Stack.Screen name="AddCampaign" options={{ title: 'Create Campaign' }} />
-      <Stack.Screen name="CampaignProfile" options={{ title: 'Campaign Profile' }} />
+      <Stack.Screen name="AddCampaign" options={{ title: 'New campaign' }} />
+      <Stack.Screen name="CampaignProfile" options={{ title: 'Campaign' }} />
     </Stack>
   );
 }

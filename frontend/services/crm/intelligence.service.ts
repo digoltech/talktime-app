@@ -5,6 +5,7 @@ import { createCrudService } from '@/services/core/request';
 const crud = createCrudService('CRM intelligence request failed');
 
 const crmIntelligenceService = {
+  ...crud,
   getFunnel: <TResponse = any>(params?: Record<string, unknown>, options?: RequestOptions) =>
     crud.get<TResponse>(
       '/crm/analytics/funnel',

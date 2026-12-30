@@ -8,22 +8,14 @@ export default function LeadsLayout() {
     <Stack
       screenOptions={{
         contentStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+          backgroundColor: colorScheme === 'dark' ? '#030712' : '#F3F2F8',
         },
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
-        },
-        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
-        headerTitleAlign: 'left',
-        headerTitleStyle: {
-          fontWeight: '600',
-        },
+        headerShown: false,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Leads' }} />
-      <Stack.Screen name="AddLead" options={{ title: 'Add Lead' }} />
-      <Stack.Screen name="LeadProfile" options={{ title: 'Lead Profile' }} />
+      <Stack.Screen name="AddLead" options={{ title: 'New lead' }} />
+      <Stack.Screen name="LeadProfile" options={{ title: 'Lead profile' }} />
     </Stack>
   );
 }

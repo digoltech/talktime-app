@@ -1,445 +1,391 @@
-import { Picker } from '@react-native-picker/picker';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { Feather } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { CampaignFilter } from '@/types/crm/campaign.types';
 
+import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { request } from '@/services/core/request';
-import { FormModal } from '@/components/common/FormModal';
+import salesService from '@/services/sales.service';
 import campaignsService from '@/services/crm/campaigns.service';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
-import { BrandSelector } from '@/components/common/BrandSelector';
-import { StoreSelector } from '@/components/common/StoreSelector';
 
 type Props = {
-  onApply: (filter: CampaignFilter) => void;
   loading?: boolean;
+  onApply: (filter: CampaignFilter) => void;
+  onCancel?: () => void;
   selectedPreset?: CampaignFilter | null;
   submitLabel?: string;
 };
 
-const paymentMethodItems = ['CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'CASH', 'NET_BANKING', 'EMI', 'OTHER'] as const;
-const leadStageItems = ['NEW_LEAD', 'CONTACTED', 'INTERESTED', 'QUALIFIED', 'PROPOSAL_SENT', 'WON', 'LOST'] as const;
-const audienceTypes = ['ALL', 'EXISTING_CUSTOMERS', 'NEW_LEADS'] as const;
-const bankItems = [
-  'HDFC Bank',
-  'ICICI Bank',
-  'State Bank of India',
-  'Axis Bank',
-  'Kotak Mahindra Bank',
-  'Bank of Baroda',
-  'Punjab National Bank',
-  'Canara Bank',
-  'IDFC First Bank',
-  'IndusInd Bank',
-  'Union Bank of India',
-  'Bank of India',
+type BoughtChoice = 'last_6m' | 'never' | 'over_1yr' | null;
+
+const PAYMENT_OPTIONS = [
+  { id: 'CASH', label: 'Cash', values: ['CASH'] as const },
+  { id: 'CARD_EMI', label: 'Card EMI', values: ['CREDIT_CARD', 'EMI'] as const },
+  { id: 'UPI', label: 'UPI', values: ['UPI'] as const },
 ] as const;
 
-const formatLabel = (value: string) => value.replaceAll('_', ' ');
-const formatAudienceLabel = (value: string) => {
-  switch (value) {
-    case 'ALL':
-      return 'All Customers';
-    case 'EXISTING_CUSTOMERS':
-      return 'Existing Customers';
-    case 'NEW_LEADS':
-      return 'New Leads';
-    default:
-      return formatLabel(value);
-  }
+const monthsAgoIso = (months: number) => {
+  const d = new Date();
+  d.setMonth(d.getMonth() - months);
+  return d.toISOString();
 };
 
-type NewPhoneListResponse = {
-  newPhones?: { model?: string | null }[];
-};
-
-type PreviewCustomer = {
-  id: number;
-  name: string;
-  city?: string | null;
-  phoneNumber?: string;
-};
-
-const PickerField = ({
-  enabled = true,
-  formatOptionLabel = formatLabel,
-  label,
-  onValueChange,
-  options,
-  placeholder,
-  selectedValue,
-}: {
-  label: string;
-  selectedValue: string;
-  onValueChange: (value: string) => void;
-  options: readonly string[];
-  placeholder: string;
-  enabled?: boolean;
-  formatOptionLabel?: (value: string) => string;
-}) => (
-  <View className="mb-4">
-    <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</Text>
-    <View
-      className={`overflow-hidden rounded-xl border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800 ${
-        enabled ? '' : 'opacity-60'
-      }`}
-    >
-      <Picker enabled={enabled} selectedValue={selectedValue} onValueChange={value => onValueChange(String(value))}>
-        <Picker.Item label={placeholder} value="" />
-        {options.map(option => (
-          <Picker.Item key={option} label={formatOptionLabel(option)} value={option} />
-        ))}
-      </Picker>
-    </View>
-  </View>
-);
-
-export function FilterBuilder({ loading, onApply, selectedPreset, submitLabel = 'Preview Recipients' }: Props) {
+export function FilterBuilder({ loading, onApply, onCancel, selectedPreset }: Props) {
   const { accessToken } = useAuth();
-  const [modalVisible, setModalVisible] = useState(false);
-  const [audienceType, setAudienceType] = useState<(typeof audienceTypes)[number]>('ALL');
-  const [preferredPaymentMethod, setPreferredPaymentMethod] = useState('');
-  const [leadStage, setLeadStage] = useState('');
-  const [preferredPaymentBank, setPreferredPaymentBank] = useState('');
-  const [leadBrand, setLeadBrand] = useState('');
-  const [leadModel, setLeadModel] = useState('');
-  const [leadModels, setLeadModels] = useState<string[]>([]);
-  const [loadingModels, setLoadingModels] = useState(false);
-  const [selectedStoreId, setSelectedStoreId] = useState('');
-  const [minLeadBudget, setMinLeadBudget] = useState('');
-  const [maxLeadBudget, setMaxLeadBudget] = useState('');
-  const [estimatedReach, setEstimatedReach] = useState<number | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewCustomers, setPreviewCustomers] = useState<PreviewCustomer[]>([]);
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
-  const filter = useMemo<CampaignFilter>(
-    () => ({
-      audienceType,
-      leadBrands: leadBrand ? [leadBrand] : undefined,
-      leadModels: leadModel ? [leadModel] : undefined,
-      leadStatuses: leadStage ? [leadStage] : undefined,
-      maxLeadBudget: maxLeadBudget ? Number(maxLeadBudget) : undefined,
-      minLeadBudget: minLeadBudget ? Number(minLeadBudget) : undefined,
-      preferredPaymentBanks: preferredPaymentBank ? [preferredPaymentBank] : undefined,
-      preferredPaymentMethods: preferredPaymentMethod
-        ? ([preferredPaymentMethod] as CampaignFilter['preferredPaymentMethods'])
-        : undefined,
-      storeIds: selectedStoreId ? [Number(selectedStoreId)] : undefined,
-    }),
-    [
-      audienceType,
-      leadBrand,
-      leadModel,
-      leadStage,
-      maxLeadBudget,
-      minLeadBudget,
-      preferredPaymentBank,
-      preferredPaymentMethod,
-      selectedStoreId,
-    ],
-  );
+  const [cityOptions, setCityOptions] = useState<string[]>([]);
+  const [brandOptions, setBrandOptions] = useState<string[]>([]);
+  const [tagOptions, setTagOptions] = useState<string[]>([]);
 
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
+  const [bought, setBought] = useState<BoughtChoice>(null);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [selectedPayKeys, setSelectedPayKeys] = useState<string[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string>('');
+
+  const [showAllCities, setShowAllCities] = useState(false);
+  const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  const [matchCount, setMatchCount] = useState<number>(0);
+  const [counting, setCounting] = useState(false);
+
+  // Load real cities, brands & tags from backend
+  useEffect(() => {
+    if (!accessToken) return;
+    let active = true;
+    Promise.allSettled([
+      campaignsService.getFilterOptions<any>({ accessToken }),
+      salesService.get<any>('/newPhones', { params: { limit: 60, page: 1 } }, { accessToken }),
+    ]).then(([optRes, phonesRes]) => {
+      if (!active) return;
+      if (optRes.status === 'fulfilled') {
+        const d = optRes.value.data?.data ?? {};
+        if (Array.isArray(d.cities) && d.cities.length > 0) {
+          setCityOptions(d.cities);
+        }
+        if (Array.isArray(d.tags)) {
+          setTagOptions(d.tags);
+        }
+      }
+      if (phonesRes.status === 'fulfilled') {
+        const phones = C.asList(phonesRes.value.data, ['newPhones', 'phones', 'items']);
+        const uniqueBrands = [...new Set(phones.map((p: any) => String(p.brand || '').trim()).filter(Boolean))];
+        if (uniqueBrands.length > 0) {
+          setBrandOptions(uniqueBrands.slice(0, 8));
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
+
+  // Apply incoming preset if passed
   useEffect(() => {
     return scheduleAfterRender(() => {
       if (!selectedPreset) return;
-      setAudienceType(selectedPreset.audienceType || 'ALL');
-      setPreferredPaymentMethod(selectedPreset.preferredPaymentMethods?.[0] || '');
-      setLeadStage(selectedPreset.leadStatuses?.[0] || '');
-      setPreferredPaymentBank(selectedPreset.preferredPaymentBanks?.[0] || '');
-      setLeadBrand(selectedPreset.leadBrands?.[0] || '');
-      setLeadModel(selectedPreset.leadModels?.[0] || '');
-      setSelectedStoreId(selectedPreset.storeIds?.[0] ? String(selectedPreset.storeIds[0]) : '');
-      setMinLeadBudget(
-        selectedPreset.minLeadBudget !== undefined && selectedPreset.minLeadBudget !== null
-          ? String(selectedPreset.minLeadBudget)
-          : '',
-      );
-      setMaxLeadBudget(
-        selectedPreset.maxLeadBudget !== undefined && selectedPreset.maxLeadBudget !== null
-          ? String(selectedPreset.maxLeadBudget)
-          : '',
-      );
+      if (selectedPreset.cities?.length) setSelectedCities(selectedPreset.cities);
+      if (selectedPreset.leadBrands?.length) setSelectedBrands(selectedPreset.leadBrands);
+      if (selectedPreset.tags?.length) setSelectedTag(selectedPreset.tags[0]);
+      if (selectedPreset.hasPurchased === false) setBought('never');
+      else if (selectedPreset.purchasedAfter) setBought('last_6m');
+      else if (selectedPreset.purchasedBefore) setBought('over_1yr');
+      if (selectedPreset.preferredPaymentMethods?.length) {
+        const keys: string[] = [];
+        for (const opt of PAYMENT_OPTIONS) {
+          if (opt.values.some(v => selectedPreset.preferredPaymentMethods?.includes(v))) {
+            keys.push(opt.id);
+          }
+        }
+        setSelectedPayKeys(keys);
+      }
     });
   }, [selectedPreset]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const filter = useMemo<CampaignFilter>(() => {
+    const paymentMethods = selectedPayKeys.flatMap(k => {
+      const opt = PAYMENT_OPTIONS.find(o => o.id === k);
+      return opt ? [...opt.values] : [];
+    }) as CampaignFilter['preferredPaymentMethods'];
 
-    const loadModels = async () => {
-      setLeadModels([]);
-      if (!leadBrand || !accessToken) return;
-
-      setLoadingModels(true);
-      try {
-        const res = await request<NewPhoneListResponse>(
-          {
-            method: 'get',
-            params: { brand: leadBrand, limit: 200 },
-            url: '/newPhones',
-          },
-          {
-            accessToken,
-            context: { action: 'Load models failed', endpoint: '/newPhones' },
-          },
-        );
-
-        const models = Array.from(
-          new Set(
-            (res.data?.newPhones || [])
-              .map(phone => phone.model?.trim())
-              .filter((value): value is string => Boolean(value)),
-          ),
-        ).sort((a, b) => a.localeCompare(b));
-
-        if (!cancelled) {
-          setLeadModels(models);
-          setLeadModel(current => (current && models.includes(current) ? current : ''));
-        }
-      } catch {
-        if (!cancelled) {
-          setLeadModels([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingModels(false);
-        }
-      }
+    const out: CampaignFilter = {
+      audienceType: 'ALL',
+      ...(selectedCities.length ? { cities: selectedCities } : {}),
+      ...(selectedBrands.length ? { leadBrands: selectedBrands } : {}),
+      ...(paymentMethods?.length ? { preferredPaymentMethods: paymentMethods } : {}),
+      ...(selectedTag ? { tags: [selectedTag] } : {}),
     };
 
-    void loadModels();
+    if (bought === 'never') {
+      out.hasPurchased = false;
+    } else if (bought === 'last_6m') {
+      out.hasPurchased = true;
+      out.purchasedAfter = monthsAgoIso(6);
+    } else if (bought === 'over_1yr') {
+      out.hasPurchased = true;
+      out.purchasedBefore = monthsAgoIso(12);
+    }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [accessToken, leadBrand]);
+    return out;
+  }, [bought, selectedBrands, selectedCities, selectedPayKeys, selectedTag]);
+
+  // Live preview count whenever selections change
+  const refreshCount = useCallback(async () => {
+    if (!accessToken) return;
+    try {
+      setCounting(true);
+      const res = await campaignsService.previewFilter<any>(filter, 1, 1, { accessToken });
+      const total = Number(
+        res.data?.pagination?.total ??
+          res.data?.data?.pagination?.total ??
+          C.asList(res.data, ['customers', 'items']).length ??
+          0,
+      );
+      setMatchCount(total);
+    } catch {
+      setMatchCount(0);
+    } finally {
+      setCounting(false);
+    }
+  }, [accessToken, filter]);
 
   useEffect(() => {
-    if (!modalVisible || !accessToken) return;
+    const timer = setTimeout(() => {
+      void refreshCount();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [refreshCount]);
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setPreviewLoading(true);
-      try {
-        const res = await campaignsService.previewFilter<any>(filter, 1, 1, { accessToken });
-        const total = res.data?.pagination?.total;
-        const customers = (res.data?.data || []) as PreviewCustomer[];
-        if (!cancelled) {
-          setEstimatedReach(typeof total === 'number' ? total : 0);
-          setPreviewCustomers(customers.slice(0, 2));
-        }
-      } catch {
-        if (!cancelled) {
-          setEstimatedReach(null);
-          setPreviewCustomers([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setPreviewLoading(false);
-        }
-      }
-    }, 350);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [accessToken, filter, modalVisible]);
-
-  const activeCount = [
-    audienceType !== 'ALL' ? audienceType : '',
-    preferredPaymentMethod,
-    leadStage,
-    preferredPaymentBank,
-    leadBrand,
-    leadModel,
-    selectedStoreId,
-    minLeadBudget,
-    maxLeadBudget,
-  ].filter(Boolean).length;
-
-  const applyFilter = () => {
-    onApply(filter);
-    setModalVisible(false);
+  const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
+    setter(list.includes(value) ? list.filter(item => item !== value) : [...list, value]);
   };
 
+  const resetAll = () => {
+    setSelectedCities([]);
+    setBought(null);
+    setSelectedBrands([]);
+    setSelectedPayKeys([]);
+    setSelectedTag('');
+    setShowAllCities(false);
+  };
+
+  const displayedCities = showAllCities ? cityOptions : cityOptions.slice(0, 3);
+  const hasMoreCities = !showAllCities && cityOptions.length > 3;
+
   return (
-    <View>
-      <Pressable
-        onPress={() => setModalVisible(true)}
-        className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800"
+    <View className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+      {/* Top Bar */}
+      <View className="flex-row items-center justify-between px-5 py-3.5">
+        <Pressable onPress={onCancel} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Cancel</Text>
+        </Pressable>
+        <Text className={`text-[18px] font-extrabold ${C.ink}`}>Choose people</Text>
+        <Pressable onPress={resetAll} hitSlop={10}>
+          <Text className="text-[16px] font-semibold text-[#5B4BFF]">Reset</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 24, paddingTop: 6 }}
+        showsVerticalScrollIndicator={false}
       >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-sm font-semibold text-gray-900 dark:text-white">Audience Filters</Text>
-            <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {activeCount > 0
-                ? `${activeCount} audience filters selected`
-                : 'Target by lead, payment, store, and budget details'}
+        {/* City */}
+        {cityOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>City</Text>
+            <View className="mb-4 flex-row flex-wrap">
+              {displayedCities.map(city => {
+                const active = selectedCities.includes(city);
+                return (
+                  <Pressable
+                    key={city}
+                    onPress={() => toggleItem(selectedCities, city, setSelectedCities)}
+                    style={active ? undefined : C.soft}
+                    className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                      active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                    }`}
+                  >
+                    <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{city}</Text>
+                  </Pressable>
+                );
+              })}
+              {hasMoreCities && (
+                <Pressable
+                  onPress={() => setShowAllCities(true)}
+                  style={C.soft}
+                  className="mb-2.5 mr-2 h-10 items-center justify-center rounded-full bg-white px-4 dark:bg-gray-900"
+                >
+                  <Text className={`text-[14px] font-bold ${C.ink}`}>+ More</Text>
+                </Pressable>
+              )}
+            </View>
+          </>
+        )}
+
+        {/* Bought */}
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Bought</Text>
+        <View className="mb-4 flex-row justify-between">
+          {(
+            [
+              { id: 'never', label: 'Never' },
+              { id: 'last_6m', label: 'Last 6 m' },
+              { id: 'over_1yr', label: 'Over 1 yr' },
+            ] as const
+          ).map(item => {
+            const active = bought === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setBought(prev => (prev === item.id ? null : item.id))}
+                style={active ? undefined : C.soft}
+                className={`h-14 w-[31.5%] items-center justify-center rounded-[18px] bg-white dark:bg-gray-900 ${
+                  active ? 'border-2 border-[#5B4BFF]' : ''
+                }`}
+              >
+                <Text className={`text-[14px] font-extrabold ${C.ink}`}>{item.label}</Text>
+                {active && (
+                  <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#5B4BFF]">
+                    <Feather name="check" size={11} color="#FFFFFF" />
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Likes brand */}
+        {brandOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Likes brand</Text>
+            <View className="mb-4 flex-row flex-wrap">
+              {brandOptions.map(brand => {
+                const active = selectedBrands.includes(brand);
+                return (
+                  <Pressable
+                    key={brand}
+                    onPress={() => toggleItem(selectedBrands, brand, setSelectedBrands)}
+                    style={active ? undefined : C.soft}
+                    className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                      active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                    }`}
+                  >
+                    <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{brand}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
+
+        {/* Pays by */}
+        <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Pays by</Text>
+        <View className="mb-4 flex-row flex-wrap">
+          {PAYMENT_OPTIONS.map(opt => {
+            const active = selectedPayKeys.includes(opt.id);
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => toggleItem(selectedPayKeys, opt.id, setSelectedPayKeys)}
+                style={active ? undefined : C.soft}
+                className={`mb-2.5 mr-2 h-10 items-center justify-center rounded-full px-4 ${
+                  active ? 'bg-[#5B4BFF]' : 'bg-white dark:bg-gray-900'
+                }`}
+              >
+                <Text className={`text-[14px] font-bold ${active ? 'text-white' : C.ink}`}>{opt.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Tag */}
+        {tagOptions.length > 0 && (
+          <>
+            <Text className={`mb-2 text-[13px] font-bold ${C.muted}`}>Tag</Text>
+            <Pressable
+              onPress={() => setTagPickerOpen(true)}
+              style={C.soft}
+              className="h-14 flex-row items-center justify-between rounded-[18px] bg-white px-4 dark:bg-gray-900"
+            >
+              <Text className={`text-[15px] font-semibold ${selectedTag ? C.ink : 'text-[#9A96AE]'}`}>
+                {selectedTag || 'All tags'}
+              </Text>
+              <Feather name="chevron-down" size={18} color="#5B4BFF" />
+            </Pressable>
+          </>
+        )}
+      </ScrollView>
+
+      {/* Bottom Match Count & Apply Pill */}
+      <View className="px-5 pb-6 pt-2">
+        <View className="mb-3 flex-row items-baseline justify-center">
+          {counting ? (
+            <ActivityIndicator size="small" color="#5B4BFF" />
+          ) : (
+            <Text className={`text-[15px] ${C.muted}`}>
+              <Text className={`text-[17px] font-extrabold ${C.ink}`}>{matchCount}</Text> people match
             </Text>
-          </View>
-          <Text className="text-xs font-semibold text-violet-600 dark:text-violet-400">Configure</Text>
+          )}
         </View>
-      </Pressable>
-
-      <FormModal
-        visible={modalVisible}
-        title="Select Campaign Audience"
-        description="Target customers and leads using payment preference, lead stage, product interest, store, and budget."
-        onClose={() => setModalVisible(false)}
-      >
-        <PickerField
-          label="Audience Type"
-          selectedValue={audienceType}
-          onValueChange={value => setAudienceType((value || 'ALL') as (typeof audienceTypes)[number])}
-          options={audienceTypes}
-          placeholder="All customers"
-          formatOptionLabel={formatAudienceLabel}
-        />
-
-        <PickerField
-          label="Preferred Payment Method"
-          selectedValue={preferredPaymentMethod}
-          onValueChange={setPreferredPaymentMethod}
-          options={paymentMethodItems}
-          placeholder="All payment methods"
-        />
-
-        <PickerField
-          label="Lead Stage"
-          selectedValue={leadStage}
-          onValueChange={setLeadStage}
-          options={leadStageItems}
-          placeholder="All lead stages"
-        />
-
-        <View className="mb-4">
-          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-            Lead Brand
+        <Pressable
+          disabled={loading}
+          onPress={() => onApply(filter)}
+          className="h-14 items-center justify-center rounded-full bg-[#5B4BFF]"
+        >
+          <Text className="text-[16px] font-extrabold text-white">
+            {loading ? 'Applying…' : `Use these ${matchCount} people`}
           </Text>
-          <BrandSelector
-            selectedBrand={leadBrand || undefined}
-            onSelectBrand={brand => {
-              if (brand !== leadBrand) {
-                setLeadModel('');
-                setLeadModels([]);
-              }
-              setLeadBrand(brand);
-            }}
-          />
-          {!!leadBrand && (
-            <View className="mt-2 flex-row">
-              <Button
-                title="Clear Brand"
-                variant="outline"
-                size="small"
+        </Pressable>
+      </View>
+
+      {/* Tag Picker Modal */}
+      <Modal visible={tagPickerOpen} transparent animationType="slide" onRequestClose={() => setTagPickerOpen(false)}>
+        <View className="flex-1 justify-end bg-black/45">
+          <View className="max-h-[60%] rounded-t-[28px] bg-white p-5 dark:bg-gray-900">
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className={`text-[18px] font-extrabold ${C.ink}`}>Choose tag</Text>
+              <Pressable onPress={() => setTagPickerOpen(false)}>
+                <Feather name="x" size={22} color={isDark ? '#FFFFFF' : '#15121F'} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Pressable
                 onPress={() => {
-                  setLeadBrand('');
-                  setLeadModel('');
-                  setLeadModels([]);
+                  setSelectedTag('');
+                  setTagPickerOpen(false);
                 }}
-              />
-            </View>
-          )}
-        </View>
-
-        <PickerField
-          label="Lead Model"
-          selectedValue={leadModel}
-          onValueChange={setLeadModel}
-          options={leadModels}
-          placeholder={loadingModels ? 'Loading models...' : leadBrand ? 'All models' : 'Select brand first'}
-          enabled={Boolean(leadBrand) && !loadingModels}
-        />
-
-        <PickerField
-          label="Preferred Bank"
-          selectedValue={preferredPaymentBank}
-          onValueChange={setPreferredPaymentBank}
-          options={bankItems}
-          placeholder="All banks"
-        />
-
-        <View className="mb-4">
-          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-            Store
-          </Text>
-          <StoreSelector selectedStoreId={selectedStoreId || undefined} onSelectStore={setSelectedStoreId} />
-          {!!selectedStoreId && (
-            <View className="mt-2 flex-row">
-              <Button title="Clear Store" variant="outline" size="small" onPress={() => setSelectedStoreId('')} />
-            </View>
-          )}
-        </View>
-
-        <View className="mb-4 flex-row">
-          <TextInput
-            value={minLeadBudget}
-            onChangeText={setMinLeadBudget}
-            placeholder="Min Budget"
-            keyboardType="numeric"
-            placeholderTextColor="#9CA3AF"
-            className="mr-2 flex-1 rounded-lg bg-gray-100 px-3 py-2 text-gray-900 dark:bg-gray-800 dark:text-white"
-          />
-          <TextInput
-            value={maxLeadBudget}
-            onChangeText={setMaxLeadBudget}
-            placeholder="Max Budget"
-            keyboardType="numeric"
-            placeholderTextColor="#9CA3AF"
-            className="flex-1 rounded-lg bg-gray-100 px-3 py-2 text-gray-900 dark:bg-gray-800 dark:text-white"
-          />
-        </View>
-
-        <View className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-900/50 dark:bg-blue-950/30">
-          <Text className="text-xs leading-5 text-blue-800 dark:text-blue-200">
-            {audienceType === 'ALL'
-              ? 'All selects all customers in the database, then applies the filters above.'
-              : audienceType === 'NEW_LEADS'
-                ? 'New Leads targets contacts with active leads and no completed sales, then applies the filters above.'
-                : 'Existing Customers targets customers with completed sales, then applies the filters above.'}
-          </Text>
-        </View>
-
-        <View className="mb-4 rounded-xl border border-violet-200 bg-violet-50 px-3 py-3 dark:border-violet-900/50 dark:bg-violet-950/30">
-          <Text className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
-            Estimated Reach
-          </Text>
-          <Text className="mt-1 text-lg font-bold text-violet-900 dark:text-violet-100">
-            {previewLoading ? 'Checking...' : estimatedReach === null ? 'Unavailable' : `${estimatedReach} recipients`}
-          </Text>
-          <Text className="mt-1 text-xs text-violet-800 dark:text-violet-200">
-            This live preview updates as you change the audience filters.
-          </Text>
-          {!previewLoading && previewCustomers.length > 0 && (
-            <View className="mt-2">
-              <Text className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">Preview Recipients</Text>
-              {previewCustomers.map(customer => (
-                <Text key={customer.id} className="mt-1 text-xs text-violet-900 dark:text-violet-100">
-                  {[customer.name, customer.city, customer.phoneNumber].filter(Boolean).join(' • ')}
-                </Text>
-              ))}
-            </View>
-          )}
-        </View>
-
-        <View className="flex-row">
-          <View className="mr-2 flex-1">
-            <Button title="Cancel" variant="outline" size="small" onPress={() => setModalVisible(false)} />
-          </View>
-          <View className="flex-1">
-            <Button
-              title={loading ? 'Previewing...' : submitLabel}
-              variant="primary"
-              size="small"
-              onPress={applyFilter}
-              disabled={loading}
-            />
+                className={`mb-2 rounded-2xl px-4 py-3.5 ${
+                  selectedTag === '' ? 'bg-[#EEECFF] dark:bg-violet-950/50' : 'bg-[#F6F5FA] dark:bg-gray-800'
+                }`}
+              >
+                <Text className={`text-[15px] font-bold ${C.ink}`}>All tags</Text>
+              </Pressable>
+              {tagOptions.length === 0 ? (
+                <Text className={`py-4 text-center text-[13px] ${C.muted}`}>No customer tags created yet.</Text>
+              ) : (
+                tagOptions.map(tag => (
+                  <Pressable
+                    key={tag}
+                    onPress={() => {
+                      setSelectedTag(tag);
+                      setTagPickerOpen(false);
+                    }}
+                    className={`mb-2 flex-row items-center justify-between rounded-2xl px-4 py-3.5 ${
+                      selectedTag === tag ? 'bg-[#EEECFF] dark:bg-violet-950/50' : 'bg-[#F6F5FA] dark:bg-gray-800'
+                    }`}
+                  >
+                    <Text className={`text-[15px] font-bold ${C.ink}`}>{tag}</Text>
+                    {selectedTag === tag && <Feather name="check" size={18} color="#5B4BFF" />}
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
           </View>
         </View>
-      </FormModal>
+      </Modal>
     </View>
   );
 }

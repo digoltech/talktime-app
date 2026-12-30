@@ -8,17 +8,9 @@ export default function FollowUpsLayout() {
     <Stack
       screenOptions={{
         contentStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+          backgroundColor: colorScheme === 'dark' ? '#030712' : '#F3F2F8',
         },
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
-        },
-        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
-        headerTitleAlign: 'left',
-        headerTitleStyle: {
-          fontWeight: '600',
-        },
+        headerShown: false,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Follow-ups' }} />

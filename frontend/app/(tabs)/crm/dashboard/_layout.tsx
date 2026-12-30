@@ -8,23 +8,15 @@ export default function CRMDashboardLayout() {
     <Stack
       screenOptions={{
         contentStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#020617' : '#f9fafb',
+          backgroundColor: colorScheme === 'dark' ? '#030712' : '#F3F2F8',
         },
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f9fafb',
-        },
-        headerTintColor: colorScheme === 'dark' ? '#fff' : '#111827',
-        headerTitleAlign: 'left',
-        headerTitleStyle: {
-          fontWeight: '600',
-        },
+        headerShown: false,
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'CRM Dashboard' }} />
-      <Stack.Screen name="analysis" options={{ title: 'CRM Analytics' }} />
+      <Stack.Screen name="index" options={{ title: 'Win customers' }} />
+      <Stack.Screen name="analysis" options={{ title: 'Lead funnel' }} />
       <Stack.Screen name="filters" options={{ title: 'CRM Filters' }} />
-      <Stack.Screen name="rules" options={{ title: 'CRM Rules' }} />
+      <Stack.Screen name="rules" options={{ title: 'Lead rules' }} />
     </Stack>
   );
 }
