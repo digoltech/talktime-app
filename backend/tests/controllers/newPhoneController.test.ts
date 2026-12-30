@@ -226,6 +226,57 @@ describe('NewPhoneController', () => {
       expect(prismaMock.phoneVariant.create).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
     });
+
+    it('should configure generous transaction options and update variants concurrently', async () => {
+      const req = createMockRequest({
+        params: { id: '1' },
+        body: {
+          variants: [
+            { id: 1, price: 89000, stock: 8 },
+            {
+              color: 'Silver',
+              ram: '8GB',
+              storage: '256GB',
+              price: 99000,
+              stock: 4,
+              stockThreshold: 1,
+              isBase: false,
+            },
+          ],
+        },
+      });
+      const res = createMockResponse();
+
+      prismaMock.newPhone.findUnique.mockResolvedValue({
+        ...sampleNewPhone(),
+        variants: [sampleVariant()],
+      } as any);
+      prismaMock.phoneVariant.findMany
+        .mockResolvedValueOnce([{ id: 1 }] as any)
+        .mockResolvedValueOnce([
+          sampleVariant({ stock: 8, price: 89000 }),
+          sampleVariant({ id: 2, isBase: false, color: 'Silver', stock: 4, price: 99000 }),
+        ] as any);
+      prismaMock.$transaction.mockImplementation((fn: any) => fn(prismaMock));
+      prismaMock.newPhone.update.mockResolvedValue(sampleNewPhone() as any);
+      prismaMock.phoneVariant.update.mockResolvedValue(sampleVariant({ stock: 8 }) as any);
+      prismaMock.phoneVariant.create.mockResolvedValue(
+        sampleVariant({ id: 2, isBase: false, color: 'Silver', stock: 4 }) as any
+      );
+      prismaMock.newPhone.findUniqueOrThrow.mockResolvedValue(
+        sampleNewPhone({ totalStock: 12 }) as any
+      );
+
+      await newPhoneController.updateNewPhone(req as any, res as any);
+
+      expect(prismaMock.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({ maxWait: 10000, timeout: 20000 })
+      );
+      expect(prismaMock.phoneVariant.update).toHaveBeenCalledTimes(1);
+      expect(prismaMock.phoneVariant.create).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
   });
 
   describe('deleteNewPhone', () => {

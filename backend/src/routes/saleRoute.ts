@@ -18,6 +18,7 @@ import {
   exportSales,
 } from '../controllers/saleController';
 import { authenticate, authorize } from '../middlewares/auth';
+import { analyticsScopedRateLimiter } from '../middlewares/rateLimiter';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
   bulkAddNewPhoneSalesBodySchema,
@@ -43,6 +44,7 @@ router.get(
 );
 router.post(
   '/export',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ body: exportSalesSchema }),
   exportSales

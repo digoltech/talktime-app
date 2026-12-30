@@ -25,6 +25,7 @@ import {
   permanentDeletePhoneVariant,
 } from '../controllers/permanentDeleteController';
 import { authenticate, authorize } from '../middlewares/auth';
+import { analyticsScopedRateLimiter } from '../middlewares/rateLimiter';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
   addNewPhoneBodySchema,
@@ -45,21 +46,25 @@ router.use(authenticate);
 // ==================== ANALYTICS ====================
 router.get(
   '/analytics/by-date',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   getAnalyticsByDate
 );
 router.get(
   '/analytics/by-date-range',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   getAnalyticsByDateRange
 );
 router.get(
   '/analytics/status-counts',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   getAnalyticsStatusCounts
 );
 router.get(
   '/analytics/by-store',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   getAnalyticsByStore
 );
@@ -67,6 +72,7 @@ router.get(
 router.get('/live-status', authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']), getLiveStatus);
 router.post(
   '/export',
+  analyticsScopedRateLimiter,
   authorize(['ADMIN', 'EMPLOYEE', 'STORE_MANAGER']),
   validateRequest({ body: exportNewPhonesSchema }),
   exportNewPhones
