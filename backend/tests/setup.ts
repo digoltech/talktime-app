@@ -29,5 +29,8 @@ process.env.EMAIL_PASSWORD = 'password';
 process.env.EMAIL_HOST = 'smtp.test.com';
 process.env.EMAIL_PORT = '587';
 process.env.BILLING_API_KEY = 'test-billing-key';
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://test.supabase.co';
+process.env.SUPABASE_SERVICE_ROLE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-supabase-service-role-key-0123456789';
 
 export default prismaMock;
