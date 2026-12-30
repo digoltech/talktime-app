@@ -3,17 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Linking,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Linking, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { Lead, LeadIntelligence } from '@/types/crm/lead.types';
 
@@ -21,6 +11,7 @@ import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
 export function LeadProfileScreen() {
@@ -238,7 +229,7 @@ export function LeadProfileScreen() {
       </View>
 
       {loading && !lead ? (
-        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        <DetailSkeleton />
       ) : (
         <>
           <ScrollView

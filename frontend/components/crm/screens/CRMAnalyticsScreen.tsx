@@ -3,12 +3,13 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import leadsService from '@/services/crm/leads.service';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import crmIntelligenceService from '@/services/crm/intelligence.service';
 
 const RANGES = [
@@ -245,7 +246,7 @@ export function CRMAnalyticsScreen({ namespace }: { namespace: 'crm' | 'sales' }
         </View>
 
         {loading && !overview ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+          <CardSkeleton cards={3} />
         ) : (
           <>
             {/* Funnel Card */}

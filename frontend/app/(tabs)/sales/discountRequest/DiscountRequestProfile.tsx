@@ -16,8 +16,11 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import * as D from '@/components/discountRequest/discountKit';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import discountRequestService from '@/services/discountRequest.service';
 import { DiscountRequestDetails, DiscountStatus } from '@/types/discountRequest.types';
 import { useDiscountRequestRouteBase } from '@/components/discountRequest/useDiscountRequestRouteBase';
@@ -35,6 +38,7 @@ export default function DiscountRequestProfile() {
   const [discountRequest, setDiscountRequest] = useState<DiscountRequestDetails | null>(null);
   const [inventoryItem, setInventoryItem] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const [differentPrice, setDifferentPrice] = useState('');
@@ -43,6 +47,7 @@ export default function DiscountRequestProfile() {
 
   const fetchData = useCallback(async () => {
     if (!accessToken || !requestId) return;
+    setErrorMessage(null);
     try {
       const drRes = await discountRequestService.getById<any>(requestId, undefined, { accessToken });
       const dr = (drRes.data?.discountRequest ?? drRes.data?.data) as DiscountRequestDetails | undefined;
@@ -67,11 +72,10 @@ export default function DiscountRequestProfile() {
         }
       }
     } catch (error: any) {
+      setErrorMessage(mapApiError(error, { action: 'Load discount request' }).message);
       notifyError(error, { fallbackMessage: 'Failed to load discount request details', title: 'Error' });
       if (error?.response?.status === 401) {
         router.push('/auth/login');
-      } else {
-        router.back();
       }
     } finally {
       setLoading(false);
@@ -149,14 +153,32 @@ export default function DiscountRequestProfile() {
 
   if (loading && !discountRequest) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-[#F3F2F8] dark:bg-gray-950">
-        <ActivityIndicator size="small" color="#5B4BFF" />
-        <Text className={`mt-3 text-[13px] ${D.muted}`}>Loading discount...</Text>
+      <SafeAreaView className="flex-1 bg-[#F3F2F8] dark:bg-gray-950">
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <DetailSkeleton />
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
-  if (!discountRequest) return null;
+  if (!discountRequest) {
+    return (
+      <SafeAreaView className="flex-1 justify-center bg-[#F3F2F8] px-5 dark:bg-gray-950">
+        <EmptyStateCard
+          actionLabel={errorMessage ? 'Retry' : 'Go back'}
+          description={errorMessage || 'Discount request could not be found.'}
+          icon={errorMessage ? 'alert-circle' : 'tag'}
+          iconBgClassName={errorMessage ? 'bg-[#FDECEC] dark:bg-red-950/50' : undefined}
+          iconColor={errorMessage ? '#D93025' : undefined}
+          onAction={() => {
+            if (errorMessage) void fetchData();
+            else router.back();
+          }}
+          title={errorMessage ? 'Could not load request' : 'Request not found'}
+        />
+      </SafeAreaView>
+    );
+  }
 
   const isManager = role === 'ADMIN' || role === 'STORE_MANAGER';
   const isPending = discountRequest.status === DiscountStatus.PENDING;

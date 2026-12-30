@@ -3,14 +3,17 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
 import storesService from '@/services/stores.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type Props = { initialTab?: 'closed' | 'open' };
 
@@ -50,12 +53,14 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
   const [staffCountByStore, setStaffCountByStore] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const today = todayIso();
 
         if (isManager && storeId) {
@@ -69,6 +74,9 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
             usersService.listByStore<any>(storeId, { limit: 100, page: 1 }, { accessToken }),
           ]);
           const store = stRes.status === 'fulfilled' ? (stRes.value.data?.data ?? stRes.value.data) : null;
+          if (stRes.status === 'rejected') {
+            setErrorMessage(mapApiError(stRes.reason, { action: 'Load stores' }).message);
+          }
           setOpenStores(store ? [store] : []);
           setClosedStores([]);
 
@@ -94,6 +102,9 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
           isAdmin ? usersService.list<any>({ limit: 100, page: 1 }, { accessToken }) : Promise.resolve(null),
         ]);
 
+        if (openRes.status === 'rejected') {
+          setErrorMessage(mapApiError(openRes.reason, { action: 'Load stores' }).message);
+        }
         setOpenStores(openRes.status === 'fulfilled' ? asList(openRes.value.data, ['stores', 'items']) : []);
         setClosedStores(
           closedRes.status === 'fulfilled' && closedRes.value ? asList(closedRes.value.data, ['stores', 'items']) : [],
@@ -215,8 +226,18 @@ export function StoresListScreen({ initialTab = 'open' }: Props) {
         </View>
 
         {/* Grouped store card */}
-        {loading ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        {loading && !visibleStores.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !visibleStores.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load stores"
+          />
         ) : visibleStores.length === 0 ? (
           <View style={M.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
             <Feather name="shopping-bag" size={28} color="#9A96AE" />

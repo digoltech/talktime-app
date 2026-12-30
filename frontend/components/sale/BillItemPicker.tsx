@@ -9,7 +9,11 @@ import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
 import { InventoryType } from '@/types/sale.types';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 import { useEventCallback } from '../../hooks/useEventCallback';
 
@@ -58,34 +62,54 @@ const PhonePhoto = ({ uri }: { uri?: string }) => {
 };
 
 export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSelectedType }: BillItemPickerProps) => {
-  const { accessToken, role } = useAuth();
+  const { accessToken, role, storeId: authStoreId } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [data, setData] = useState<RawInventoryItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const parsedAuthStoreId = authStoreId ? Number(authStoreId) || undefined : undefined;
+  const resolvedStoreIdRef = useRef<number | undefined>(parsedAuthStoreId);
   // Jaldi jaldi page/search badalne pe purana response naye ko overwrite na kare
   const latestRequest = useRef(0);
   // Jis phone ke options (variants) popup me khule hain
   const [openPhone, setOpenPhone] = useState<RawInventoryItem | null>(null);
 
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 400,
+    minLength: 2,
+    onDebouncedChange: value => {
+      setSearch(value);
+      setPage(1);
+    },
+  });
+
   const fetchInventories = async (type: InventoryType) => {
     const requestId = ++latestRequest.current;
     setLoading(true);
+    setErrorMessage(null);
     try {
       const endpoint = type === InventoryType.OLD_PHONE ? '/oldPhones' : '/newPhones';
       // Non-admins only see stock of their own store
       let storeId: number | undefined;
       if (role !== 'ADMIN') {
-        const { data: body } = await api.get('/users/me', { headers: { Authorization: `Bearer ${accessToken}` } });
-        const me = body?.data?.user ?? body?.data ?? body?.user ?? body;
-        storeId = me?.storeId ?? me?.store?.id;
+        storeId = resolvedStoreIdRef.current ?? parsedAuthStoreId;
+        if (!storeId) {
+          const { data: body } = await api.get('/users/me', { headers: { Authorization: `Bearer ${accessToken}` } });
+          const me = body?.data?.user ?? body?.data ?? body?.user ?? body;
+          const fetchedStoreId = Number(me?.storeId ?? me?.store?.id);
+          if (Number.isFinite(fetchedStoreId) && fetchedStoreId > 0) {
+            storeId = fetchedStoreId;
+            resolvedStoreIdRef.current = fetchedStoreId;
+          }
+        }
         if (!storeId) throw new Error('Your store could not be found');
       }
       const res = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { limit: PAGE_SIZE, page, search, storeId },
+        params: { limit: PAGE_SIZE, page, search: search || undefined, storeId },
       });
 
       let items: RawInventoryItem[] = [];
@@ -98,11 +122,11 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       else if (body?.items) items = body.items;
       else throw new Error('Unexpected response structure for inventory list');
 
-      // Load colours, prices and stock for each new phone
+      // Load colours, prices and stock for each new phone if variants weren't embedded
       if (type === InventoryType.NEW_PHONE) {
         items = await Promise.all(
           items.map(async item => {
-            if ((item as any).variants?.length && (item as any).basePhoto) return item;
+            if (Array.isArray((item as any).variants)) return item;
             const detail = await api
               .get(`/newPhones/${item.id}`, { headers: { Authorization: `Bearer ${accessToken}` } })
               .catch(() => null);
@@ -116,7 +140,9 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       setData(items);
     } catch (e: any) {
       if (requestId !== latestRequest.current) return;
-      notifyError(e.message || 'Failed to load inventory', { title: 'Error' });
+      const mapped = mapApiError(e, { action: 'Load inventory' });
+      setErrorMessage(mapped.message);
+      notifyError(mapped.message, { title: 'Error' });
       setData([]);
       setTotalPages(1);
     } finally {
@@ -233,18 +259,53 @@ export const BillItemPicker = ({ onAddItems, selectedKeys, selectedType, setSele
       <View className="h-12 flex-row items-center px-4 mb-3 rounded-full bg-white dark:bg-gray-900">
         <Feather name="search" size={19} color="#6B6780" />
         <TextInput
-          value={search}
-          onChangeText={text => {
-            setSearch(text);
-            setPage(1);
-          }}
+          value={searchInput}
+          onChangeText={handleSearchInput}
           placeholder="Search phone"
           placeholderTextColor="#8A869E"
+          style={{ minWidth: 0 }}
           className="flex-1 ml-3 text-[15px] text-[#15121F] dark:text-white"
         />
+        {!!searchInput && (
+          <Pressable
+            accessibilityLabel="Clear search"
+            onPress={() => {
+              resetSearch('');
+              setPage(1);
+            }}
+            hitSlop={8}
+          >
+            <Feather name="x" size={17} color="#8A869E" />
+          </Pressable>
+        )}
       </View>
-      {!!selectedType && (loading || !data.length) && (
-        <Text className="py-3 text-center text-[#6B6780]">{loading ? 'Loading…' : 'No phones found'}</Text>
+      {!!selectedType && loading && <CardSkeleton cards={2} />}
+      {!!selectedType && !loading && errorMessage && !data.length && (
+        <EmptyStateCard
+          actionLabel="Retry"
+          description={errorMessage}
+          icon="alert-circle"
+          iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+          iconColor="#D93025"
+          onAction={() => void fetchInventories(selectedType)}
+          title="Could not load phones"
+        />
+      )}
+      {!!selectedType && !loading && !errorMessage && !data.length && (
+        <EmptyStateCard
+          actionLabel={search ? 'Clear search' : undefined}
+          description={search ? 'No phones match your search query.' : 'No phones found in this category.'}
+          icon="smartphone"
+          onAction={
+            search
+              ? () => {
+                  resetSearch('');
+                  setPage(1);
+                }
+              : undefined
+          }
+          title="No phones found"
+        />
       )}
       {!!selectedType && !loading && (
         <View className="flex-row flex-wrap justify-between">

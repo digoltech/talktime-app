@@ -3,13 +3,16 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type Props = {
   initialTab?: 'active' | 'removed';
@@ -56,12 +59,14 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
   const [todayBillsByUser, setTodayBillsByUser] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const today = todayIso();
 
         const [activeRes, removedRes, salesRes] = await Promise.allSettled([
@@ -82,6 +87,7 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
           const sName = activeRes.value.data?.store?.name || list.find((u: any) => u.store?.name)?.store?.name || '';
           setStoreTitle(effectiveStoreId ? sName || `Store #${effectiveStoreId}` : 'All stores');
         } else {
+          setErrorMessage(mapApiError(activeRes.reason, { action: 'Load staff' }).message);
           setActiveUsers([]);
         }
 
@@ -239,8 +245,18 @@ export function StaffListScreen({ initialTab = 'active', scopedStoreId }: Props)
         </View>
 
         {/* Grouped list card */}
-        {loading ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        {loading && !visibleList.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !visibleList.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load staff"
+          />
         ) : visibleList.length === 0 ? (
           <View style={M.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
             <Feather name="users" size={28} color="#9A96AE" />

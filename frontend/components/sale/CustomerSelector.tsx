@@ -7,7 +7,11 @@ import type { Customer } from '@/types/customer.types';
 import { notifyError } from '@/lib/toast';
 import api from '@/services/sales.service';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { scheduleAfterRender } from '@/utils/scheduleAfterRender';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 import { useEventCallback } from '../../hooks/useEventCallback';
 
@@ -42,17 +46,27 @@ export const CustomerSelector = ({ isDark, onSelect, selectedCustomerId }: Custo
   const [search, setSearch] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { accessToken } = useAuth();
+
+  const { handleSearchInput, resetSearch, searchInput } = useDebouncedSearch({
+    delayMs: 400,
+    minLength: 2,
+    onDebouncedChange: setSearch,
+  });
 
   const fetchCustomers = async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const response = await api.get('/customers', {
         headers: { Authorization: `Bearer ${accessToken}` },
-        params: { limit: 20, page: 1, search },
+        params: { limit: 20, page: 1, search: search || undefined },
       });
-      setCustomers(response.data?.data || response.data?.customers || response?.data?.customers || []);
+      setCustomers(response.data?.data || response.data?.customers || []);
     } catch (error: any) {
+      const mapped = mapApiError(error, { action: 'Load customers' });
+      setErrorMessage(mapped.message);
       notifyError(error, { fallbackMessage: 'Failed to load customers', title: 'Error' });
     } finally {
       setLoading(false);
@@ -118,61 +132,81 @@ export const CustomerSelector = ({ isDark, onSelect, selectedCustomerId }: Custo
               className="border border-gray-300 dark:border-gray-600 rounded-xl p-3 mb-4 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
               placeholder="Search by name or phone..."
               placeholderTextColor={isDark ? '#9CA3AF' : '#6B7280'}
-              value={search}
-              onChangeText={setSearch}
+              value={searchInput}
+              onChangeText={handleSearchInput}
               autoCorrect={false}
               autoCapitalize="none"
             />
 
             {/* List */}
-            <FlatList
-              data={customers}
-              keyExtractor={item => item.id.toString()}
-              refreshing={loading}
-              onRefresh={fetchCustomers}
-              ListEmptyComponent={
-                <Text className="text-gray-500 dark:text-gray-400 text-center mt-8">No customers found</Text>
-              }
-              renderItem={({ item }) => {
-                const isSelected = item.id.toString() === selectedCustomerId;
-                return (
-                  <Pressable
-                    className={`p-4 border-b border-gray-200 dark:border-gray-700 flex-row items-center justify-between ${
-                      isSelected ? 'bg-emerald-50/60 dark:bg-emerald-900/10' : ''
-                    }`}
-                    onPress={() => {
-                      onSelect(item.id.toString());
-                      setModalVisible(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    {/* Left: name + phone + role inline on small line */}
-                    <View className="flex-1 pr-3">
-                      <Text className="text-base font-medium text-gray-900 dark:text-white" numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      <View className="flex-row items-center mt-1">
-                        <Text className="text-sm text-gray-500 dark:text-gray-400 mr-2" numberOfLines={1}>
-                          {item.phoneNumber}
+            {loading && !customers.length ? (
+              <ListSkeleton rows={4} showSearch={false} />
+            ) : errorMessage && !customers.length ? (
+              <EmptyStateCard
+                actionLabel="Retry"
+                description={errorMessage}
+                icon="alert-circle"
+                iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+                iconColor="#D93025"
+                onAction={() => void fetchCustomers()}
+                title="Could not load customers"
+              />
+            ) : (
+              <FlatList
+                data={customers}
+                keyExtractor={item => item.id.toString()}
+                refreshing={loading}
+                onRefresh={fetchCustomers}
+                ListEmptyComponent={
+                  <EmptyStateCard
+                    actionLabel={search ? 'Clear search' : undefined}
+                    description={search ? 'No customers match your search.' : 'No customers found yet.'}
+                    icon="users"
+                    onAction={search ? () => resetSearch('') : undefined}
+                    title="No customers found"
+                  />
+                }
+                renderItem={({ item }) => {
+                  const isSelected = item.id.toString() === selectedCustomerId;
+                  return (
+                    <Pressable
+                      className={`p-4 border-b border-gray-200 dark:border-gray-700 flex-row items-center justify-between ${
+                        isSelected ? 'bg-emerald-50/60 dark:bg-emerald-900/10' : ''
+                      }`}
+                      onPress={() => {
+                        onSelect(item.id.toString());
+                        setModalVisible(false);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                    >
+                      {/* Left: name + phone + role inline on small line */}
+                      <View className="flex-1 pr-3">
+                        <Text className="text-base font-medium text-gray-900 dark:text-white" numberOfLines={1}>
+                          {item.name}
                         </Text>
-                        <RoleBadge role={item.role} />
+                        <View className="flex-row items-center mt-1">
+                          <Text className="text-sm text-gray-500 dark:text-gray-400 mr-2" numberOfLines={1}>
+                            {item.phoneNumber}
+                          </Text>
+                          <RoleBadge role={item.role} />
+                        </View>
                       </View>
-                    </View>
 
-                    {/* Right: selected check */}
-                    {isSelected ? (
-                      <View className="px-2.5 h-7 rounded-full bg-emerald-600 items-center justify-center flex-row">
-                        <Text className="text-white text-xs font-bold mr-1">✓</Text>
-                        <Text className="text-white text-[11px] font-semibold">Selected</Text>
-                      </View>
-                    ) : (
-                      <FontAwesome name="chevron-right" size={14} color={isDark ? '#9CA3AF' : '#9CA3AF'} />
-                    )}
-                  </Pressable>
-                );
-              }}
-            />
+                      {/* Right: selected check */}
+                      {isSelected ? (
+                        <View className="px-2.5 h-7 rounded-full bg-emerald-600 items-center justify-center flex-row">
+                          <Text className="text-white text-xs font-bold mr-1">✓</Text>
+                          <Text className="text-white text-[11px] font-semibold">Selected</Text>
+                        </View>
+                      ) : (
+                        <FontAwesome name="chevron-right" size={14} color={isDark ? '#9CA3AF' : '#9CA3AF'} />
+                      )}
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
           </View>
         </View>
       </Modal>

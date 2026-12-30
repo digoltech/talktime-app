@@ -1,12 +1,13 @@
 import { useColorScheme } from 'nativewind';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
+import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 
 const RANGES = [
   { days: 1, label: 'Today' },
@@ -207,7 +208,7 @@ export default function ReportsScreen() {
         )}
 
         {loading ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-10" />
+          <CardSkeleton cards={3} />
         ) : (
           <>
             {/* Sales hero card */}

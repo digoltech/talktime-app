@@ -8,7 +8,10 @@ import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, View
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import usersService from '@/services/users.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import exportJobsService, { type ExportJob } from '@/services/exportJobs.service';
 
 const QUICK_EXPORTS = [
@@ -26,6 +29,7 @@ export default function DownloadsScreen() {
 
   const [jobs, setJobs] = useState<ExportJob[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busyType, setBusyType] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
@@ -33,10 +37,12 @@ export default function DownloadsScreen() {
     if (!accessToken) return;
     try {
       setLoading(true);
+      setErrorMessage(null);
       const res = await exportJobsService.list<any>({ limit: 20, page: 1 }, { accessToken });
       const rows = res.data?.data?.jobs ?? res.data?.jobs ?? res.data?.data ?? [];
       setJobs(Array.isArray(rows) ? rows : []);
     } catch (error) {
+      setErrorMessage(mapApiError(error, { action: 'Load downloads' }).message);
       notifyError(error, { fallbackMessage: 'Failed to load downloads.' });
     } finally {
       setLoading(false);
@@ -129,13 +135,33 @@ export default function DownloadsScreen() {
         </Text>
 
         {/* Jobs list */}
-        <View style={M.soft} className="mb-6 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
-          {loading ? (
-            <ActivityIndicator size="small" color="#5B4BFF" className="my-8" />
-          ) : jobs.length === 0 ? (
-            <Text className={`p-6 text-center text-[13px] ${M.muted}`}>No export files yet.</Text>
-          ) : (
-            jobs.map((job, idx) => {
+        {loading && !jobs.length ? (
+          <View className="mb-6">
+            <ListSkeleton rows={3} showSearch={false} />
+          </View>
+        ) : errorMessage && !jobs.length ? (
+          <View className="mb-6">
+            <EmptyStateCard
+              actionLabel="Retry"
+              description={errorMessage}
+              icon="alert-circle"
+              iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+              iconColor="#D93025"
+              onAction={() => void load()}
+              title="Could not load downloads"
+            />
+          </View>
+        ) : jobs.length === 0 ? (
+          <View className="mb-6">
+            <EmptyStateCard
+              description="Tap any export card below to generate an Excel report."
+              icon="download"
+              title="No export files yet"
+            />
+          </View>
+        ) : (
+          <View style={M.soft} className="mb-6 overflow-hidden rounded-[24px] bg-white dark:bg-gray-900">
+            {jobs.map((job, idx) => {
               const isDone = job.status === 'COMPLETED';
               const isFailed = job.status === 'FAILED';
               const iconBg = isDone ? 'bg-[#E8F8EE]' : isFailed ? 'bg-[#FDECEC]' : 'bg-[#EEECFF]';
@@ -189,9 +215,9 @@ export default function DownloadsScreen() {
                   )}
                 </View>
               );
-            })
-          )}
-        </View>
+            })}
+          </View>
+        )}
 
         <Text className={`mb-3 text-[18px] font-extrabold ${M.ink}`}>Make a new file</Text>
         <View className="flex-row flex-wrap justify-between">

@@ -238,6 +238,7 @@ const uploadBinaryOnWeb = async ({
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', uploadUrl);
+    xhr.timeout = 90000;
     xhr.setRequestHeader('Content-Type', contentType);
     xhr.setRequestHeader('x-upsert', 'false');
 
@@ -285,6 +286,11 @@ const uploadBinaryOnWeb = async ({
     xhr.onerror = () => {
       cleanup();
       reject(new Error('Network error while uploading file to Supabase Storage.'));
+    };
+
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(new Error('Upload timed out. Please check your connection and try again.'));
     };
 
     xhr.onabort = () => {

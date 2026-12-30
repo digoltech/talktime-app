@@ -3,13 +3,16 @@ import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import * as M from '@/components/more/moreKit';
 import { useAuth } from '@/context/AuthContext';
 import usersService from '@/services/users.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import { notifyError, notifySuccess } from '@/lib/toast';
 import adminTasksService from '@/services/adminTasks.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type TabKey = 'doing' | 'done' | 'todo';
 
@@ -37,6 +40,7 @@ export function AllTasksScreen(_props: { title?: string }) {
   const [tasks, setTasks] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -52,6 +56,7 @@ export function AllTasksScreen(_props: { title?: string }) {
     if (!accessToken) return;
     try {
       setLoading(true);
+      setErrorMessage(null);
       setNowMs(Date.now());
       const [taskRes, staffRes] = await Promise.allSettled([
         adminTasksService.list<any>({ includeResolved: true }, { accessToken }),
@@ -60,12 +65,15 @@ export function AllTasksScreen(_props: { title?: string }) {
       if (taskRes.status === 'fulfilled') {
         const rows = taskRes.value.data?.tasks ?? taskRes.value.data?.data ?? [];
         setTasks(Array.isArray(rows) ? rows : []);
+      } else {
+        setErrorMessage(mapApiError(taskRes.reason, { action: 'Load tasks' }).message);
       }
       if (staffRes.status === 'fulfilled') {
         const rows = staffRes.value.data?.users ?? staffRes.value.data?.data ?? [];
         setStaff(Array.isArray(rows) ? rows : []);
       }
     } catch (error) {
+      setErrorMessage(mapApiError(error, { action: 'Load tasks' }).message);
       notifyError(error, { fallbackMessage: 'Failed to load tasks.' });
     } finally {
       setLoading(false);
@@ -191,10 +199,20 @@ export function AllTasksScreen(_props: { title?: string }) {
           })}
         </View>
 
-        {loading ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-10" />
+        {loading && !tasks.length ? (
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !tasks.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load()}
+            title="Could not load tasks"
+          />
         ) : visible.length === 0 ? (
-          <Text className={`py-8 text-center text-[13px] ${M.muted}`}>No tasks in this list.</Text>
+          <EmptyStateCard description="No tasks in this list yet." icon="check-square" title="No tasks" />
         ) : (
           visible.map(t => {
             const pKey = String(t.priority || 'MEDIUM').toUpperCase();

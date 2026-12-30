@@ -4,9 +4,12 @@ import { env } from '../env';
 
 const apiUrl = env.apiUrl;
 
+export const DEFAULT_API_TIMEOUT_MS = 25000;
+
 const api = axios.create({
   baseURL: apiUrl,
   headers: { 'Content-Type': 'application/json' },
+  timeout: DEFAULT_API_TIMEOUT_MS,
 });
 
 api.interceptors.response.use(

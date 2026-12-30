@@ -3,14 +3,17 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import type { Campaign } from '@/types/crm/campaign.types';
 
 import { notifyError } from '@/lib/toast';
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import campaignsService from '@/services/crm/campaigns.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 import { useCrmRouteBase } from '@/components/crm/screens/useCrmRouteBase';
 
 type Tab = 'all' | 'draft' | 'planned' | 'sent';
@@ -36,15 +39,18 @@ export default function CampaignIndexScreen() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const res = await campaignsService.list<any>({ limit: 100, page: 1 }, { accessToken });
         setCampaigns(C.asList(res.data, ['campaigns', 'items']) as Campaign[]);
       } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load campaigns' }).message);
         notifyError(error, { fallbackMessage: 'Failed to load campaigns.' });
         setCampaigns([]);
       } finally {
@@ -138,7 +144,17 @@ export default function CampaignIndexScreen() {
         </View>
 
         {loading && !campaigns.length ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !campaigns.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load campaigns"
+          />
         ) : filtered.length === 0 ? (
           <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
             <Feather name="send" size={28} color="#9A96AE" />

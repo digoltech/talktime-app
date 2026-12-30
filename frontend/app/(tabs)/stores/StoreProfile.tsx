@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { notifyError } from '@/lib/toast';
 import * as M from '@/components/more/moreKit';
@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import salesService from '@/services/sales.service';
 import usersService from '@/services/users.service';
 import storesService from '@/services/stores.service';
+import { DetailSkeleton } from '@/components/feedback/DetailSkeleton';
 
 const asList = (raw: any, keys: string[]): any[] => {
   if (Array.isArray(raw)) return raw;
@@ -163,7 +164,7 @@ export default function StoreProfileScreen() {
       </View>
 
       {loading ? (
-        <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+        <DetailSkeleton />
       ) : (
         <ScrollView
           contentContainerStyle={{ padding: 20, paddingBottom: 44, paddingTop: 4 }}

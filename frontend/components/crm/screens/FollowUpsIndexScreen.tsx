@@ -3,27 +3,19 @@ import { Feather } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  ActivityIndicator,
-  FlatList,
-  Linking,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { FollowUp } from '@/types/crm/followup.types';
 
 import * as C from '@/components/crm/crmKit';
 import { useAuth } from '@/context/AuthContext';
 import usersService from '@/services/users.service';
+import { mapApiError } from '@/lib/errors/mapApiError';
 import followUpsService from '@/services/crm/followUps.service';
 import customersService from '@/services/crm/customers.service';
+import { ListSkeleton } from '@/components/feedback/ListSkeleton';
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/toast';
+import { EmptyStateCard } from '@/components/feedback/EmptyStateCard';
 
 type Tab = 'done' | 'late' | 'missed' | 'today';
 type Channel = 'CALL' | 'STORE_VISIT' | 'WHATSAPP';
@@ -63,6 +55,7 @@ export default function FollowUpsIndexScreen() {
   const [allList, setAllList] = useState<FollowUp[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Selected row action modal
   const [activeRow, setActiveRow] = useState<FollowUp | null>(null);
@@ -87,6 +80,7 @@ export default function FollowUpsIndexScreen() {
       if (!accessToken) return;
       try {
         if (!quiet) setLoading(true);
+        setErrorMessage(null);
         const [tdRes, odRes, msRes, alRes] = await Promise.allSettled([
           followUpsService.today<any>({ accessToken }),
           followUpsService.overdue<any>({ accessToken }),
@@ -97,7 +91,13 @@ export default function FollowUpsIndexScreen() {
         if (odRes.status === 'fulfilled') setOverdueList(C.asList(odRes.value.data, ['followUps', 'items']));
         if (msRes.status === 'fulfilled') setMissedList(C.asList(msRes.value.data, ['followUps', 'items']));
         if (alRes.status === 'fulfilled') setAllList(C.asList(alRes.value.data, ['followUps', 'items']));
+        const allFailed = [tdRes, odRes, msRes, alRes].every(r => r.status === 'rejected');
+        if (allFailed) {
+          const reason = tdRes.status === 'rejected' ? tdRes.reason : undefined;
+          setErrorMessage(mapApiError(reason, { action: 'Load follow-ups' }).message);
+        }
       } catch (error) {
+        setErrorMessage(mapApiError(error, { action: 'Load follow-ups' }).message);
         notifyError(error, { fallbackMessage: 'Failed to load follow-ups.' });
       } finally {
         setLoading(false);
@@ -344,7 +344,17 @@ export default function FollowUpsIndexScreen() {
         </View>
 
         {loading && !todayList.length && !overdueList.length ? (
-          <ActivityIndicator size="small" color="#5B4BFF" className="my-12" />
+          <ListSkeleton rows={4} showSearch={false} />
+        ) : errorMessage && !todayList.length && !overdueList.length && !missedList.length && !doneList.length ? (
+          <EmptyStateCard
+            actionLabel="Retry"
+            description={errorMessage}
+            icon="alert-circle"
+            iconBgClassName="bg-[#FDECEC] dark:bg-red-950/50"
+            iconColor="#D93025"
+            onAction={() => void load(false)}
+            title="Could not load follow-ups"
+          />
         ) : (
           <>
             {tab === 'today' && (
@@ -352,17 +362,48 @@ export default function FollowUpsIndexScreen() {
                 {renderGroup('Late', overdueList, true)}
                 {renderGroup('Today', todayList, false)}
                 {!overdueList.length && !todayList.length && (
-                  <View style={C.soft} className="items-center rounded-[24px] bg-white p-8 dark:bg-gray-900">
-                    <Feather name="check-circle" size={28} color="#15803D" />
-                    <Text className={`mt-3 text-[15px] font-bold ${C.ink}`}>All caught up today</Text>
-                    <Text className={`mt-1 text-center text-[12px] ${C.muted}`}>Tap + above to add a reminder.</Text>
-                  </View>
+                  <EmptyStateCard
+                    description="Tap + above to add a reminder."
+                    icon="check-circle"
+                    iconBgClassName="bg-[#E8F8EE] dark:bg-emerald-950/50"
+                    iconColor="#15803D"
+                    title="All caught up today"
+                  />
                 )}
               </>
             )}
-            {tab === 'late' && renderGroup('Late', overdueList, true)}
-            {tab === 'missed' && renderGroup('Missed', missedList, true)}
-            {tab === 'done' && renderGroup('Done', doneList, false)}
+            {tab === 'late' &&
+              (overdueList.length ? (
+                renderGroup('Late', overdueList, true)
+              ) : (
+                <EmptyStateCard
+                  description="No overdue follow-ups."
+                  icon="check-circle"
+                  iconBgClassName="bg-[#E8F8EE] dark:bg-emerald-950/50"
+                  iconColor="#15803D"
+                  title="Nothing overdue"
+                />
+              ))}
+            {tab === 'missed' &&
+              (missedList.length ? (
+                renderGroup('Missed', missedList, true)
+              ) : (
+                <EmptyStateCard
+                  description="No missed follow-ups."
+                  icon="phone-missed"
+                  title="No missed calls or messages"
+                />
+              ))}
+            {tab === 'done' &&
+              (doneList.length ? (
+                renderGroup('Done', doneList, false)
+              ) : (
+                <EmptyStateCard
+                  description="Completed follow-ups will appear here."
+                  icon="check"
+                  title="No completed follow-ups yet"
+                />
+              ))}
           </>
         )}
       </ScrollView>
